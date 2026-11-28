@@ -4,6 +4,8 @@
 Uygulamadaki yedekler her ay için tektir; geri yüklemeden önce mevcut hâlin
 kopyası alınır. Ayrıca günün ilk açılışında tüm verinin kopyası alınır (son 7 gün).
 """
+from functools import partial
+
 import streamlit as st
 
 from db import (
@@ -33,6 +35,16 @@ from nobet_core import (
 )
 
 
+def _snapshot_bytes(snapshot_id, owner):
+    """Uygulamadaki yedeğin dosyası; okunamazsa hata (indirme tuşu kendi uyarısını gösterir).
+
+    İndirme tuşunda tıklanınca ayrı iş parçacığında çalışır: session_state'e bakmaz."""
+    data = load_backup_snapshot(snapshot_id, owner=owner)
+    if data is None:
+        raise RuntimeError("Yedek okunamadı")
+    return data.encode("utf-8")
+
+
 def mark_backup_downloaded():
     st.session_state.last_backup_at = now_tr().strftime("%Y-%m-%d %H:%M")
     st.session_state.pop("backup_bytes", None)
@@ -60,7 +72,7 @@ def take_snapshot(reason, current_owner, period=None, slot=(0, 0)):
     # Günlük kopya bir tıklamayla aynı çalışmada alınabilir: seçili yedek
     # sıfırlanıp "Bu yedeğe dön" başka bir yedeği yüklemesin.
     _stale = ("backup_snapshots",) if reason == SNAPSHOT_DAILY else (
-        "backup_snapshots", "snapshot_select", "backup_snapshot_data",
+        "backup_snapshots", "snapshot_select",
     )
     for _key in _stale:
         st.session_state.pop(_key, None)
@@ -241,40 +253,37 @@ def render_backup_section(current_owner, yil, ay, isimler, db_ready=True, excel_
                     else snapshot_label(_snap_by_id[_i])
                 ),
             )
-            _cached = st.session_state.get("backup_snapshot_data")
-            if not _cached or _cached[0] != _snap_id:
-                try:
-                    _cached = (_snap_id, load_backup_snapshot(_snap_id, owner=current_owner))
-                except Exception:
-                    _cached = (_snap_id, None)
-                st.session_state.backup_snapshot_data = _cached
-            _snap_data = _cached[1]
-            if _snap_data is None:
-                st.warning("Bu yedek okunamadı. Sayfayı yenileyip tekrar deneyin.")
+            # Yedeğin kendisi (tüm veri) açılışta değil, indir/geri dön tuşuna basınca okunur.
+            _snap_item = _snap_by_id[_snap_id]
+            if _snap_item.get("reason") == SNAPSHOT_MANUAL:
+                _snap_file = f"nobet_yedek_{int(_snap_item['year'])}_{int(_snap_item['month']):02d}.json"
+            elif _snap_item.get("reason") == SNAPSHOT_DAILY:
+                _snap_file = f"nobet_yedek_gunluk_{str(_snap_item.get('created_tr', ''))[:10]}.json"
             else:
-                _snap_item = _snap_by_id[_snap_id]
-                if _snap_item.get("reason") == SNAPSHOT_MANUAL:
-                    _snap_file = f"nobet_yedek_{int(_snap_item['year'])}_{int(_snap_item['month']):02d}.json"
-                elif _snap_item.get("reason") == SNAPSHOT_DAILY:
-                    _snap_file = f"nobet_yedek_gunluk_{str(_snap_item.get('created_tr', ''))[:10]}.json"
-                else:
-                    _snap_file = f"nobet_yedek_geri_yukleme_oncesi_{now_tr():%Y-%m-%d}.json"
-                _sn_col1, _sn_col2 = st.columns(2)
-                with _sn_col1:
-                    st.download_button(
-                        "⬇️ Bu yedeği indir (.json)", _snap_data.encode("utf-8"),
-                        _snap_file, "application/json",
-                        key="snapshot_download_btn", width="stretch",
-                    )
-                with _sn_col2:
-                    _snap_confirm = st.checkbox(
-                        "Mevcut kayıtların üzerine yazılsın", key="snapshot_restore_confirm",
-                    )
-                    if st.button(
-                        "♻️ Bu yedeğe dön", disabled=not _snap_confirm,
-                        key="snapshot_restore_btn", width="stretch",
-                    ):
-                        _parsed_snap, _snap_errors = parse_backup(_snap_data.encode("utf-8"))
+                _snap_file = f"nobet_yedek_geri_yukleme_oncesi_{now_tr():%Y-%m-%d}.json"
+            _sn_col1, _sn_col2 = st.columns(2)
+            with _sn_col1:
+                st.download_button(
+                    "⬇️ Bu yedeği indir (.json)", partial(_snapshot_bytes, _snap_id, current_owner),
+                    _snap_file, "application/json",
+                    key="snapshot_download_btn", width="stretch",
+                )
+            with _sn_col2:
+                _snap_confirm = st.checkbox(
+                    "Mevcut kayıtların üzerine yazılsın", key="snapshot_restore_confirm",
+                )
+                if st.button(
+                    "♻️ Bu yedeğe dön", disabled=not _snap_confirm,
+                    key="snapshot_restore_btn", width="stretch",
+                ):
+                    try:
+                        _snap_bytes = _snapshot_bytes(_snap_id, current_owner)
+                    except Exception:
+                        _snap_bytes = None
+                    if _snap_bytes is None:
+                        st.warning("Bu yedek okunamadı. Sayfayı yenileyip tekrar deneyin.")
+                    else:
+                        _parsed_snap, _snap_errors = parse_backup(_snap_bytes)
                         if _snap_errors:
                             st.error("❌ Bu yedek geri yüklenemedi:\n" + "\n".join(f"- {_e}" for _e in _snap_errors))
                         else:
