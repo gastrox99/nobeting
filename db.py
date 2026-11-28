@@ -84,7 +84,7 @@ class _RunConnection(psycopg2.extensions.connection):
             shared = entry is not None and entry["conn"] is self
         if shared and not self.closed:
             try:
-                # Okuma işlemi açık kalmasın; load_schedule'ın oturum ayarı sonrakine geçmesin.
+                # Okuma işlemi açık kalmasın; bir okumanın oturum ayarı sonrakine geçmesin.
                 # İşlem yoksa rollback ağa gitmez; ayar değişmediyse set_session çağrılmaz.
                 self.rollback()
                 if self.isolation_level is not None or self.readonly is not None:
@@ -718,8 +718,7 @@ def _version_text(moment):
 # oturum (ör. güncellemeden sonra yeniden çalışan telefon sekmesi) aynı içeriği
 # yeniden yazınca sahte "başka yerde değiştirilmiş" uyarısı çıkmaz; içerik
 # gerçekten değiştiyse yine durdurulur.
-_SCHEDULE_CONTENT_SQL = '''
-    SELECT md5(concat_ws(chr(29),
+_SCHEDULE_CONTENT_EXPR = '''md5(concat_ws(chr(29),
         s.team_members, coalesce(s.pref_json, '-'), coalesce(s.settings_json, '-'),
         coalesce(s.rows_liste_json, '-'),
         coalesce((
@@ -727,9 +726,11 @@ _SCHEDULE_CONTENT_SQL = '''
                               ORDER BY d.person, d.day_col)
             FROM schedule_data AS d WHERE d.schedule_id = s.id
         ), '-')
-    ))
+    ))'''
+_SCHEDULE_CONTENT_SQL = f'''
+    SELECT {_SCHEDULE_CONTENT_EXPR}
     FROM schedules AS s WHERE s.id = %s
-'''
+'''  # nosec B608 - sabit ifade, değer parametreli
 
 
 def _schedule_content_version(cur, schedule_id):
@@ -904,27 +905,22 @@ def load_schedule(name, year, month, raise_on_error=False, owner="", include_pre
 
     try:
         conn = _connect()
-        if version_out is not None:
-            # Sürüm ve içerik aynı anlık görüntüden okunsun (arada yazılan kayıt karışmasın).
-            # Paylaşılan bağlantı autocommit'tedir; bu okuma için işlem açılır, close() geri alır.
-            conn.autocommit = False
-            conn.set_session(isolation_level=psycopg2.extensions.ISOLATION_LEVEL_REPEATABLE_READ, readonly=True)
         with conn.cursor(cursor_factory=RealDictCursor) as cur:
-            # Get schedule
-            cur.execute('''
-                SELECT * FROM schedules WHERE owner = %s AND name = %s AND year = %s AND month = %s
-            ''', (owner, name, year, month))
+            # Kayıt, nöbet hücreleri ve sürüm tek sorguda: tek ağ turu (canlıda ~0,15 sn) ve
+            # tek ifade olduğu için hepsi aynı anlık görüntüden; arada yazılan kayıt karışmaz.
+            cur.execute(f'''
+                SELECT s.*, {_SCHEDULE_CONTENT_EXPR} AS content_version,
+                    (SELECT json_agg(json_build_array(d.person, d.day_col, d.assigned)
+                                     ORDER BY d.person, d.day_col)
+                     FROM schedule_data AS d WHERE d.schedule_id = s.id) AS data_rows
+                FROM schedules AS s WHERE s.owner = %s AND s.name = %s AND s.year = %s AND s.month = %s
+            ''', (owner, name, year, month))  # nosec B608 - sabit ifade, değerler parametreli
 
             schedule_row = cur.fetchone()
             if not schedule_row:
                 if version_out is not None:
                     version_out["version"] = ""
                 return None, None, None, None, None  # finally still runs — conn will be closed
-
-            schedule_id = schedule_row['id']
-            if version_out is not None:
-                with conn.cursor() as plain:
-                    loaded_version = _schedule_content_version(plain, schedule_id)
 
             # Decode team_members — try JSON first (new format), fall back to comma split (legacy)
             raw_team = schedule_row['team_members']
@@ -978,25 +974,15 @@ def load_schedule(name, year, month, raise_on_error=False, owner="", include_pre
 
             _report_corrupt(corrupt, corrupt_out, raise_on_error, "Load schedule")
 
-            # Get schedule data
-            cur.execute('''
-                SELECT person, day_col, assigned FROM schedule_data
-                WHERE schedule_id = %s ORDER BY person, day_col
-            ''', (schedule_id,))
-
-            data_rows = cur.fetchall()
-
+        data_rows = schedule_row['data_rows']
         if version_out is not None:
-            version_out["version"] = loaded_version
+            version_out["version"] = f"h:{schedule_row['content_version']}"
         if not data_rows:
             return team_members, None, pref_df, settings_dict, rows_liste
 
         # Reconstruct dataframe
         schedule_dict = {}
-        for row in data_rows:
-            person = row['person']
-            day_col = row['day_col']
-            assigned = row['assigned']
+        for person, day_col, assigned in data_rows:
 
             if day_col not in schedule_dict:
                 schedule_dict[day_col] = {}

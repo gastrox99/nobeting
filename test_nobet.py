@@ -1064,6 +1064,10 @@ class _FakeDbCursor:
         self.executed.append((query, params))
 
     def fetchone(self):
+        if isinstance(self.schedule_row, dict):
+            # load_schedule kaydı, nöbet hücrelerini ve sürümü tek sorguda okur.
+            cells = [[r["person"], r["day_col"], r["assigned"]] for r in self.data_rows]
+            return {"data_rows": cells or None, "content_version": "test", **self.schedule_row}
         return self.schedule_row if self.schedule_row is not None else (1,)
 
     def fetchall(self):
