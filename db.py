@@ -1170,61 +1170,6 @@ def load_app_settings(owner="", raise_on_error=False, version_out=None, corrupt_
             conn.close()
 
 
-def claim_legacy_data(owner):
-    """Give data saved before login ('' owner) to this user, once.
-
-    Only rows the user does not already have are moved, so it is safe to call
-    on every login. Returns True on success.
-    """
-    if not owner:
-        return False
-    conn = None
-    try:
-        conn = _connect()
-        # Yönetici her açılışta buradan geçer ve çoğu zaman aktarılacak bir şey yoktur:
-        # tek okumayla bakılır, yazma işlemi (canlıda ~0,6 sn) yalnız gerekirse açılır.
-        with conn.cursor() as cur:
-            cur.execute('''
-                SELECT EXISTS (
-                    SELECT 1 FROM schedules AS legacy
-                    WHERE legacy.owner = ''
-                      AND NOT EXISTS (
-                          SELECT 1 FROM schedules AS mine
-                          WHERE mine.owner = %s AND mine.name = legacy.name
-                            AND mine.year = legacy.year AND mine.month = legacy.month
-                      )
-                ) OR (
-                    EXISTS (SELECT 1 FROM app_settings WHERE key = 'default')
-                    AND NOT EXISTS (SELECT 1 FROM app_settings WHERE key = %s)
-                )
-            ''', (owner, settings_key(owner)))
-            if not cur.fetchone()[0]:
-                return True
-        with conn:
-            with conn.cursor() as cur:
-                cur.execute('''
-                    UPDATE schedules AS legacy SET owner = %s
-                    WHERE legacy.owner = ''
-                      AND NOT EXISTS (
-                          SELECT 1 FROM schedules AS mine
-                          WHERE mine.owner = %s AND mine.name = legacy.name
-                            AND mine.year = legacy.year AND mine.month = legacy.month
-                      )
-                ''', (owner, owner))
-                cur.execute('''
-                    INSERT INTO app_settings (key, value, updated_at)
-                    SELECT %s, value, CURRENT_TIMESTAMP FROM app_settings WHERE key = 'default'
-                    ON CONFLICT (key) DO NOTHING
-                ''', (settings_key(owner),))
-        return True
-    except Exception as e:
-        _log_error("Claim legacy data", e)
-        return False
-    finally:
-        if conn is not None:
-            conn.close()
-
-
 def create_share_link(owner, year, month):
     """Create (or replace) the month's share token; the old link stops working."""
     import secrets as _secrets
