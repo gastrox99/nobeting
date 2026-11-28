@@ -47,9 +47,9 @@ jobs:
           fi
           degisen=$(git diff --name-only HEAD^1 HEAD)
           echo "$degisen"
-          # Arayüz dosyaları: nobet.py, nobet_*.py (nobet_core.py hariç), tarayıcı testleri,
+          # Arayüz dosyaları: nobet.py, nobet_*.py (nobet_core.py dahil), tarayıcı testleri,
           # veri kaydetme (db.py), test ortamı (conftest.py), .streamlit/, paketler ve bu iş akışı.
-          if echo "$degisen" | grep -v '^nobet_core\.py$' \
+          if echo "$degisen" \
              | grep -Eq '^(nobet\.py|nobet_.*\.py|db\.py|conftest\.py|test_browser_.*\.py|\.streamlit/.*|requirements\.txt|\.github/workflows/testler\.yml)$'; then
             echo "gerekli=true" >> "$GITHUB_OUTPUT"
           else
