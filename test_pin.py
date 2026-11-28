@@ -1,0 +1,73 @@
+# -*- coding: utf-8 -*-
+"""Paylaşım sayfasında ücret ve yıl özeti PIN'i (nobet_pin.py)."""
+import re
+
+import nobet_core
+from nobet_pin import PinSiniri, cihaz_jetonu, pin_dogru, pin_ozeti, yeni_pin
+
+
+def test_yeni_pin_dort_hanelidir():
+    for _ in range(50):
+        assert re.fullmatch(r"\d{4}", yeni_pin())
+
+
+def test_pin_duz_metin_saklanmaz_ve_dogrulanir():
+    ozet = pin_ozeti("0427")
+    assert "0427" not in ozet
+    assert pin_dogru("0427", ozet)
+    assert not pin_dogru("0428", ozet)
+    # Aynı PIN iki kişide farklı özet verir (tuzlu).
+    assert pin_ozeti("0427") != ozet
+
+
+def test_pin_bicimi_bozuksa_kabul_edilmez():
+    ozet = pin_ozeti("1234")
+    for kotu in ("", "123", "12345", "abcd", "1234 ", None):
+        assert not pin_dogru(kotu, ozet)
+    # Kayıt bozuk ya da yoksa hiçbir PIN geçmez.
+    for bozuk in (None, "", "x", "a$b"):
+        assert not pin_dogru("1234", bozuk)
+
+
+def test_cihaz_jetonu_pin_degisince_degisir():
+    assert cihaz_jetonu(pin_ozeti("1111")) != cihaz_jetonu(pin_ozeti("1111"))
+    ozet = pin_ozeti("1111")
+    assert cihaz_jetonu(ozet) == cihaz_jetonu(ozet)
+    assert "1111" not in cihaz_jetonu(ozet)
+
+
+def test_yanlis_giris_sinirlanir_ve_sure_dolunca_acilir():
+    s = PinSiniri(limit=3, bekleme=300)
+    anahtar = ("sahip", "Ali")
+    assert s.kalan(anahtar, 1000) == 0
+    s.basarisiz(anahtar, 1000)
+    s.basarisiz(anahtar, 1001)
+    assert s.kalan(anahtar, 1002) == 0
+    s.basarisiz(anahtar, 1002)
+    assert s.kalan(anahtar, 1003) > 0
+    # Başka kişi etkilenmez.
+    assert s.kalan(("sahip", "Ayşe"), 1003) == 0
+    assert s.kalan(anahtar, 1002 + 301) == 0
+    # Süre dolunca sayaç sıfırlanır: yine 3 hak var.
+    s.basarisiz(anahtar, 1400)
+    assert s.kalan(anahtar, 1401) == 0
+
+
+def test_dogru_giris_sayaci_sifirlar():
+    s = PinSiniri(limit=3, bekleme=300)
+    a = ("o", "Ali")
+    s.basarisiz(a, 1)
+    s.basarisiz(a, 2)
+    s.basarili(a)
+    s.basarisiz(a, 3)
+    s.basarisiz(a, 4)
+    assert s.kalan(a, 5) == 0
+
+
+def test_ayarlarda_pin_ozetleri_dogrulanarak_yuklenir():
+    ozet = pin_ozeti("4321")
+    state = {}
+    nobet_core.apply_app_settings(state, {"share_pins": {"Ali": ozet, "Ayşe": "düz 1234", "": ozet, "Can": 1234}})
+    assert state["share_pins"] == {"Ali": ozet}
+    state = {"share_pins": {"Ali": ozet}}
+    assert nobet_core.collect_app_settings(state)["share_pins"] == {"Ali": ozet}

@@ -1511,6 +1511,17 @@ def _aliases(value):
     }
 
 
+def _share_pins(value):
+    """{kişi: "tuz$özet"} biçimindeki paylaşım PIN özetlerini doğrular (PIN'in kendisi saklanmaz)."""
+    if not isinstance(value, dict):
+        return None
+    return {
+        person: digest for person, digest in value.items()
+        if isinstance(person, str) and person and isinstance(digest, str)
+        and re.fullmatch(r"[0-9a-f]{32}\$[0-9a-f]{64}", digest)
+    }
+
+
 def _fixed_roles(value):
     """{kişi: görev} biçimindeki sabit görev yerlerini doğrular."""
     if not isinstance(value, dict):
@@ -1552,6 +1563,7 @@ APP_SETTINGS_FIELDS = {
     "open_months": ("open_months", _period_list),
     "carried_backups": ("telafi_devir", _telafi_devri),
     "personnel": ("personel_text", _text),
+    "share_pins": ("share_pins", _share_pins),
 }
 
 
@@ -1593,6 +1605,7 @@ SETTINGS_FIELD_LABELS = {
     "fixed_roles_by_period": "aylık sabit görev yerleri", "balance_history": "önceki aylarla dengele",
     "name_aliases": "ad değişiklikleri", "last_backup": "son yedek",
     "open_months": "açılan aylar", "carried_backups": "devreden telafi", "personnel": "personel listesi",
+    "share_pins": "paylaşım PIN'leri",
 }
 
 

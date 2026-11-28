@@ -5,6 +5,9 @@ Ekip arkadaşları giriş yapmadan listeyi görür; yalnızca paylaşım bağlan
 sahibine ait liste okunur. "Talep Gönder" sekmesinden tercih/izin günlerini
 yazarlar; talepler çizelgeye doğrudan yazılmaz, liste sahibi onaylar.
 """
+import hashlib
+import hmac
+import time
 from datetime import date, timedelta
 
 import pandas as pd
@@ -13,6 +16,7 @@ from urllib.parse import unquote
 
 import streamlit as st
 
+from nobet_pin import PinSiniri, cihaz_jetonu, pin_dogru
 from db import (
     list_shared_months,
     log_unexpected,
@@ -115,6 +119,68 @@ def _cached_my_year(owner, year, person, published=None):
     return _my_year(owner, year, person, published)
 
 
+# Yanlış PIN denemeleri oturumdan bağımsız, sunucuda tutulur (yeni sekme açmak sayacı sıfırlamaz).
+@st.cache_resource
+def _pin_siniri():
+    return PinSiniri(limit=5, bekleme=300)
+
+
+def _pin_ozeti_of(_owner, _person):
+    """Kişinin PIN özeti; ayarlar okunamazsa None (ücret gösterilmez)."""
+    try:
+        return (_cached_settings(_owner).get("share_pins") or {}).get(_person)
+    except Exception as _error:
+        log_unexpected("Paylaşım PIN", _error)
+        return None
+
+
+def _ucret_kilidi_acik(_owner, _person, _digest):
+    """Ücret ve yıl özeti için kişinin PIN'i; doğru girilmişse (ya da cihaz hatırlıyorsa) True."""
+    _token = cihaz_jetonu(_digest) if _digest else None
+    _acik = st.session_state.setdefault("paylasim_pin_acik", {})
+    _cookie = "nobet_pin_" + hashlib.sha256(_person.encode()).hexdigest()[:10]
+    try:
+        _hatirlanan = st.context.cookies.get(_cookie)
+    except Exception:
+        _hatirlanan = None
+    if _token and (_acik.get(_person) == _token or (_hatirlanan and hmac.compare_digest(_hatirlanan, _token))):
+        _acik[_person] = _token
+        return True
+    _yer = st.empty()
+    with _yer.expander("🔒 Ücretim ve yıllık özetim", expanded=False):
+        if not _digest:
+            st.info("Ücret ve yıllık özet kişiye özeldir. Görmek için liste sahibinden PIN isteyin.")
+            return False
+        _siniri, _anahtar = _pin_siniri(), (_owner, _person)
+        _bekle = _siniri.kalan(_anahtar, time.time())
+        if _bekle:
+            st.warning(f"Çok fazla yanlış deneme. {-(-_bekle // 60)} dakika sonra tekrar deneyin.")
+            return False
+        _kilit_yazisi = "Çok fazla yanlış deneme. 5 dakika sonra tekrar deneyin."
+        with st.form(f"pin_{_person}", border=False):
+            _pin = st.text_input("PIN (4 hane):", type="password", max_chars=4, key=f"pin_giris_{_person}")
+            _gonder = st.form_submit_button("Aç", width="stretch")
+        if not _gonder:
+            return False
+        if not pin_dogru(_pin, _digest):
+            _siniri.basarisiz(_anahtar, time.time())
+            if _siniri.kalan(_anahtar, time.time()):
+                st.warning(_kilit_yazisi)
+            else:
+                st.error("PIN yanlış.")
+            return False
+        _siniri.basarili(_anahtar)
+        _acik[_person] = _token
+    # PIN kutusu doğru girişten hemen sonra kaybolur; çerez betiği ayrıca yazılır.
+    _yer.empty()
+    st.html(
+        "<script>document.cookie = " + json.dumps(_cookie + "=" + _token)
+        + " + '; path=/; max-age=31536000; SameSite=Lax';</script>",
+        unsafe_allow_javascript=True,
+    )
+    return True
+
+
 def render_shared_view(token, db_ready):
     # Sekme adı "Nöbet Listesi" olduğu için başlık uygulamanın adı.
     st.markdown("<h1 style='text-align: center; font-size: 2rem;'>Adil Nöbet</h1>", unsafe_allow_html=True)
@@ -165,7 +231,7 @@ def render_shared_view(token, db_ready):
     with _tab_request:
         _render_request_form(_owner, _person)
     with _tab_list:
-        _render_list(_owner, _year, _month, _person)
+        _render_list(_owner, _year, _month, _person, _pin_ozeti_of(_owner, _person))
     # Sekmelerden sonra yazılır: üstte geçici bir öğe sekmeleri ilk sekmeye döndürürdü.
     if _person and _person != st.session_state.paylasim_ad_kayitli:
         st.session_state.paylasim_ad_kayitli = _person
@@ -185,7 +251,7 @@ def _team_of(_owner):
     ))
 
 
-def _render_list(_owner, _year, _month, _person):
+def _render_list(_owner, _year, _month, _person, _pin_digest=None):
     _months = _cached_shared_months(_owner)
     # Yalnız liste sahibinin yayınladığı aylar görünür (liste hazırlanırken yarım nöbetler gizli kalır).
     _updated = {(_y, _m): _t for _y, _m, _t, _pub in _months if _pub}
@@ -293,7 +359,7 @@ def _render_list(_owner, _year, _month, _person):
             f"nobet_{_year}_{_month:02d}.ics", "text/calendar",
             on_click="ignore", width="stretch",
         )
-    if _person:
+    if _person and _ucret_kilidi_acik(_owner, _person, _pin_digest):
         _render_pay(_owner, _year, _month, _person, _rows, _roles)
         _render_my_year(_owner, _person, tuple(sorted(_updated)))
     st.caption("Liste, liste sahibi değişiklik yaptıkça güncellenir.")
