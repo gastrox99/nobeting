@@ -132,3 +132,33 @@ def test_yonetici_acilisinda_eski_veri_aktarimi_calismaz():
         claim.assert_not_called()
     finally:
         _stop(patches)
+
+
+def test_uygulamadaki_yedek_acilista_degil_geri_donerken_okunur():
+    # Yedek bölümü kapalıyken bile seçili yedeğin tamamı her açılışta okunuyordu.
+    import json
+    snap = {"id": 5, "year": 2026, "month": 10, "created_tr": "2026-10-31 20:00", "reason": "Yedekle",
+            "summary": "", "size": 10}
+    load = MagicMock(return_value=json.dumps({"format": "x"}))
+    at, patches = _app(lambda *a, **k: (None, None, None, None, None), lambda *a, **k: True, team=TEAM,
+                       list_backup_snapshots=lambda **k: [snap], load_backup_snapshot=load)
+    try:
+        at.run()
+        assert [e.value for e in at.exception] == []
+        load.assert_not_called()
+        at.checkbox(key="snapshot_restore_confirm").check().run()
+        at.button(key="snapshot_restore_btn").click().run()
+        load.assert_called_once_with(5, owner="")
+        assert any("geri yüklenemedi" in e.value for e in at.error)   # sahte yedek geçersiz: okunduğu görülür
+    finally:
+        _stop(patches)
+
+
+def test_yedek_indirme_dosyasi_tiklaninca_okunur(monkeypatch):
+    import pytest
+
+    import nobet_yedek
+    monkeypatch.setattr(nobet_yedek, "load_backup_snapshot", lambda i, owner: '{"a": 1}' if i == 5 else None)
+    assert nobet_yedek._snapshot_bytes(5, "ali@example.com") == b'{"a": 1}'
+    with pytest.raises(RuntimeError):            # boş dosya inmesin; Streamlit indirme hatası gösterir
+        nobet_yedek._snapshot_bytes(6, "ali@example.com")
