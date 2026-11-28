@@ -75,7 +75,6 @@ for _attempt in range(2):
             load_schedule,
             save_app_settings,
             load_app_settings,
-            claim_legacy_data,
             get_last_error,
             is_database_configured,
             load_auto_saved_assignments,
@@ -327,13 +326,6 @@ if AUTH_ENABLED:
         st.button("Çıkış yap", on_click=st.logout)
         st.stop()
     _db_ready = _prepare_db()
-    # Girişten önce kaydedilmiş veriyi yönetici hesabına bir kez aktar.
-    if (
-        "legacy_claim_done" not in st.session_state
-        and current_owner == normalize_owner_email(os.getenv("ADMIN_EMAIL", ""))
-        and _db_ready
-    ):
-        st.session_state.legacy_claim_done = claim_legacy_data(current_owner)
 else:
     current_owner = ""
     _db_ready = _prepare_db()

@@ -3,12 +3,15 @@
 Canlıda her okuma ayrı bağlantı açıyor ve ~1,2 sn sürüyor. Aynı tablodan iki kez
 okunan veriler tek okumada gelmeli; sonuç değişmemeli.
 """
+from unittest.mock import MagicMock, patch
+
 import pandas as pd
 
 import nobet_core
 from test_bozuk_kayit import _app, _stop
 
 TEAM = "Ali, Ayşe, Can"
+_AUTH = {"client_id": "x", "client_secret": "y", "redirect_uri": "http://localhost:8501/oauth2callback"}
 
 
 def _talep(id_, person, status):
@@ -107,3 +110,25 @@ def test_talepler_tablodan_sonra_okunur_ama_tablonun_ustunde_gorunur():
     sekme = next(i for i, label in enumerate(etiketler) if label and "Tablo Görünümü" in label)
     assert istek < talep < sekme                        # ekranda yeri değişmez
     assert any("1 ekip talebi onay bekliyor" in c.value for c in at.caption)
+
+
+# 28 Kasım 2026 (A0 planı): canlıda her okuma ~0,15 sn; açılışta gereksiz tur kalmasın.
+def test_yonetici_acilisinda_eski_veri_aktarimi_calismaz():
+    # Girişli kullanımda her kayıt kullanıcının e-postasıyla yazılır; sahipsiz ('')
+    # kayıt oluşmaz, aktarılacak bir şey kalmadı. Yönetici her yeni oturumda bunun
+    # için bir okuma yapıyordu.
+    claim = MagicMock(return_value=True)
+    at, patches = _app(lambda *a, **k: (None, None, None, None, None), lambda *a, **k: True,
+                       claim_legacy_data=claim)
+    at.secrets["auth"] = _AUTH
+    for item in (patch("streamlit.user_info._get_user_info",
+                       return_value={"is_logged_in": True, "email": "ali@example.com"}),
+                 patch.dict("os.environ", {"ADMIN_EMAIL": "ali@example.com"})):
+        item.start()
+        patches.append(item)
+    try:
+        at.run()
+        assert [e.value for e in at.exception] == []
+        claim.assert_not_called()
+    finally:
+        _stop(patches)
