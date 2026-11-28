@@ -253,3 +253,47 @@ def test_olcumde_okuma_adi_ic_yardimci_degil_disaridan_cagrilan_fonksiyondur():
     db.begin_run_connection()
     db.list_team_requests("olcum-test@example.com")             # _rows / _with_schema_repair içinden açar
     assert [name for name, _ in db.end_run_connection()["reads"]] == ["list_team_requests"]
+
+
+def test_paylasim_linki_ve_onceki_aylar_tek_sorgu(monkeypatch):
+    # 28 Kasım 2026 (A0): ikisi de açılışta iki sorgu (iki tur) gidiyordu.
+    import pandas as pd
+    assert db.init_db(), db.get_last_error()
+    owner = _uzman_sahibi()
+    frame = pd.DataFrame(False, index=["Ali", "Ayşe"], columns=["1 Per", "2 Cum"])
+    frame.at["Ayşe", "2 Cum"] = True
+    try:
+        assert db.save_schedule("Otomatik_2026_10", 2026, 10, ["Ali", "Ayşe"], frame, owner=owner,
+                                pref_df=pd.DataFrame(0, index=frame.index, columns=frame.columns),
+                                expected_version=db.FORCE)
+        token = db.create_share_link(owner, 0, 0)
+        assert db.set_month_published(owner, 2026, 10, True)
+        sorgular = []
+
+        class Sayan(db.RealDictCursor):
+            def execute(self, query, *args, **kwargs):
+                sorgular.append(query)
+                return super().execute(query, *args, **kwargs)
+
+        monkeypatch.setattr(db, "RealDictCursor", Sayan)
+        db.begin_run_connection()
+        published = set()
+        assert db.get_share_link(owner, 0, 0, published) == token
+        assert published == {(2026, 10)}
+        assert len(sorgular) == 1
+        assert db.get_share_link(owner + ".yok", 0, 0, set()) is None
+
+        sorgular.clear()
+        loaded, prefs = db.load_auto_saved_assignments([(2026, 10), (2026, 9)], owner=owner, include_preferences=True)
+        assert len(sorgular) == 1
+        assert set(loaded) == {(2026, 10)} and set(prefs) == {(2026, 10)}
+        assert list(loaded[(2026, 10)].index) == ["Ali", "Ayşe"]
+        assert loaded[(2026, 10)].at["Ayşe", "2 Cum"] and not loaded[(2026, 10)].at["Ali", "2 Cum"]
+        assert prefs[(2026, 10)]
+    finally:
+        db.delete_all_share_links(owner)
+        conn = psycopg2.connect(TEST_DB)
+        with conn, conn.cursor() as cur:
+            cur.execute("DELETE FROM published_months WHERE owner = %s", (owner,))
+        conn.close()
+        _sil(owner)
