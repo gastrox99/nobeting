@@ -97,6 +97,8 @@ def apply_renames(renames):
     kaydedilir ve o aylar açılırken güncel ada çevrilir.
     """
     st.session_state.name_aliases = record_renames(st.session_state.get("name_aliases"), renames)
+    if st.session_state.get("share_pins"):
+        st.session_state.share_pins = {renames.get(_p, _p): _d for _p, _d in st.session_state.share_pins.items()}
     for _key in ("schedule_bool", "pref_df", "cached_role_schedule"):
         _df = st.session_state.get(_key)
         if isinstance(_df, pd.DataFrame):

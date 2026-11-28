@@ -26,6 +26,7 @@ if not TEST_DB:
 from playwright.sync_api import expect, sync_playwright  # noqa: E402
 
 from nobet_core import TR_AY_ADLARI, TR_GUN_KISA, kisi_ucret_dokumu, now_tr, previous_period, tr_sayi  # noqa: E402
+from nobet_pin import pin_ozeti  # noqa: E402
 from test_browser_nobet import APP_DIR, _no_exception, _wait_idle  # noqa: E402
 
 OWNER = f"paylasim-tarayici-{uuid.uuid4().hex[:8]}@example.com"
@@ -75,7 +76,9 @@ def _seed(db):
         **{_d: ("Ücret Ali", "Ücret Veli") for _d in range(5, 28, 2)},
     })
     assert db.save_app_settings(
-        {"team": "Bugün Ali, Talep Ali, Ücret Ali", "title": "Tabip", "risky_unit": True}, owner=OWNER, expected_version=db.FORCE)
+        {"team": "Bugün Ali, Talep Ali, Ücret Ali", "title": "Tabip", "risky_unit": True,
+         "share_pins": {"Ücret Ali": pin_ozeti("2468"), "Talep Ali": pin_ozeti("1357")}},
+        owner=OWNER, expected_version=db.FORCE)
     # Yayınlanmamış ay linkte görünmez; testler görünür hâli sınar.
     for _y, _m in ((today.year, today.month), (prev_year, prev_month)):
         assert db.set_month_published(OWNER, _y, _m, True)
@@ -163,6 +166,75 @@ def _choose(page, name, all_rows=True, list_tab=True):
     if all_rows:
         page.get_by_text("Tüm listeyi göster", exact=True).click()
         _wait_idle(page)
+
+
+def _enter_pin(page, pin):
+    page.get_by_text("🔒 Ücretim ve yıllık özetim").click()
+    page.locator("input[type=password]").fill(pin)
+    page.get_by_role("button", name="Aç").click()
+    _wait_idle(page)
+
+
+def test_ucret_pin_olmadan_ve_yanlis_pinle_acilmaz(shared):
+    url, data = shared
+    with sync_playwright() as p:
+        browser, page = _open(p, f"{url}/?paylas={data['permanent']}")
+        try:
+            # PIN'i hiç tanımlanmamış kişi: ücret ve yıl özeti yok, nöbet listesi var.
+            _choose(page, "Bugün Ali", all_rows=False)
+            page.get_by_text("🔒 Ücretim ve yıllık özetim").click()
+            expect(page.get_by_text("liste sahibinden PIN isteyin")).to_be_visible()
+            expect(page.get_by_text("💰 Tahmini nöbet ücretim")).to_have_count(0)
+            expect(page.get_by_text("yılım")).to_have_count(0)
+            expect(page.locator("[data-testid='stDataFrame']")).to_have_count(1)
+        finally:
+            browser.close()
+        # Başkasının PIN'i açmaz; beş yanlıştan sonra kilitlenir (sayaç yalnız o kişiye aittir).
+        browser, page = _open(p, f"{url}/?paylas={data['permanent']}")
+        try:
+            _choose(page, "Talep Ali", all_rows=False)
+            page.get_by_text("🔒 Ücretim ve yıllık özetim").click()
+            for _ in range(5):
+                page.locator("input[type=password]").fill("2468")
+                page.get_by_role("button", name="Aç").click()
+                _wait_idle(page, 0.5)
+            expect(page.get_by_text("Çok fazla yanlış deneme")).to_be_visible()
+            expect(page.get_by_text("💰 Tahmini nöbet ücretim")).to_have_count(0)
+        finally:
+            browser.close()
+
+
+def test_dogru_pin_cihazda_hatirlanir_sahte_cerez_acmaz(shared):
+    url, data = shared
+    with sync_playwright() as p:
+        browser, page = _open(p, f"{url}/?paylas={data['permanent']}")
+        try:
+            _choose(page, "Ücret Ali", all_rows=False)
+            _enter_pin(page, "2468")
+            expect(page.get_by_text("📆")).to_have_count(1)
+            # Liste sekmesi PIN'den sonra da açık kalır (sayfa ilk sekmeye dönmez).
+            expect(page.get_by_role("tab", name="📋 Nöbet Listesi")).to_have_attribute("aria-selected", "true")
+            # Yenileyince (aynı çerezle) PIN yeniden sorulmaz.
+            page.reload()
+            page.get_by_text("Adil Nöbet", exact=True).wait_for()
+            _wait_idle(page, 1.0)
+            page.get_by_role("tab", name="📋 Nöbet Listesi").click()
+            _wait_idle(page)
+            expect(page.get_by_text("🔒 Ücretim ve yıllık özetim")).to_have_count(0)
+            expect(page.get_by_text("📆")).to_have_count(1)
+            # Çerezi bozuk bir değerle değiştirmek ücreti açmaz.
+            for cookie in page.context.cookies():
+                if cookie["name"].startswith("nobet_pin_"):
+                    page.context.add_cookies([{**cookie, "value": "0" * 32}])
+            page.reload()
+            page.get_by_text("Adil Nöbet", exact=True).wait_for()
+            _wait_idle(page, 1.0)
+            page.get_by_role("tab", name="📋 Nöbet Listesi").click()
+            _wait_idle(page)
+            expect(page.get_by_text("🔒 Ücretim ve yıllık özetim")).to_be_visible()
+            expect(page.get_by_text("💰 Tahmini nöbet ücretim")).to_have_count(0)
+        finally:
+            browser.close()
 
 
 def test_once_ad_sorulur_sonra_kendi_nobetleri(shared):
@@ -319,6 +391,7 @@ def test_kisi_yalniz_kendi_ucret_dokumunu_gorur(shared):
         try:
             _choose(page, "Ücret Ali", all_rows=False)
             _wait_idle(page, 1.0)
+            _enter_pin(page, "2468")
             page.get_by_role("combobox", name="Ay:").press("ArrowDown")
             page.get_by_role("option", name=f"{TR_AY_ADLARI[prev_month]} {prev_year}").click()
             _wait_idle(page)

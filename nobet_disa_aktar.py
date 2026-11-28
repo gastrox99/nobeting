@@ -27,6 +27,7 @@ from db import (
     save_uzman_list,
 )
 from nobet_onkontrol import render_share_check
+from nobet_pin import render_pin_yonetimi
 from nobet_core import (
     EXCEL_IMPORT_MAX_BYTES,
     EXCEL_IMPORT_MAX_ROWS,
@@ -682,6 +683,7 @@ def render_toolbar(df_liste, df_stats_load, df_stats_finance, liste_rows, liste_
                         whatsapp_url(f"Nöbet listesi (kendi adını seçip nöbetlerini görebilirsin): {_share_url}"),
                         width="stretch",
                     )
+                    render_pin_yonetimi(isimler)
                     if st.button("🔄 Yeni bağlantı oluştur (eskileri çalışmaz)", width="stretch"):
                         # Eski aylık bağlantılar da kapanır.
                         if delete_all_share_links(current_owner):
