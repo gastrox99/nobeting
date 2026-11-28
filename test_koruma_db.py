@@ -385,21 +385,23 @@ def test_eszamanli_ilk_ayar_kaydinda_ikincisi_cakisir(owner, monkeypatch):
 def test_cizelge_ve_surum_ayni_anlik_goruntuden_okunur(owner, monkeypatch):
     out = {}
     assert _save(owner, "Ali", expected_version="", version_out=out)
-    original = db._schedule_content_version
     state = {"busy": False}
+    original = db.RealDictCursor
 
-    def write_in_between(cur, schedule_id):
-        version = original(cur, schedule_id)
-        if not state["busy"]:
-            # Sürüm okunduktan hemen sonra telefon ayı kaydeder.
-            state["busy"] = True
-            assert _save(owner, "Ayşe", expected_version=out["version"], writer="telefon")
-        return version
+    class WriteInBetween(original):
+        def execute(self, *args, **kwargs):
+            result = super().execute(*args, **kwargs)
+            if not state["busy"]:
+                # İlk sorgu biter bitmez telefon ayı kaydeder.
+                state["busy"] = True
+                assert _save(owner, "Ayşe", expected_version=out["version"], writer="telefon")
+            return result
 
-    monkeypatch.setattr(db, "_schedule_content_version", write_in_between)
+    monkeypatch.setattr(db, "RealDictCursor", WriteInBetween)
     box = {"version": None}
     _, schedule, *_ = db.load_schedule(NAME, 2026, 10, raise_on_error=True, owner=owner, version_out=box)
-    monkeypatch.setattr(db, "_schedule_content_version", original)
+    monkeypatch.setattr(db, "RealDictCursor", original)
+    assert state["busy"]
     # Okunan içerik okunan sürüme ait olmalı: ikisi de telefondan önceki hâl.
     assert box["version"] == out["version"]
     assert [p for p in schedule.index if schedule.at[p, "1 Per"]] == ["Ali"]

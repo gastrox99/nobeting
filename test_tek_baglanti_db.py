@@ -183,37 +183,40 @@ def _sil(owner):
     conn.close()
 
 
-def test_surumlu_okuma_tek_anlik_goruntuden_ve_sonraki_okuma_yine_tek_tur(monkeypatch):
+def test_surumlu_okuma_tek_sorgu_ve_islem_acmaz(monkeypatch):
+    # 28 Kasım 2026 (A0): ay okuması BEGIN + 3 SELECT + ROLLBACK = 5 tur gidiyordu
+    # (canlıda ~0,74 sn). Kayıt, nöbetler ve sürüm tek sorguda gelmeli.
     import pandas as pd
     assert db.init_db(), db.get_last_error()
     owner = _uzman_sahibi()
-    frame = pd.DataFrame(False, index=["Ali", "Ayşe"], columns=["1 Per"])
+    frame = pd.DataFrame(False, index=["Ali", "Ayşe"], columns=["1 Per", "2 Sal"])
+    frame.at["Ayşe", "2 Sal"] = True
     try:
-        assert db.save_schedule("Otomatik_2026_10", 2026, 10, ["Ali", "Ayşe"], frame, owner=owner, expected_version=db.FORCE)
-        seen = {}
-        real = db._schedule_content_version
+        saved = {}
+        assert db.save_schedule("Otomatik_2026_10", 2026, 10, ["Ali", "Ayşe"], frame, owner=owner,
+                                expected_version=db.FORCE, version_out=saved)
+        sorgular = []
 
-        def spy(cur, schedule_id):
-            with cur.connection.cursor() as probe:
-                probe.execute("SELECT current_setting('transaction_isolation'), current_setting('transaction_read_only')")
-                seen["session"] = probe.fetchone()
-            seen["status"] = _status(cur.connection)
-            return real(cur, schedule_id)
+        class Sayan(db.RealDictCursor):
+            def execute(self, query, *args, **kwargs):
+                sorgular.append(query)
+                return super().execute(query, *args, **kwargs)
 
-        monkeypatch.setattr(db, "_schedule_content_version", spy)
+        monkeypatch.setattr(db, "RealDictCursor", Sayan)
         db.begin_run_connection()
         box = {}
-        team, *_ = db.load_schedule("Otomatik_2026_10", 2026, 10, owner=owner, version_out=box, raise_on_error=True)
-        assert team == ["Ali", "Ayşe"] and box["version"].startswith("h:")
-        # Sürüm ve içerik aynı anlık görüntüden: tek işlem, tekrarlanabilir okuma.
-        assert seen["session"] == ("repeatable read", "on")
-        assert seen["status"] == psycopg2.extensions.TRANSACTION_STATUS_INTRANS
+        team, schedule, *_ = db.load_schedule("Otomatik_2026_10", 2026, 10, owner=owner, version_out=box,
+                                              raise_on_error=True)
+        assert len(sorgular) == 1
+        assert team == ["Ali", "Ayşe"] and list(schedule.index[schedule["2 Sal"]]) == ["Ayşe"]
+        # Sürüm, kaydetmenin verdiğiyle ve ayrı sürüm okumasıyla aynı.
+        assert box["version"] == saved["version"] == db.get_schedule_version("Otomatik_2026_10", 2026, 10, owner=owner)
         conn = db._connect()
         try:
+            assert _status(conn) == psycopg2.extensions.TRANSACTION_STATUS_IDLE   # işlem açık kalmadı
             with conn.cursor() as cur:
                 cur.execute("SELECT current_setting('transaction_isolation'), current_setting('transaction_read_only')")
-                assert cur.fetchone() == ("read committed", "off")   # oturum ayarı taşınmadı
-            assert _status(conn) == psycopg2.extensions.TRANSACTION_STATUS_IDLE
+                assert cur.fetchone() == ("read committed", "off")
         finally:
             conn.close()
     finally:
