@@ -1689,16 +1689,16 @@ class TestCrossMonthBalance(unittest.TestCase):
     def test_uygulama_onceki_aylari_tek_sorguda_okur(self):
         cursor = _FakeDbCursor(data_rows=[
             {"name": "Otomatik_2026_09", "year": 2026, "month": 9,
-             "team_members": json.dumps(["Ali", "Ayşe"]), "person": "Ali", "day_col": "5 Cmt"},
-            {"name": "Otomatik_2026_09", "year": 2026, "month": 9,
-             "team_members": json.dumps(["Ali", "Ayşe"]), "person": None, "day_col": None},
+             "team_members": json.dumps(["Ali", "Ayşe"]), "cells": [["Ali", "5 Cmt"]]},
             {"name": "Otomatik_2026_08", "year": 2026, "month": 8,
-             "team_members": json.dumps(["Ali"]), "person": None, "day_col": None},
+             "team_members": json.dumps(["Ali"]), "cells": None},
         ])
         with patch.object(db.psycopg2, "connect", return_value=_FakeDbConnection(cursor)):
             loaded = db.load_auto_saved_assignments([(2026, 9), (2026, 8), (2026, 7)], owner="ali@gmail.com")
+        self.assertEqual(len(cursor.executed), 1)
         sql, params = cursor.executed[0]
         self.assertIn("s.owner = %s", sql)
+        self.assertNotIn("pref_json", sql)
         self.assertEqual(params[0], "ali@gmail.com")
         self.assertEqual(set(params[1]), {"Otomatik_2026_09", "Otomatik_2026_08", "Otomatik_2026_07"})
         self.assertEqual(set(loaded), {(2026, 9), (2026, 8)})
@@ -1708,19 +1708,19 @@ class TestCrossMonthBalance(unittest.TestCase):
         self.assertEqual(schedule_totals(loaded[(2026, 8)]), {"Ali": 0})
         self.assertEqual(db.load_auto_saved_assignments([]), {})
 
-    def test_onceki_aylarin_tercihleri_ayri_sorguyla_okunur(self):
+    def test_onceki_aylarin_tercihleri_ayni_sorguda_okunur(self):
         cursor = _FakeDbCursor(data_rows=[
             {"name": "Otomatik_2026_09", "year": 2026, "month": 9,
-             "team_members": json.dumps(["Ali"]), "person": "Ali", "day_col": "5 Cmt",
+             "team_members": json.dumps(["Ali"]), "cells": [["Ali", "5 Cmt"]],
              "pref_json": '{"5 Cmt": {"Ali": 3}}'},
         ])
         with patch.object(db.psycopg2, "connect", return_value=_FakeDbConnection(cursor)):
             loaded, prefs = db.load_auto_saved_assignments(
                 [(2026, 9)], owner="ali@gmail.com", include_preferences=True,
             )
-        self.assertEqual(len(cursor.executed), 2)
-        self.assertNotIn("pref_json", cursor.executed[0][0])
-        self.assertIn("pref_json", cursor.executed[1][0])
+        # Ay başına tek satır: tercih JSON'u nöbet sayısı kadar çoğalmaz, ayrı sorguya gerek yok.
+        self.assertEqual(len(cursor.executed), 1)
+        self.assertIn("pref_json", cursor.executed[0][0])
         self.assertEqual(set(loaded), {(2026, 9)})
         self.assertEqual(unavailable_day_counts(prefs[(2026, 9)]), {"Ali": 1})
         self.assertEqual(db.load_auto_saved_assignments([], include_preferences=True), ({}, {}))

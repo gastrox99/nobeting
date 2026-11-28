@@ -1021,43 +1021,35 @@ def load_auto_saved_assignments(periods, owner="", include_preferences=False):
     try:
         conn = _connect()
         with conn.cursor(cursor_factory=RealDictCursor) as cur:
-            cur.execute('''
-                SELECT s.name, s.year, s.month, s.team_members, d.person, d.day_col
+            # Ay başına tek satır, nöbetler json_agg ile: tek ağ turu (canlıda ~0,15 sn).
+            # Tercih JSON'u büyük; satır ay başına tek olduğu için çoğalmaz.
+            pref_column = ", s.pref_json" if include_preferences else ""
+            cur.execute(f'''
+                SELECT s.name, s.year, s.month, s.team_members{pref_column},
+                    (SELECT json_agg(json_build_array(d.person, d.day_col) ORDER BY d.id)
+                     FROM schedule_data AS d WHERE d.schedule_id = s.id AND d.assigned) AS cells
                 FROM schedules AS s
-                LEFT JOIN schedule_data AS d ON d.schedule_id = s.id AND d.assigned
                 WHERE s.owner = %s AND s.name = ANY(%s)
-            ''', (owner, list(wanted)))
+            ''', (owner, list(wanted)))  # nosec B608 - sabit sütun adı, değerler parametreli
             rows = cur.fetchall()
-            pref_rows = []
-            if include_preferences:
-                # Tercih JSON'u büyük; nöbet satırlarıyla birleştirilmeden ayrıca okunur.
-                cur.execute('''
-                    SELECT name, year, month, pref_json FROM schedules
-                    WHERE owner = %s AND name = ANY(%s)
-                ''', (owner, list(wanted)))
-                pref_rows = cur.fetchall()
     finally:
         if conn is not None:
             conn.close()
 
-    preferences = {
-        wanted[row['name']]: row.get('pref_json') for row in pref_rows
-        if wanted.get(row['name']) == (row['year'], row['month'])
-    }
+    preferences = {}
     teams, cells = {}, {}
     for row in rows:
         period = wanted.get(row['name'])
         if period is None or period != (row['year'], row['month']):
             continue
-        if period not in teams:
-            try:
-                team = json.loads(row['team_members'])
-            except (json.JSONDecodeError, TypeError):
-                team = [m.strip() for m in str(row['team_members'] or '').split(',') if m.strip()]
-            teams[period] = [str(member) for member in team] if isinstance(team, list) else []
-            cells[period] = []
-        if row['person'] is not None and row['day_col'] is not None:
-            cells[period].append((row['person'], row['day_col']))
+        if include_preferences:
+            preferences[period] = row.get('pref_json')
+        try:
+            team = json.loads(row['team_members'])
+        except (json.JSONDecodeError, TypeError):
+            team = [m.strip() for m in str(row['team_members'] or '').split(',') if m.strip()]
+        teams[period] = [str(member) for member in team] if isinstance(team, list) else []
+        cells[period] = [(person, day_col) for person, day_col in row['cells'] or []]
 
     result = {}
     for period, team in teams.items():
@@ -1189,15 +1181,16 @@ def get_share_link(owner, year, month, published_out=None):
     try:
         conn = _connect()
         with conn.cursor(cursor_factory=RealDictCursor) as cur:
-            cur.execute(
-                'SELECT token FROM share_links WHERE owner = %s AND year = %s AND month = %s',
-                (owner, year, month),
-            )
+            # Bağlantı ve yayınlanmış aylar tek sorguda: tek ağ turu (canlıda ~0,15 sn).
+            cur.execute('''
+                SELECT (SELECT token FROM share_links WHERE owner = %s AND year = %s AND month = %s) AS token,
+                    (SELECT json_agg(json_build_array(year, month)) FROM published_months WHERE owner = %s)
+                        AS published
+            ''', (owner, year, month, owner))
             row = cur.fetchone()
             if published_out is not None:
-                cur.execute('SELECT year, month FROM published_months WHERE owner = %s', (owner,))
-                published_out.update((r['year'], r['month']) for r in cur.fetchall())
-        return row['token'] if row else None
+                published_out.update((y, m) for y, m in row['published'] or [])
+        return row['token']
     except Exception as e:
         _log_error("Get share link", e)
         return None
