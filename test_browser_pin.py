@@ -69,5 +69,10 @@ def test_pin_uretilir_bir_kez_gorunur_ve_ozet_olarak_kaydedilir(app_url):  # noq
             page.get_by_role("button", name="🙈 PIN'leri gizle").click()
             _wait_idle(page)
             expect(page.get_by_text("Yeni PIN'ler")).to_have_count(0)
+            # Aynı PIN iki kişiye verilemez (biri diğerinin ücretini açardı); kişi seçili "Pin Ali".
+            page.get_by_label("PIN (boşsa rastgele üretilir)").fill(shown["Pin Ayşe"])
+            page.get_by_role("button", name="🔑 PIN ata").click()
+            _wait_idle(page)
+            expect(page.get_by_text("Bu PIN Pin Ayşe adlı kişide var")).to_be_visible()
         finally:
             browser.close()

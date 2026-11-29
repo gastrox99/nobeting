@@ -71,3 +71,14 @@ def test_ayarlarda_pin_ozetleri_dogrulanarak_yuklenir():
     assert state["share_pins"] == {"Ali": ozet}
     state = {"share_pins": {"Ali": ozet}}
     assert nobet_core.collect_app_settings(state)["share_pins"] == {"Ali": ozet}
+
+
+def test_ayni_pin_baskasinda_varsa_bulunur():
+    from nobet_pin import pin_kimde, benzersiz_pin
+    pins = {"Ali": pin_ozeti("1111"), "Ayşe": pin_ozeti("2222")}
+    assert pin_kimde("1111", pins, haric="Can") == "Ali"
+    assert pin_kimde("1111", pins, haric="Ali") is None  # kendi PIN'ini yenilemek serbest
+    assert pin_kimde("3333", pins, haric="Can") is None
+    # Rastgele üretim, başkasında olan PIN'i vermez.
+    for _ in range(30):
+        assert pin_kimde(benzersiz_pin(pins, haric="Can"), pins, haric="Can") is None

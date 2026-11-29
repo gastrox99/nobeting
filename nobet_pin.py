@@ -34,6 +34,18 @@ def pin_dogru(pin, ozet):
     return hmac.compare_digest(bulunan, beklenen)
 
 
+def pin_kimde(pin, pins, haric):
+    """``pin`` ``haric`` dışında birinde varsa onun adı, yoksa None (aynı PIN başkasının ücretini açardı)."""
+    return next((kisi for kisi, ozet in pins.items() if kisi != haric and pin_dogru(pin, ozet)), None)
+
+
+def benzersiz_pin(pins, haric):
+    while True:
+        pin = yeni_pin()
+        if pin_kimde(pin, pins, haric) is None:
+            return pin
+
+
 def cihaz_jetonu(ozet):
     return hashlib.sha256(("cihaz:" + ozet).encode()).hexdigest()[:32]
 
@@ -92,12 +104,18 @@ def render_pin_yonetimi(isimler):
         if st.button("🔑 PIN ata", width="stretch", key="pin_ata"):
             if elle and not re.fullmatch(r"\d{4}", elle):
                 st.error("PIN 4 rakamdan oluşmalı.")
+            elif elle and pin_kimde(elle, pins, kisi):
+                st.error(f"Bu PIN {pin_kimde(elle, pins, kisi)} adlı kişide var. Aynı PIN'le biri diğerinin "
+                         "ücretini açabilir; başka bir PIN yazın.")
             else:
-                _ata({kisi: elle or yeni_pin()})
+                _ata({kisi: elle or benzersiz_pin(pins, kisi)})
                 st.rerun()
         eksik = [n for n in isimler if n not in pins]
         if eksik and st.button(f"🔑 PIN'i olmayan {len(eksik)} kişiye üret", width="stretch", key="pin_eksik"):
-            _ata({n: yeni_pin() for n in eksik})
+            _yeniler = {}
+            for n in eksik:
+                _yeniler[n] = benzersiz_pin({**pins, **{k: pin_ozeti(v) for k, v in _yeniler.items()}}, n)
+            _ata(_yeniler)
             st.rerun()
         if yeni and st.button("🙈 PIN'leri gizle", width="stretch", key="pin_gizle"):
             st.session_state.pin_yeni = {}
