@@ -162,3 +162,37 @@ def test_yedek_indirme_dosyasi_tiklaninca_okunur(monkeypatch):
     assert nobet_yedek._snapshot_bytes(5, "ali@example.com") == b'{"a": 1}'
     with pytest.raises(RuntimeError):            # boş dosya inmesin; Streamlit indirme hatası gösterir
         nobet_yedek._snapshot_bytes(6, "ali@example.com")
+
+
+def test_gunluk_yedek_sayfa_cizildikten_sonra_alinir_liste_bir_kez_okunur():
+    # 30 Kasım 2026: günün ilk açılışında yedek (~1,7 sn) tablonun hemen altında alınıyordu;
+    # araç çubuğu, Yedek bölümü, Analiz ve yıllık özet onu bekliyordu. Yedek listesi de iki kez okunuyordu.
+    olaylar = []
+
+    def auto_saved(*a, **k):
+        olaylar.append("aylar")
+        return ({}, {}) if k.get("include_preferences") else {}
+
+    def liste(**k):
+        olaylar.append("liste")
+        return []
+
+    def export(owner=""):
+        olaylar.append("yedek")
+        return {"team": "Ali"}, []
+
+    at, patches = _app(lambda *a, **k: (None, None, None, None, None), lambda *a, **k: True, team=TEAM,
+                       is_database_configured=lambda: True, load_auto_saved_assignments=auto_saved,
+                       list_backup_snapshots=liste, export_owner_data=export,
+                       save_backup_snapshot=lambda *a, **k: True)
+    girissiz = patch.dict("os.environ", {"GIRISSIZ_KULLANIM": "1"})
+    girissiz.start()
+    patches.append(girissiz)
+    try:
+        at.run()
+        assert [e.value for e in at.exception] == []
+    finally:
+        _stop(patches)
+    assert olaylar.count("yedek") == 1 and olaylar.count("liste") == 1
+    # Yıllık özet (sayfanın en altı) yedekten önce okunur.
+    assert olaylar.index("yedek") > max(i for i, o in enumerate(olaylar) if o == "aylar")

@@ -2185,11 +2185,6 @@ if st.session_state.get("persistence_error"):
 
 # Yedekle tuşu: son değişiklik kaydedildikten sonra yedek alınır.
 run_requested_snapshot(current_owner, yil, ay)
-# Günlük otomatik kopya: veritabanının ücretsiz planında geri dönüş yalnızca
-# son birkaç saate yetiyor; günün ilk açılışında tüm veri saklanır
-# (testlerdeki sahte veritabanında atlanır).
-if _db_ready and is_database_configured():
-    take_daily_snapshot(current_owner)
 
 _rows_key = tuple(tuple(row.get(role, "-") for role in role_names) for row in rows_liste)
 _analysis_key = (
@@ -2259,6 +2254,12 @@ if _uygun_sutun is not None and _uygun_sutun in edited_df.columns:
         st.session_state.get("person_limits", {}), st.session_state.get("forbidden_pairs", []), prev_last_shift)
 if _db_ready:
     render_year_summary(current_owner, yil, isimler, st.session_state.get("holidays_by_period", {}))
+# Günlük otomatik kopya: veritabanının ücretsiz planında geri dönüş yalnızca
+# son birkaç saate yetiyor; günün ilk açılışında tüm veri saklanır
+# (testlerdeki sahte veritabanında atlanır). Sayfanın sonunda: ilk açılışta
+# ~1,7 sn sürüyor, sayfanın geri kalanı onu beklemesin.
+if _db_ready and is_database_configured():
+    take_daily_snapshot(current_owner)
 
 _render_version_footer()
 _olcum = end_run_connection()
