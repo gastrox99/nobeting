@@ -3953,6 +3953,33 @@ class TestSimulasyonSonrasiModHaberi(unittest.TestCase):
         streamlit.cache_resource.clear()
 
 
+class TestUcretBolumuKatli(unittest.TestCase):
+    """Ayarlar'da ünvan ve saat ücreti "💰 Ücret" adlı katlı bölümde durur."""
+
+    def test_unvan_ve_saat_ucreti_katli_bolumde(self):
+        from streamlit.testing.v1 import AppTest
+        fakes = dict(
+            init_db=lambda: True, get_last_error=lambda: None, is_database_configured=lambda: False,
+            load_app_settings=lambda **k: None, save_app_settings=lambda *a, **k: True,
+            load_schedule=lambda *a, **k: None, save_schedule=lambda *a, **k: True,
+            load_auto_saved_assignments=lambda *a, **k: ({}, {}), list_backup_snapshots=lambda **k: [],
+            get_schedule_version=lambda *a, **k: None, get_settings_version=lambda *a, **k: None,
+            get_share_link=lambda *a: None, ping_db=lambda: True,
+        )
+        with patch.dict("os.environ", {"DATABASE_URL": ""}), patch.multiple(db, **fakes):
+            at = AppTest.from_file(str(Path(__file__).with_name("nobet.py")), default_timeout=120)
+            at.session_state["storage_init"] = {}
+            at.run()  # ekip yok: Ayarlar açık gelir
+            self.assertEqual([e.value for e in at.exception], [])
+            ucret = [e for e in at.expander if e.label == "💰 Ücret"]
+            self.assertEqual(len(ucret), 1)
+            self.assertFalse(ucret[0].proto.expanded)
+            self.assertEqual([s.key for s in ucret[0].selectbox], ["w_unvan_val"])
+            self.assertEqual([n.key for n in ucret[0].number_input], ["w_nobet_ucreti_val"])
+        import streamlit
+        streamlit.cache_resource.clear()
+
+
 class TestBekleyenTercihler(unittest.TestCase):
     """Kaydedilmemiş tercihler tarayıcıda tutulup sayfa açılınca geri gelir."""
 

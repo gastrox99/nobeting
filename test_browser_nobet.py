@@ -162,9 +162,28 @@ def _settings_box(page, role, name):
 
     Panelin açık/kapalı durumu sunucuda tutulur: sayfa ilk yüklenirken (içi henüz
     çizilmeden) başlığa tıklamak açık gelecek paneli kapatırdı, önce çizim beklenir.
+    Ünvan ve saat ücreti katlı "💰 Ücret" bölümünde durur: panel açıkken de alan
+    görünmez, bu yüzden panelin açıklığı bölüm başlığından anlaşılır.
     """
     box = page.get_by_role(role, name=name)
     page.get_by_text("⚙️ Ayarlar").wait_for()
+    if name in ("🩺 Ünvan:", "💰 Saat Ücreti (TL):"):
+        summary = page.get_by_text("💰 Ücret", exact=True)
+        if not summary.is_visible():
+            _wait_idle(page, 1.0)
+            if not summary.is_visible():
+                page.get_by_text("⚙️ Ayarlar").click()
+        summary.wait_for()
+        for _ in range(3):
+            if box.is_visible():
+                break
+            summary.click()
+            try:
+                box.wait_for(timeout=3000)
+            except PlaywrightTimeoutError:
+                pass
+        box.wait_for()
+        return box
     if not box.is_visible():
         _wait_idle(page, 1.0)
         if not box.is_visible():
