@@ -62,9 +62,13 @@ def render_grid_tab(isimler, sutunlar, gun_detaylari, yil, ay, today_date, ui,
                     if st.button(label, key=f"color_{val}", type=btn_type):
                         st.session_state.paint_color = val
                         st.rerun()
+            st.caption("Tercih: bu güne nöbet yazılsın. Kaçın: mümkünse yazılmasın. "
+                       "İzin: nöbet yazılmaz, o iş günü mesaiden düşer. "
+                       "Müsait Değil: nöbet yazılmaz, mesaiden düşmez.")
         else:
             st.caption("Hücreye dokununca nöbet eklenir ya da kalkar. Elle eklenen nöbetler "
                        "(sarı çerçeve) simülasyonda korunur.")
+        st.caption("İsmin altındaki rozet: toplam nöbet · HS (hafta sonu/tatil) nöbeti.")
 
     # Quick actions row
     # Simülasyon/İyileştir geniş, Sıfırla/Geri/İleri dar; telefonda iki satıra
