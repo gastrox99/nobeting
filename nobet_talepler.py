@@ -66,7 +66,8 @@ def render_request_status(owner, yil, ay, isimler):
     _sent, _missing = talep_durumu(
         isimler, _all_requests(owner), yil, ay, st.session_state.get("name_aliases"),
     )
-    with st.expander(f"📋 Talep durumu ({len(_sent)}/{len(isimler)} gönderdi)", expanded=False):
+    with st.expander(
+        f"📋 Talep durumu ({len(_sent)}/{len(isimler)} gönderdi) · {TR_AY_ADLARI[ay]} {yil}", expanded=False):
         st.markdown(
             f"**Gönderdi:** {', '.join(_sent) if _sent else '—'}  \n"
             f"**Göndermedi:** {', '.join(_missing) if _missing else '—'}"
@@ -154,11 +155,27 @@ def pending_count(owner):
     return len([_r for _r in _requests(owner) if _r["id"] not in _approved_ids])
 
 
-def render_pending_badge(owner):
-    """Ay çubuğunun altında onay bekleyen talep sayısı; Ayarlar açıkken de görünür."""
-    _n = pending_count(owner)
-    if _n:
-        st.caption(f"🔔 {_n} ekip talebi onay bekliyor")
+def pending_months_text(requests, yil, ay):
+    """Bekleyen talepler bakılan aydan başka aylara da aitse "Ocak 2027: 1, Aralık 2026: 2" gibi dağılım; yoksa boş."""
+    _by_month = {}
+    for _r in requests:
+        _by_month[(_r["year"], _r["month"])] = _by_month.get((_r["year"], _r["month"]), 0) + 1
+    if not _by_month or set(_by_month) == {(yil, ay)}:
+        return ""
+    return ", ".join(
+        f"{TR_AY_ADLARI[_m]} {_y}: {_n}" for (_y, _m), _n in sorted(_by_month.items())
+    )
+
+
+def render_pending_badge(owner, yil, ay):
+    """Ay çubuğunun altında onay bekleyen talep sayısı; Ayarlar açıkken de görünür.
+
+    Talepler başka aya aitse hangi aylar olduğu da yazılır (yönetici başka aya bakıyor olabilir)."""
+    _approved_ids = {_id for _id, *_ in st.session_state.get(_APPROVED_KEY) or []}
+    _pending = [_r for _r in _requests(owner) if _r["id"] not in _approved_ids]
+    if _pending:
+        _months = pending_months_text(_pending, yil, ay)
+        st.caption(f"🔔 {len(_pending)} ekip talebi onay bekliyor" + (f" ({_months})" if _months else ""))
 
 
 def render_team_requests(owner, yil, ay, isimler, save_undo_state):

@@ -1128,7 +1128,7 @@ if _settings_conflict:
 if not isimler:
     if _db_ready:
         with _badge_slot.container():
-            render_pending_badge(current_owner)
+            render_pending_badge(current_owner, yil, ay)
         render_backup_section(current_owner, yil, ay, isimler)
     _render_version_footer()
     st.stop()
@@ -1659,7 +1659,7 @@ with tab_grid:
 _tablo_sn = time.monotonic() - _acilis_basi
 if _db_ready:
     with _badge_slot.container():
-        render_pending_badge(current_owner)
+        render_pending_badge(current_owner, yil, ay)
     with (_talep_slot if _talep_yer else _talep_slot.container()):
         render_team_requests(current_owner, yil, ay, isimler, save_undo_state)
         render_request_status(current_owner, yil, ay, isimler)

@@ -126,3 +126,31 @@ def test_uygulamada_talep_durumu_gonderenleri_sayar():
     finally:
         _stop(patches)
     assert any("Talep durumu (1/3 gönderdi)" in etiket for etiket in etiketler)
+
+
+def test_bekleyen_talepler_baska_aya_aitse_aylar_yazilir():
+    from nobet_talepler import pending_months_text
+    assert pending_months_text([], 2026, 12) == ""
+    assert pending_months_text([{"year": 2026, "month": 12}], 2026, 12) == ""
+    metin = pending_months_text(
+        [{"year": 2027, "month": 1}, {"year": 2026, "month": 12}, {"year": 2026, "month": 12}], 2026, 12)
+    assert metin == "Aralık 2026: 2, Ocak 2027: 1"
+    assert pending_months_text([{"year": 2027, "month": 1}], 2026, 12) == "Ocak 2027: 1"
+
+
+def test_uygulamada_baska_aya_ait_talep_rozette_ayiyla_gorunur():
+    from test_bozuk_kayit import _app, _stop, _october_columns, _corrupt_month_loader
+    at, patches = _app(
+        _corrupt_month_loader(_october_columns()), lambda *a, **k: True, team="Ali, Ayşe, Can",
+        list_team_requests=lambda *a, **k: [dict(_istek("Can"), year=2027, month=1, created_tr=None)],
+        get_share_link=lambda *a: "tok123",
+    )
+    try:
+        at.run()
+        assert [e.value for e in at.exception] == []
+        notlar = [c.value for c in at.caption]
+        etiketler = [e.label for e in at.expander]
+    finally:
+        _stop(patches)
+    assert any("1 ekip talebi onay bekliyor (Ocak 2027: 1)" in n for n in notlar)
+    assert any("Talep durumu (0/3 gönderdi) · Ekim 2026" in e for e in etiketler)
