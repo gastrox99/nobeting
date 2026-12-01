@@ -36,6 +36,8 @@ def render_grid_tab(isimler, sutunlar, gun_detaylari, yil, ay, today_date, ui,
         # (tercih modunda dokunulan hücre nöbet yerine tercih boyuyordu).
         if st.session_state.pop("switch_to_assign_mode", False):
             st.session_state.mode_radio = "✏️ Nöbet Ata/Kaldır"
+            st.toast("Düzenleme modu Nöbet Ata/Kaldır'a geçti. Tercih işaretlemek için Tercih Belirle'yi seçin.",
+                     icon="✏️")
         edit_mode = st.radio(
             "Düzenleme Modu:",
             ["🎨 Tercih Belirle", "✏️ Nöbet Ata/Kaldır"],
