@@ -791,7 +791,8 @@ with (_settings_panel.container(key="ayarlar-icerik") if settings_expanded else 
         else:
             _kisi_onceki = min(st.session_state.get('kisi_sayisi_val', 2), 5)
             kişi_sayısı = _ayar_kutusu(st.slider, 'kisi_slider_direct', _kisi_onceki,
-                                       "👤 Nöbet Başına Kişi:", 1, 5, value=_kisi_onceki)
+                                       "👤 Nöbet Başına Kişi:", 1, 5, value=_kisi_onceki,
+                                       help="Her gün kaç kişi nöbet tutacak (tüm görev yerlerinin toplamı).")
         st.session_state.kisi_sayisi_val = kişi_sayısı
     
         # Dinlenme ayarı kaldırıldı: nöbetten sonra her zaman 1 gün boş kalır.

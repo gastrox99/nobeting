@@ -3898,6 +3898,34 @@ class TestEksikSimulasyonHaberi(unittest.TestCase):
         streamlit.cache_resource.clear()
 
 
+class TestTerimAciklamalari(unittest.TestCase):
+    """İlk kez bakan biri için rozet (HS) ve tercih seviyeleri ekranda açıklanır."""
+
+    def test_hs_rozeti_ve_tercih_seviyeleri_aciklanir(self):
+        from streamlit.testing.v1 import AppTest
+        fakes = dict(
+            init_db=lambda: True, get_last_error=lambda: None, is_database_configured=lambda: False,
+            load_app_settings=lambda **k: None, save_app_settings=lambda *a, **k: True,
+            load_schedule=lambda *a, **k: None, save_schedule=lambda *a, **k: True,
+            load_auto_saved_assignments=lambda *a, **k: ({}, {}), list_backup_snapshots=lambda **k: [],
+            get_schedule_version=lambda *a, **k: None, get_settings_version=lambda *a, **k: None,
+            get_share_link=lambda *a: None, ping_db=lambda: True,
+        )
+        with patch.dict("os.environ", {"DATABASE_URL": ""}), patch.multiple(db, **fakes):
+            at = AppTest.from_file(str(Path(__file__).with_name("nobet.py")), default_timeout=120)
+            at.session_state["isimler_text"] = "Ali, Ayşe, Can"
+            at.session_state["storage_init"] = {}
+            at.session_state["yil_val"], at.session_state["ay_val"] = 2026, 10
+            at.run()
+            self.assertEqual([e.value for e in at.exception], [])
+            captions = [c.value for c in at.caption]
+            self.assertTrue(any("HS (hafta sonu/tatil)" in c for c in captions))
+            self.assertTrue(any("Müsait Değil: nöbet yazılmaz, mesaiden düşmez" in c for c in captions))
+            self.assertIn("Her gün kaç kişi nöbet tutacak", Path(__file__).with_name("nobet.py").read_text(encoding="utf-8"))
+        import streamlit
+        streamlit.cache_resource.clear()
+
+
 class TestBekleyenTercihler(unittest.TestCase):
     """Kaydedilmemiş tercihler tarayıcıda tutulup sayfa açılınca geri gelir."""
 
