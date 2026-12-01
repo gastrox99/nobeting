@@ -56,3 +56,11 @@ def test_koyu_tema_hafta_sonu_biraz_belirgin():
 
     assert 0.24 <= alfa(True) <= 0.35
     assert ui_colors(False)["weekend_bg"] == "#dbeafe"  # açık tema değişmedi
+
+
+def test_takvim_renk_seridi_son_adin_ustune_binmez():
+    """Şeridin üst boşluğu eksi olursa 5+ kişilik günde son ad yarım kesiliyordu (7 kişiyle denendi)."""
+    from pathlib import Path
+    kaynak = Path(__file__).with_name("nobet_takvim.py").read_text(encoding="utf-8")
+    assert "margin:-7px -7px 0 -7px" not in kaynak
+    assert "margin:4px -7px -7px -7px" in kaynak
