@@ -716,3 +716,18 @@ def test_vazgecince_eski_ad_kalir(uygulama):
     assert at.session_state["isimler_text"] == "Ali, Ayşe, Can, Deniz"
     assert at.text_input(key="w_ekip_ad_1").value == "Ayşe"
     assert not any("Aynı kişi mi" in w.value for w in at.warning)
+
+
+def test_gorev_yeri_sayilari_yazilinca_gunluk_kisi_toplam_olur(uygulama):
+    at = uygulama(team=", ".join(f"K{i}" for i in range(12)))
+    at.run()
+    _ac_kapa(at)
+    at.text_input(key="w_role_names_text").input("AYB:5, GYB:2").run()
+    assert [e.value for e in at.exception] == []
+    assert at.session_state["kisi_sayisi_val"] == 7
+    assert at.session_state["rol_isimleri"] == ["AYB 1", "AYB 2", "AYB 3", "AYB 4", "AYB 5", "GYB 1", "GYB 2"]
+    assert not any(box.key == "kisi_slider_direct" for box in at.slider)
+    # Yazım silinince kaydırıcı geri gelir; 7 kaydırıcı üst sınırı 5'e iner.
+    at.text_input(key="w_role_names_text").input("").run()
+    assert [e.value for e in at.exception] == []
+    assert at.slider(key="kisi_slider_direct").value == 5
