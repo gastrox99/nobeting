@@ -915,6 +915,74 @@ def normalize_role_names(text, count):
     return names, adjusted
 
 
+MAX_PEOPLE_PER_SHIFT = 12
+
+
+def normalize_role_places(text):
+    """"AYB:5, GYB:2" yazımını görev yerlerine ve nöbet yuvalarına çevirir.
+
+    Yazımda hiç ":" yoksa None döner (eski "AYB, GYB" yazımı normalize_role_names ile
+    çalışır). Sayısız yer 1 kişidir. Bir kişilik yer adını aynen korur ("Acil"),
+    daha çoğu "AYB 1", "AYB 2"… yuvaları olur. Günlük toplam en çok MAX_PEOPLE_PER_SHIFT.
+    Dönüş: {"names": yuvalar, "groups": [(yer, [yuvalar])], "total": toplam, "notes": [uyarılar]}
+    """
+    if ":" not in (text or ""):
+        return None
+    notes = []
+    places = []
+    for part in text.split(","):
+        name, _, number = part.partition(":")
+        name, number = name.strip(), number.strip()
+        if not name:
+            continue
+        try:
+            count = max(1, int(number)) if number else 1
+        except ValueError:
+            count = 1
+            notes.append(f"{name}: '{number}' sayı değil, 1 kişi alındı.")
+        places.append([name, count])
+    if not places:
+        return None
+    room = MAX_PEOPLE_PER_SHIFT
+    kept = []
+    for name, count in places:
+        if room <= 0:
+            notes.append(f"Günlük toplam en çok {MAX_PEOPLE_PER_SHIFT} kişi: {name} alınmadı.")
+            continue
+        if count > room:
+            notes.append(f"Günlük toplam en çok {MAX_PEOPLE_PER_SHIFT} kişi: {name} {room} kişiye indirildi.")
+            count = room
+        room -= count
+        kept.append((name, count))
+    used = {name.casefold() for name in RESERVED_ROLE_NAMES}
+
+    def _unique(base):
+        candidate, number = base, 2
+        while candidate.casefold() in used:
+            candidate = f"{base} {number}"
+            number += 1
+        used.add(candidate.casefold())
+        return candidate
+
+    groups = []
+    place_used = set()
+    for name, count in kept:
+        place, number = name, 2
+        while place.casefold() in place_used or (count == 1 and place.casefold() in used):
+            place = f"{name} {number}"
+            number += 1
+        place_used.add(place.casefold())
+        if place != name:
+            notes.append(f"Görev yeri adları benzersiz olmalı: {name} → {place}")
+        if count == 1:
+            used.add(place.casefold())
+            groups.append((place, [place]))
+        else:
+            groups.append((place, [_unique(f"{place} {i}") for i in range(1, count + 1)]))
+    names = [slot for _, slots in groups for slot in slots]
+    return {"names": names, "groups": groups, "total": len(names), "notes": notes}
+
+
 def detect_renames(old_names, new_names, known=None, aliases=None):
     """Ekip listesinde yeniden adlandırılan kişileri bulur: {eski: yeni}.
 
@@ -1541,7 +1609,7 @@ APP_SETTINGS_FIELDS = {
     "team": ("isimler_text", _text),
     "year": ("yil_val", _int_in(YEAR_MIN, YEAR_MAX)),
     "month": ("ay_val", _int_in(1, 12)),
-    "people_per_shift": ("kisi_sayisi_val", _int_in(1, 5)),
+    "people_per_shift": ("kisi_sayisi_val", _int_in(1, MAX_PEOPLE_PER_SHIFT)),
     "rest_days": ("min_bosluk_val", _int_in(0, 3)),
     "holidays_by_period": ("holidays_by_period", _period_texts),
     "hourly_rate": ("nobet_ucreti_val", _non_negative_float),

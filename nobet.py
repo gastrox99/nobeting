@@ -113,6 +113,7 @@ for _attempt in range(2):
             normalize_owner_email,
             apply_app_settings,
             normalize_role_names,
+            normalize_role_places,
             detect_renames,
             align_rows_to_roles,
             YEAR_MIN,
@@ -779,8 +780,17 @@ with (_settings_panel.container(key="ayarlar-icerik") if settings_expanded else 
         st.set_page_config(page_title=f"{TR_AY_ADLARI[ay]} {yil} · Adil Nöbet")
         
         gun_sayisi = calendar.monthrange(yil, ay)[1]
-        kişi_sayısı = _ayar_kutusu(st.slider, 'kisi_slider_direct', st.session_state.get('kisi_sayisi_val', 2),
-                                   "👤 Nöbet Başına Kişi:", 1, 5, value=st.session_state.get('kisi_sayisi_val', 2))
+        # "AYB:5, GYB:2" yazılmışsa günlük kişi sayısı yerlerin toplamıdır, kaydırıcı çizilmez.
+        _yer_metni = st.session_state.get("w_role_names_text" if settings_expanded else "role_names_text", "")
+        _yerler = normalize_role_places(_yer_metni)
+        if _yerler:
+            kişi_sayısı = _yerler["total"]
+            if settings_expanded:
+                st.caption(f"👤 Nöbet başına kişi: **{kişi_sayısı}** (görev yerlerinin toplamı)")
+        else:
+            _kisi_onceki = min(st.session_state.get('kisi_sayisi_val', 2), 5)
+            kişi_sayısı = _ayar_kutusu(st.slider, 'kisi_slider_direct', _kisi_onceki,
+                                       "👤 Nöbet Başına Kişi:", 1, 5, value=_kisi_onceki)
         st.session_state.kisi_sayisi_val = kişi_sayısı
     
         # Dinlenme ayarı kaldırıldı: nöbetten sonra her zaman 1 gün boş kalır.
@@ -903,14 +913,21 @@ with (_settings_panel.container(key="ayarlar-icerik") if settings_expanded else 
             st.text_input, "w_role_names_text", st.session_state.get("role_names_text", ""),
             "🏷️ Görev İsimleri:",
             value=st.session_state.get("role_names_text", ""),
-            placeholder="Örn: AYB, GYB"
+            placeholder="Örn: AYB, GYB  veya  AYB:5, GYB:2",
+            help="Her yerin kişi sayısını yazmak için ad:sayı kullanın (AYB:5, GYB:2). Günlük kişi sayısı toplamdır.",
         )
         st.session_state.role_names_text = role_names_input
         
         # Aynı ad iki kez ya da "Tarih" yazılırsa kişiler listeden kayboluyordu.
-        role_names, _role_adjusted = normalize_role_names(role_names_input, kişi_sayısı)
-        if settings_expanded and _role_adjusted:
-            st.caption("Görev adları benzersiz olmalı: " + ", ".join(f"{a} → {b}" for a, b in _role_adjusted))
+        _yerler = normalize_role_places(role_names_input)
+        if _yerler:
+            role_names = _yerler["names"]
+            if settings_expanded and _yerler["notes"]:
+                st.caption(" ".join(_yerler["notes"]))
+        else:
+            role_names, _role_adjusted = normalize_role_names(role_names_input, kişi_sayısı)
+            if settings_expanded and _role_adjusted:
+                st.caption("Görev adları benzersiz olmalı: " + ", ".join(f"{a} → {b}" for a, b in _role_adjusted))
         st.session_state.rol_isimleri = role_names
         st.session_state.balance_history = _ayar_kutusu(
             st.checkbox, "w_balance_history", st.session_state.get("balance_history", True),
