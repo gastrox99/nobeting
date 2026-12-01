@@ -211,7 +211,7 @@ def render_calendar_tab(isimler, sutunlar, gun_detaylari, yil, ay, gun_sayisi, t
                         )
                         color_bar_html = (
                             "<div style='display:flex;height:5px;border-radius:0 0 7px 7px;"
-                            "overflow:hidden;margin:-7px -7px 0 -7px;'>{}</div>".format(bar_parts)
+                            "overflow:hidden;margin:4px -7px -7px -7px;'>{}</div>".format(bar_parts)
                         )
                     # Filtre uygula (sadece görsel; boş filtre = hepsi)
                     visible = [p for p in all_nobetciler if (not cal_filter_persons or p in cal_filter_persons)]
