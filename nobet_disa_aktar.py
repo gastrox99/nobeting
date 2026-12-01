@@ -66,15 +66,42 @@ def excel_cok_buyuk(dosya):
         dosya.seek(0)
 
 
-def convert_df_to_png(df, baslik=None):
-    """Tabloyu resme çevirir; resim tabloya (ve varsa başlığa) kırpılır."""
-    fig, ax = plt.subplots(figsize=(8, len(df) * 0.4 + 1))
+def yer_gruplari(sutunlar, gruplar):
+    """Liste sütunlarını (Tarih hariç) görev yerlerine böler: [(yer, [sütunlar])].
+
+    Yuvası olmayan sütun ("Ek 1" gibi) kendi başına bir yer olur.
+    """
+    yer_of = {slot: place for place, slots in gruplar for slot in slots}
+    sonuc = []
+    for sutun in sutunlar:
+        if sutun == "Tarih":
+            continue
+        yer = yer_of.get(sutun, sutun)
+        if sonuc and sonuc[-1][0] == yer:
+            sonuc[-1][1].append(sutun)
+        else:
+            sonuc.append((yer, [sutun]))
+    return sonuc
+
+
+def _cok_kisilik_yer_var(df, gruplar):
+    return any(len(sutunlar) > 1 for _, sutunlar in yer_gruplari(df.columns, gruplar or []))
+
+
+def convert_df_to_png(df, baslik=None, gruplar=None):
+    """Tabloyu resme çevirir; resim tabloya (ve varsa başlığa) kırpılır.
+
+    ``gruplar`` verilir ve bir yerde birden çok kişi varsa sütun başlıklarının üstüne yer adı satırı eklenir.
+    """
+    _yerli = _cok_kisilik_yer_var(df, gruplar)
+    # Sütun çoğalınca Tarih sütunu daralıp metin kesiliyordu; tuval sütun sayısıyla genişler.
+    fig, ax = plt.subplots(figsize=(max(8, 1.45 * len(df.columns)), len(df) * 0.4 + (1.4 if _yerli else 1)))
     try:
         ax.axis('off')
         table = ax.table(cellText=df.values, colLabels=df.columns, loc='upper center', cellLoc='center')
         table.auto_set_font_size(False); table.set_fontsize(10); table.scale(1.2, 1.2)
         if baslik:
-            ax.set_title(baslik, fontsize=14, fontweight='bold', pad=8)
+            ax.set_title(baslik, fontsize=14, fontweight='bold', pad=32 if _yerli else 8)
 
         if "Tarih" in df.columns:
             idx = df.columns.get_loc("Tarih")
@@ -89,6 +116,20 @@ def convert_df_to_png(df, baslik=None):
             table[0, j].set_facecolor("#dddddd")
             table[0, j].set_text_props(weight='bold')
 
+        if _yerli:
+            _yukseklik = table[0, 0].get_height()
+            for _n, (_yer, _sutunlar) in enumerate(yer_gruplari(df.columns, gruplar)):
+                _renk = "#c7d2e5" if _n % 2 == 0 else "#e3eaf5"
+                _js = [df.columns.get_loc(_c) for _c in _sutunlar]
+                for _k, _j in enumerate(_js):
+                    # Aynı yerin hücreleri birleşik görünsün: kenarlar dolgu renginde, yer adı ortadaki hücrede.
+                    table.add_cell(-1, _j, width=table[0, _j].get_width(), height=_yukseklik,
+                                   text=_yer if _k == len(_js) // 2 else "", loc='center',
+                                   facecolor=_renk, edgecolor=_renk if len(_js) > 1 else "black")
+                    table[-1, _j].set_text_props(weight='bold')
+            table.add_cell(-1, 0, width=table[0, 0].get_width(), height=_yukseklik, text="",
+                           facecolor="white", edgecolor="white")
+
         # bbox_inches='tight' tabloyu hesaba katmadığı için tuvalde ~%40 boşluk kalıyordu.
         fig.canvas.draw()
         renderer = fig.canvas.get_renderer()
@@ -102,7 +143,28 @@ def convert_df_to_png(df, baslik=None):
     finally:
         plt.close(fig)
 
-def convert_df_to_excel(df_liste, df_stats_load, df_stats_finance, yil=None):
+def _yazdir_yer_baslikli(writer, liste, gruplar):
+    """Üst satırda birleşik yer adları, altında kişi sırası (1, 2, …) olan liste sayfası."""
+    sayfa = writer.book.add_worksheet("Yer Başlıklı Liste")
+    writer.sheets["Yer Başlıklı Liste"] = sayfa
+    baslik = writer.book.add_format({"bold": True, "align": "center", "valign": "vcenter", "border": 1, "bg_color": "#C7D2E5"})
+    sutun = 1
+    sayfa.merge_range(0, 0, 1, 0, "Tarih", baslik)
+    for yer, sutunlar in yer_gruplari(liste.columns, gruplar):
+        if len(sutunlar) > 1:
+            sayfa.merge_range(0, sutun, 0, sutun + len(sutunlar) - 1, yer, baslik)
+            for sira in range(len(sutunlar)):
+                sayfa.write_number(1, sutun + sira, sira + 1, baslik)
+        else:
+            sayfa.merge_range(0, sutun, 1, sutun, yer, baslik)
+        sutun += len(sutunlar)
+    for satir, (_, kayit) in enumerate(liste.iterrows(), start=2):
+        for j, sutun_adi in enumerate(liste.columns):
+            sayfa.write_string(satir, j, str(kayit[sutun_adi]))
+    sayfa.set_column(0, len(liste.columns), 15)
+
+
+def convert_df_to_excel(df_liste, df_stats_load, df_stats_finance, yil=None, gruplar=None):
     """Convert dataframes to Excel with multiple sheets.
 
     Include the year in exported schedule labels when it is known so a later
@@ -126,6 +188,9 @@ def convert_df_to_excel(df_liste, df_stats_load, df_stats_finance, yil=None):
         _excel_list.to_excel(writer, sheet_name='Günlük Liste', index=False)
         df_stats_load.to_excel(writer, sheet_name='Nöbet Yükü')
         df_stats_finance.to_excel(writer, sheet_name='Ücret Özeti')
+        # Günlük Liste sayfası içe aktarma için düz kalır; yer başlıklı görünüm ayrı sayfada.
+        if _cok_kisilik_yer_var(_excel_list, gruplar):
+            _yazdir_yer_baslikli(writer, _excel_list, gruplar)
         
         def _xl_col(n):
             s = ""
@@ -580,17 +645,17 @@ def app_base_url():
 
 def render_toolbar(df_liste, df_stats_load, df_stats_finance, liste_rows, liste_roles,
                    yil, ay, gun_detaylari, isimler, sutunlar, role_names,
-                   db_ready, current_owner, save_undo_state, share_check=()):
+                   db_ready, current_owner, save_undo_state, share_check=(), gruplar=None):
     """Dışa aktar / Paylaş / Yedekle düğmelerini çizer."""
     # PNG/Excel/HTML yalnızca butona tıklanınca üretilir (eskiden her nöbet
     # işaretlemesinde matplotlib ile yeniden çiziliyordu). Varsayılan argümanlar
     # o anki tabloları sabitler; on_click="ignore" indirmede sayfayı yeniden çizmez.
-    def _png_bytes(_liste=df_liste.copy()):
-        return convert_df_to_png(_liste, f"{TR_AY_ADLARI[ay]} {yil} Nöbet Listesi")
+    def _png_bytes(_liste=df_liste.copy(), _gruplar=gruplar):
+        return convert_df_to_png(_liste, f"{TR_AY_ADLARI[ay]} {yil} Nöbet Listesi", gruplar=_gruplar)
 
     def _excel_bytes(_liste=df_liste.copy(), _load=df_stats_load.copy(),
-                     _finance=df_stats_finance.copy(), _yil=yil):
-        return convert_df_to_excel(_liste, _load, _finance, yil=_yil)
+                     _finance=df_stats_finance.copy(), _yil=yil, _gruplar=gruplar):
+        return convert_df_to_excel(_liste, _load, _finance, yil=_yil, gruplar=_gruplar)
 
     # Personel listesi burada okunur: işlev tıklamada ayrı iş parçacığında çalışır, orada
     # st.session_state boş görünür ve adlar soyadsız kalırdı.

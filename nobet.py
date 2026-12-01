@@ -114,6 +114,7 @@ for _attempt in range(2):
             apply_app_settings,
             normalize_role_names,
             normalize_role_places,
+            collapse_place_columns,
             detect_renames,
             align_rows_to_roles,
             YEAR_MIN,
@@ -930,6 +931,7 @@ with (_settings_panel.container(key="ayarlar-icerik") if settings_expanded else 
             role_names, _role_adjusted = normalize_role_names(role_names_input, kişi_sayısı)
             if settings_expanded and _role_adjusted:
                 st.caption("Görev adları benzersiz olmalı: " + ", ".join(f"{a} → {b}" for a, b in _role_adjusted))
+        st.session_state.rol_gruplari = _yerler["groups"] if _yerler else [(r, [r]) for r in role_names]
         st.session_state.rol_isimleri = role_names
         st.session_state.balance_history = _ayar_kutusu(
             st.checkbox, "w_balance_history", st.session_state.get("balance_history", True),
@@ -2241,6 +2243,7 @@ if (
     st.session_state.cached_analysis_key = _analysis_key
 
 df_stats_load, df_stats_finance, pair_display = st.session_state.cached_analysis_tables
+df_stats_load = collapse_place_columns(df_stats_load, st.session_state.rol_gruplari)
 if st.session_state.get("ucret_gizli"):
     df_stats_finance = df_stats_finance.assign(**{"Ücret (TL)": "—"})
 
@@ -2255,7 +2258,8 @@ _share_check = paylasim_kontrolleri(
 )
 render_toolbar(df_liste, df_stats_load, df_stats_finance, liste_rows, liste_roles,
                yil, ay, gun_detaylari, isimler, sutunlar, role_names,
-               _db_ready, current_owner, save_undo_state, share_check=_share_check)
+               _db_ready, current_owner, save_undo_state, share_check=_share_check,
+               gruplar=st.session_state.rol_gruplari)
 render_backup_section(
     current_owner, yil, ay, isimler, _db_ready,
     excel_import=lambda: render_excel_import(
