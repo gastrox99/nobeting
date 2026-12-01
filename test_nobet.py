@@ -3870,6 +3870,34 @@ class TestFullAppRender(unittest.TestCase):
         streamlit.cache_resource.clear()
 
 
+class TestEksikSimulasyonHaberi(unittest.TestCase):
+    """Kadro yetmeyince Simülasyon sonucu düğmenin yanında (toast) ve nedeniyle birlikte gösterilir."""
+
+    def test_eksik_simulasyon_toast_ve_neden_gosterir(self):
+        from streamlit.testing.v1 import AppTest
+        fakes = dict(
+            init_db=lambda: True, get_last_error=lambda: None, is_database_configured=lambda: False,
+            load_app_settings=lambda **k: None, save_app_settings=lambda *a, **k: True,
+            load_schedule=lambda *a, **k: None, save_schedule=lambda *a, **k: True,
+            load_auto_saved_assignments=lambda *a, **k: ({}, {}), list_backup_snapshots=lambda **k: [],
+            get_schedule_version=lambda *a, **k: None, get_settings_version=lambda *a, **k: None,
+            get_share_link=lambda *a: None, ping_db=lambda: True,
+        )
+        with patch.dict("os.environ", {"DATABASE_URL": ""}), patch.multiple(db, **fakes):
+            at = AppTest.from_file(str(Path(__file__).with_name("nobet.py")), default_timeout=120)
+            at.session_state["isimler_text"] = "Ali, Ayşe, Can"
+            at.session_state["storage_init"] = {}
+            at.session_state["yil_val"], at.session_state["ay_val"] = 2026, 10
+            at.run()
+            next(b for b in at.button if b.label == "⚡ Simülasyon").click()
+            at.run()
+            self.assertEqual([e.value for e in at.exception], [])
+            self.assertTrue(any("Simülasyon eksik kaldı" in t.value for t in at.toast))
+            self.assertTrue(any("Olası neden:" in w.value for w in at.warning))
+        import streamlit
+        streamlit.cache_resource.clear()
+
+
 class TestBekleyenTercihler(unittest.TestCase):
     """Kaydedilmemiş tercihler tarayıcıda tutulup sayfa açılınca geri gelir."""
 

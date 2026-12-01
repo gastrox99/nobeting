@@ -197,6 +197,7 @@ from nobet_analiz import render_analysis_tab
 from nobet_yil import render_year_summary
 from nobet_onkontrol import (
     ay_sonu_cakismalari, dinlenme_uyarilari, ilk_nobet_gunleri, paylasim_kontrolleri, render_day_availability,
+    onkontrol_uyarilari,
     render_precheck,
 )
 from nobet_ekip import adopt_period_records, ekip_kalan_ozeti, constraints_for_period, rename_in_other_periods, render_team_table, render_pair_matrix, render_fixed_roles
@@ -1783,6 +1784,8 @@ if sim_clicked:
                     "context": _simulation_context(),
                     "previous_fingerprint": schedule_fingerprint(st.session_state.schedule_bool),
                 }
+                # Ayrıntı tablonun altında kaldığı için telefonda düğmenin yanında kısa haber verilir.
+                st.toast("⚠️ Simülasyon eksik kaldı; ayrıntı tablonun altında.", icon="⚠️")
             else:
                 save_undo_state()
                 st.session_state.schedule_bool = _new_schedule
@@ -1875,6 +1878,10 @@ if _incomplete is not None:
             f"⚠️ Simülasyon tamamlandı ancak {_days}. gün(ler) için toplam {_slots} nöbetçi eksik "
             f"({len(_missing)} gün). Sonuç kullanıma hazır değil; mevcut çizelge korunuyor. "
             "Müsaitlik, dinlenme aralığı, yasak çift ve kişi limitlerini gözden geçirip yeniden deneyin."
+            + "".join(
+                f"\n\nOlası neden: {_w}" for _w in onkontrol_uyarilari(
+                    df_unwanted, sutunlar, kişi_sayısı, min_bosluk, st.session_state.get('person_limits', {}))[:1]
+            )
         )
         for _col, _assigned in _missing:
             st.caption(
