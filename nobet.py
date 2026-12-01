@@ -840,12 +840,15 @@ with (_settings_panel.container(key="ayarlar-icerik") if settings_expanded else 
         # gelir; elle değiştirilen ücret, ünvan/dönem/birim değişene kadar kalır.
         _unvan_options = list(NOBET_UNVANLARI) + [ELLE_UNVAN]
         _unvan_saved = st.session_state.get("unvan_val", ELLE_UNVAN)
-        unvan = _ayar_kutusu(
-            st.selectbox, "w_unvan_val", _unvan_saved if _unvan_saved in _unvan_options else ELLE_UNVAN,
-            "🩺 Ünvan:",
-            _unvan_options,
-            index=_unvan_options.index(_unvan_saved) if _unvan_saved in _unvan_options else len(_unvan_options) - 1,
-        )
+        # İlk kurulumda ücret alanları kalabalık yapmasın: ünvan ve saat ücreti katlı bölümde.
+        _ucret_bolumu = st.expander("💰 Ücret", expanded=False) if settings_expanded else contextlib.nullcontext()
+        with _ucret_bolumu:
+            unvan = _ayar_kutusu(
+                st.selectbox, "w_unvan_val", _unvan_saved if _unvan_saved in _unvan_options else ELLE_UNVAN,
+                "🩺 Ünvan:",
+                _unvan_options,
+                index=_unvan_options.index(_unvan_saved) if _unvan_saved in _unvan_options else len(_unvan_options) - 1,
+            )
         st.session_state.unvan_val = unvan
         _rate_info = None
         # Tatil (bayram) nöbetlerinin %25 fazlası ve gece farkı (%10) yalnızca
@@ -853,12 +856,13 @@ with (_settings_panel.container(key="ayarlar-icerik") if settings_expanded else 
         tatil_artirimi = TATIL_ARTIRIMI if unvan != ELLE_UNVAN else 0.0
         gece_artirimi = GECE_FARKI if unvan != ELLE_UNVAN else 0.0
         if unvan != ELLE_UNVAN:
-            riskli = _ayar_kutusu(
-                st.checkbox, "w_riskli_birim_val", st.session_state.get("riskli_birim_val", False),
-                "Riskli birim (%50 artırımlı)",
-                help="Acil, yoğun bakım, ameliyathane, diyaliz, 112 gibi birimler.",
-                value=st.session_state.get("riskli_birim_val", False),
-            )
+            with _ucret_bolumu:
+                riskli = _ayar_kutusu(
+                    st.checkbox, "w_riskli_birim_val", st.session_state.get("riskli_birim_val", False),
+                    "Riskli birim (%50 artırımlı)",
+                    help="Acil, yoğun bakım, ameliyathane, diyaliz, 112 gibi birimler.",
+                    value=st.session_state.get("riskli_birim_val", False),
+                )
             st.session_state.riskli_birim_val = riskli
             _rate_info = unvan_saat_ucreti(unvan, yil, ay, riskli)
             # "|g": ücret artık gündüz ücreti; eski kayıtlardaki ortalama yenilenir.
@@ -874,18 +878,19 @@ with (_settings_panel.container(key="ayarlar-icerik") if settings_expanded else 
             st.session_state.nobet_ucreti_kaynak = None
         if settings_expanded and "w_nobet_ucreti_val" not in st.session_state:
             st.session_state["w_nobet_ucreti_val"] = float(st.session_state.get("nobet_ucreti_val", 1.0))
-        nobet_ucreti = _ayar_kutusu(
-            st.number_input, "w_nobet_ucreti_val", float(st.session_state.get("nobet_ucreti_val", 1.0)),
-            "💰 Saat Ücreti (TL):",
-            # Uzun açıklama "?" içinde; altta yalnızca ücretler görünür. Metin sabit
-            # kalır (değişen yardım metni kutunun değerini sıfırlayabilir).
-            help=(
-                "Yalnız fazla mesai ödenir. Ünvan seçiliyse gece ücreti, ayın gece saati ile "
-                "fazla mesai saatinden küçük olanına (her nöbet 12 sa gece), kalan fazla "
-                "mesaiye gündüz ücreti uygulanır. Bayram ücreti yalnız resmi ve dini "
-                "bayramlara (elle eklenen tatillere değil). Tutarlardan damga vergisi düşülmüştür."
-            ),
-        )
+        with _ucret_bolumu:
+            nobet_ucreti = _ayar_kutusu(
+                st.number_input, "w_nobet_ucreti_val", float(st.session_state.get("nobet_ucreti_val", 1.0)),
+                "💰 Saat Ücreti (TL):",
+                # Uzun açıklama "?" içinde; altta yalnızca ücretler görünür. Metin sabit
+                # kalır (değişen yardım metni kutunun değerini sıfırlayabilir).
+                help=(
+                    "Yalnız fazla mesai ödenir. Ünvan seçiliyse gece ücreti, ayın gece saati ile "
+                    "fazla mesai saatinden küçük olanına (her nöbet 12 sa gece), kalan fazla "
+                    "mesaiye gündüz ücreti uygulanır. Bayram ücreti yalnız resmi ve dini "
+                    "bayramlara (elle eklenen tatillere değil). Tutarlardan damga vergisi düşülmüştür."
+                ),
+            )
         st.session_state.nobet_ucreti_val = nobet_ucreti
         # Ünvan tablosundaki ücretler; gündüz ücreti elle değişirse gece ve
         # bayram ücretleri ondan türetilir. Elle girişte her saat aynı ücret.
@@ -910,7 +915,8 @@ with (_settings_panel.container(key="ayarlar-icerik") if settings_expanded else 
                 _rate_note += " Bu dönemin katsayısı henüz açıklanmadı; ücret elle girilmedikçe hesaplanmaz."
             if abs(nobet_ucreti - _rate_info["gunduz"]) > 0.005:
                 _rate_note += " Ücret elle değiştirildi."
-            st.caption(_rate_note)
+            with _ucret_bolumu:
+                st.caption(_rate_note)
     
         role_names_input = _ayar_kutusu(
             st.text_input, "w_role_names_text", st.session_state.get("role_names_text", ""),
