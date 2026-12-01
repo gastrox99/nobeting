@@ -983,6 +983,19 @@ def normalize_role_places(text):
     return {"names": names, "groups": groups, "total": len(names), "notes": notes}
 
 
+def collapse_place_columns(df, groups):
+    """Çok kişilik yerin yuva sütunlarını ("AYB 1…AYB 5") yerin tek toplam sütununa indirir."""
+    out = df.copy()
+    for place, slots in groups:
+        cols = [slot for slot in slots if slot in out.columns]
+        if len(slots) > 1 and cols:
+            position = out.columns.get_loc(cols[0])
+            total = out[cols].sum(axis=1)
+            out = out.drop(columns=cols)
+            out.insert(position, place, total)
+    return out
+
+
 def detect_renames(old_names, new_names, known=None, aliases=None):
     """Ekip listesinde yeniden adlandırılan kişileri bulur: {eski: yeni}.
 

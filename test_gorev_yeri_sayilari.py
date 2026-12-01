@@ -65,3 +65,66 @@ def test_ayar_kaydi_yediyi_kabul_eder():
     apply_app_settings(ss, {"people_per_shift": 7, "role_names": "AYB:5, GYB:2"})
     assert ss["kisi_sayisi_val"] == 7
     assert ss["role_names_text"] == "AYB:5, GYB:2"
+
+
+# --- Çıktılar: yer başlığı altında ayrı sütunlar ---
+import io
+
+import openpyxl
+
+
+GRUPLAR = [("AYB", ["AYB 1", "AYB 2", "AYB 3"]), ("Acil", ["Acil"])]
+
+
+def _liste():
+    return pd.DataFrame({
+        "Tarih": ["01.12.2026 Sal", "02.12.2026 Çar"],
+        "AYB 1": ["Ali", "Can"], "AYB 2": ["Ayşe", "Deniz"], "AYB 3": ["Can", "Ali"], "Acil": ["Deniz", "Ayşe"],
+    })
+
+
+def test_yer_gruplari_sutun_sirasina_gore_ek_sutunlar_tek_basina_kalir():
+    from nobet_disa_aktar import yer_gruplari
+    df = _liste().assign(**{"Ek 1": ["-", "-"]})
+    assert yer_gruplari(df.columns, GRUPLAR) == [
+        ("AYB", ["AYB 1", "AYB 2", "AYB 3"]), ("Acil", ["Acil"]), ("Ek 1", ["Ek 1"]),
+    ]
+
+
+def test_nobet_yuku_yuva_sutunlari_yer_toplamina_iner():
+    from nobet_core import collapse_place_columns
+    yuk = pd.DataFrame({"Toplam": [4, 2], "AYB 1": [1, 0], "AYB 2": [1, 1], "AYB 3": [1, 0], "Acil": [1, 1]},
+                       index=["Ali", "Can"])
+    r = collapse_place_columns(yuk, GRUPLAR)
+    assert list(r.columns) == ["Toplam", "AYB", "Acil"]
+    assert r["AYB"].tolist() == [3, 1] and r["Acil"].tolist() == [1, 1]
+
+
+def test_excel_cok_kisilik_yer_varsa_yer_baslikli_sayfa_eklenir_ilk_sayfa_ayni_kalir():
+    from nobet_disa_aktar import convert_df_to_excel
+    bos = pd.DataFrame({"Toplam": [1]}, index=["Ali"])
+    veri = convert_df_to_excel(_liste(), bos, bos, yil=2026, gruplar=GRUPLAR)
+    wb = openpyxl.load_workbook(io.BytesIO(veri))
+    assert wb.sheetnames[0] == "Günlük Liste" and "Yer Başlıklı Liste" in wb.sheetnames
+    assert [c.value for c in wb["Günlük Liste"][1]] == ["Tarih", "AYB 1", "AYB 2", "AYB 3", "Acil"]
+    ws = wb["Yer Başlıklı Liste"]
+    assert ws["B1"].value == "AYB" and ws["E1"].value == "Acil"
+    assert "B1:D1" in {str(r) for r in ws.merged_cells.ranges}
+    assert [ws.cell(2, c).value for c in (2, 3, 4)] == [1, 2, 3]
+    assert [ws.cell(3, c).value for c in range(2, 6)] == ["Ali", "Ayşe", "Can", "Deniz"]
+
+
+def test_excel_her_yer_tek_kisiyse_ek_sayfa_yok():
+    from nobet_disa_aktar import convert_df_to_excel
+    bos = pd.DataFrame({"Toplam": [1]}, index=["Ali"])
+    liste = pd.DataFrame({"Tarih": ["01.12.2026 Sal"], "AYB": ["Ali"], "GYB": ["Can"]})
+    veri = convert_df_to_excel(liste, bos, bos, yil=2026, gruplar=[("AYB", ["AYB"]), ("GYB", ["GYB"])])
+    assert openpyxl.load_workbook(io.BytesIO(veri)).sheetnames == ["Günlük Liste", "Nöbet Yükü", "Ücret Özeti"]
+
+
+def test_png_yer_basligi_ile_uretilir_ve_basliksiz_olandan_uzundur():
+    from PIL import Image
+    from nobet_disa_aktar import convert_df_to_png
+    duz = Image.open(io.BytesIO(convert_df_to_png(_liste())))
+    yerli = Image.open(io.BytesIO(convert_df_to_png(_liste(), gruplar=GRUPLAR)))
+    assert yerli.size[1] > duz.size[1]

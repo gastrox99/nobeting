@@ -63,20 +63,22 @@ def render_analysis_tab(isimler, role_names, prev_ctx, history_special, history_
                 "Bu ayın tatil günleri azı olana verilir."
             )
         # Günde tek nöbetçi varsa görev sütunu Toplam'ın aynısıdır; gösterilmez.
-        _single_role = len(role_names) < 2
+        # Çok kişilik yerlerde yuva sütunları yerin toplamına inmiştir (nobet.py).
+        _yerler = [_yer for _yer, _ in st.session_state.get("rol_gruplari") or [(r, [r]) for r in role_names]]
+        _single_role = len(_yerler) < 2
         _load_table = df_stats_load.drop(
-            columns=[r for r in role_names if r in df_stats_load.columns]) if _single_role else df_stats_load
+            columns=[r for r in _yerler if r in df_stats_load.columns]) if _single_role else df_stats_load
         st.dataframe(
             _load_table.style.apply(
                 _highlight_extremes,
-                subset=["Toplam", "Hafta sonu", "Cuma", "Tatil"] + ([] if _single_role else list(role_names)),
+                subset=["Toplam", "Hafta sonu", "Cuma", "Tatil"] + ([] if _single_role else _yerler),
             ),
             width="stretch"
         )
         st.caption("Hafta sonuna tatiller de dahildir. Renkli hücreler sütunun en çoğu (turuncu) "
                    "ve en azıdır (mavi); fark 2'den azsa renk yoktur.")
         # Düğme görev adlarını kullanır (ör. "AYB / GYB sayılarını eşitle").
-        if not _single_role and st.button(f"🤖 {' / '.join(role_names)} sayılarını eşitle", width="stretch",
+        if not _single_role and st.button(f"🤖 {' / '.join(_yerler)} sayılarını eşitle", width="stretch",
                      disabled=bool(st.session_state.get("ay_kilitli")),
                      help="Nöbetçileri değiştirmeden yalnızca kimin hangi görev yerinde olduğunu "
                           "herkese eşit dağıtır."):
