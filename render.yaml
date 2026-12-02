@@ -1,0 +1,23 @@
+# Render (Frankfurt) deneme yayını. Canlı site hâlâ Streamlit Community Cloud'da;
+# bu dosya yalnızca Render'da ikinci bir kopya kurmak içindir.
+# Sırlar depoda tutulmaz: Render panelinde girilir.
+services:
+  - type: web
+    name: nobeting
+    runtime: python
+    region: frankfurt
+    plan: 0.5c-512mb   # bellek yetmezse 1c-2g
+    branch: main
+    autoDeployTrigger: commit
+    buildCommand: pip install -r requirements.txt
+    # Render'a "Secret File" olarak yüklenen secrets.toml'u Streamlit'in beklediği yere kopyalar.
+    startCommand: >-
+      mkdir -p .streamlit &&
+      cp /etc/secrets/secrets.toml .streamlit/secrets.toml &&
+      streamlit run nobet.py --server.port $PORT --server.address 0.0.0.0 --server.headless true
+    healthCheckPath: /_stcore/health
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: ADMIN_EMAIL
+        sync: false
