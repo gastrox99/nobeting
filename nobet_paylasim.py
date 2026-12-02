@@ -222,12 +222,6 @@ def render_shared_view(token, db_ready):
             st.session_state.paylasim_ad_kayitli = ""
         if st.session_state.paylasim_ad_kayitli in _team:
             st.session_state.paylasim_kisi = st.session_state.paylasim_ad_kayitli
-        # Tanı (yalnız çerez adları, değer yok): ad hatırlama canlıda çalışmıyor.
-        try:
-            print(f"[nobet] Paylaşım çerezleri: {sorted(st.context.cookies.keys())}, "
-                  f"ad çerezi var: {bool(st.context.cookies.get(_cookie))}, ad ekipte: {st.session_state.paylasim_ad_kayitli in _team}", flush=True)
-        except Exception as _error:
-            print(f"[nobet] Paylaşım çerezleri okunamadı: {type(_error).__name__}", flush=True)
     _person = st.selectbox("Adın:", _team, index=None, placeholder="Adını seç", key="paylasim_kisi")
     if not _person:
         st.info("Nöbetlerini görmek ve talep göndermek için adını seç.")
