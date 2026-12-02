@@ -1,16 +1,16 @@
 # Sürümler sabittir (Ekim 2026).
 # Yükseltmeden önce testleri çalıştırın: yeni sürümler arayüzü bozabiliyor.
-streamlit==1.66.1
-pandas==3.1.0
-numpy==2.5.4
+streamlit==1.67.0
+pandas==3.1.1
+numpy==2.5.5
 matplotlib==3.11.2
 psycopg2-binary==2.9.13
 openpyxl==3.1.5
-xlsxwriter==3.3.0
+xlsxwriter==3.3.4
 streamlit-local-storage==0.0.25
 # İyileştir düğmesi (CP-SAT çözücü)
 ortools==9.15.6755
 # Google ile giriş (st.login) için gerekli
-Authlib==1.9.1
+Authlib==1.9.10
 # Authlib'in Streamlit 1.66 girişinde kullandığı istemci (yoksa giriş sunucu hatası verir)
-httpx==0.28.1
+httpx==0.29.0
