@@ -255,7 +255,7 @@ def read_uzman_excel(dosya, yil, ay):
     Seçili ay dışındaki ya da okunamayan tarihli satırlar atlanır (sayılır). "Tarih"
     sütunu ve ardından iki sütun yoksa None döner.
     """
-    tablo = pd.read_excel(dosya, header=None, nrows=UZMAN_EXCEL_MAX_ROWS)
+    tablo = pd.read_excel(dosya, header=None, nrows=UZMAN_EXCEL_MAX_ROWS, engine="openpyxl")
     # Başlık ("Tarih", büyük/küçük harf fark etmez) ilk 10 satırda aranır.
     baslik_i = tarih_i = None
     for _i in range(min(10, len(tablo))):
@@ -825,7 +825,7 @@ def render_excel_import(yil, ay, gun_detaylari, isimler, sutunlar, role_names, s
             _msgs.append(("error", "Dosya çok büyük (en fazla 2 MB). Uygulamadan indirilen Excel'i yükleyin."))
         else:
             try:
-                _xl = pd.ExcelFile(_uploaded)
+                _xl = pd.ExcelFile(_uploaded, engine="openpyxl")
                 _sheet = "Günlük Liste" if "Günlük Liste" in _xl.sheet_names else _xl.sheet_names[0]
                 _imp = import_schedule_table(
                     # Bir ay en fazla 31 gün; fazlası okunmaz.
