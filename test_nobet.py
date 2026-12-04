@@ -1516,6 +1516,24 @@ class TestCrossMonthBalance(unittest.TestCase):
         self.assertTrue(result.at["Ali", "20 Cum"])
         self.assertFalse(result.at["Ali", "21 Cmt"])
 
+    def test_bayram_takasi_onceki_ayin_son_hafta_sonunu_gorur(self):
+        # Haziran 2026: Ali'nin son nöbeti 31 Mayıs Pazar. Ayşe'nin 6 Haziran Cmt'si
+        # Ali'ye geçerse ay geçişinde art arda hafta sonu olur; takas yapılmamalı.
+        from nobet_core import prior_weekend_weeks
+        names = ["Ali", "Ayşe"]
+        days = build_gun_detaylari(2026, 6, 30, [17])
+        cols = list(days)
+        schedule = pd.DataFrame(False, index=names, columns=cols)
+        schedule.at["Ali", "17 Çar"] = True
+        schedule.at["Ayşe", "6 Cmt"] = True
+        unwanted = pd.DataFrame(False, index=names, columns=cols)
+        result = _balance_holidays(
+            schedule.copy(), names, cols, days, unwanted, None, 1, set(), set(), {"Ali": 0},
+            {"Ali": 2, "Ayşe": 0}, prior_weeks=prior_weekend_weeks(days, {"Ali": 0}),
+        )
+        self.assertTrue(result.at["Ali", "17 Çar"])
+        self.assertFalse(result.at["Ali", "6 Cmt"])
+
     def test_hafta_sonu_takasi_farki_kapatir_toplam_ve_cumayi_korur(self):
         # Kasım 2026: Ali iki hafta sonu, Ayşe hiç; ikisinin de birer hafta içi nöbeti var.
         names = ["Ali", "Ayşe"]
