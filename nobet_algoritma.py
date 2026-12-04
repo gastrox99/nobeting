@@ -76,7 +76,8 @@ def _balance_fridays(schedule, isimler, sutunlar, gun_detaylari, df_unwanted_boo
 
 def _balance_holidays(schedule, isimler, sutunlar, gun_detaylari, df_unwanted_bool,
                       df_preferred, min_bosluk, forbidden_pairs, fixed_assignments,
-                      initial_last_shift, history_holiday, max_moves=200, together_pairs=None):
+                      initial_last_shift, history_holiday, max_moves=200, together_pairs=None,
+                      prior_weeks=None):
     """Bayram/tatil sayılarındaki farkı (varsa son 12 ay dahil) takasla azaltır.
 
     Çok tatil nöbeti olanın bir tatil nöbeti, az olanın tatil olmayan bir
@@ -91,7 +92,7 @@ def _balance_holidays(schedule, isimler, sutunlar, gun_detaylari, df_unwanted_bo
         schedule, isimler, sutunlar, gun_detaylari, df_unwanted_bool, df_preferred,
         min_bosluk, forbidden_pairs, fixed_assignments, initial_last_shift,
         holiday_cols, weekend_cols, extra_counts=history_holiday, max_moves=max_moves,
-        swap_ok=_no_new_back_to_back_weekends(schedule, sutunlar, gun_detaylari),
+        swap_ok=_no_new_back_to_back_weekends(schedule, sutunlar, gun_detaylari, prior_weeks),
         together_pairs=together_pairs,
     )
 
@@ -1070,6 +1071,7 @@ def run_scheduling_core(isimler, sutunlar, df_unwanted_bool, gun_detaylari,
                 df_preferred, min_bosluk, forbidden_pairs,
                 {(p, c) for c, people in fixed_by_col.items() for p in people},
                 initial_last_shift, history_holiday, together_pairs=together_pairs,
+                prior_weeks=prior_weeks,
             )
         best_schedule = _fill_open_days(
             best_schedule, isimler, sutunlar, gun_detaylari, df_unwanted_bool,
