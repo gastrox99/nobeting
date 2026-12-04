@@ -551,3 +551,26 @@ def test_tercih_hafta_sonundan_hafta_sonu_cumadan_once_gelir():
         traded = dict(base, **{pref: 0, "special": 1})
         assert weighted_score(traded) < weighted_score(base), pref
     assert weighted_score(dict(base, special=0, friday=1)) < weighted_score(dict(base, special=1))
+
+
+def test_kurala_uymayan_listede_kurala_uyan_cozum_puandan_bagimsiz_kabul_edilir():
+    # A izinli olduğu Pazartesi'ye yazılmış; kurala uyan tek düzeltmede B kaçındığı
+    # Pazartesi'ye düşüyor (puan kötüleşiyor). Yine de kural dışı liste ekranda kalmamalı.
+    gd_all = n.build_gun_detaylari(2026, 11, 30, [])
+    cols = list(gd_all)[1:5]
+    gd = {c: gd_all[c] for c in cols}
+    names = ["A", "B"]
+    unwanted = pd.DataFrame(False, index=names, columns=cols)
+    unwanted.at["A", cols[0]] = True
+    prefs = pd.DataFrame(0, index=names, columns=cols)
+    prefs.at["B", cols[0]] = 2
+    current = pd.DataFrame(False, index=names, columns=cols)
+    for i, c in enumerate(cols):
+        current.at[names[i % 2], c] = True
+    assert rule_breaking_shifts(current, names, cols, unwanted, gd, 0) == 1
+
+    improved, before, after = improve_schedule(current, names, cols, unwanted, gd, 0, 1, df_preferred=prefs, time_limit=3)
+
+    assert improved is not None
+    assert rule_breaking_shifts(improved, names, cols, unwanted, gd, 0) == 0
+    assert "kural dışı nöbet 1 → 0" in improvement_lines(before, after)
