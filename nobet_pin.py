@@ -51,23 +51,35 @@ def cihaz_jetonu(ozet):
 
 
 class PinSiniri:
-    """Art arda ``limit`` yanlış girişten sonra ``bekleme`` saniye kilitler."""
+    """Art arda ``limit`` yanlış girişten sonra kilitler.
+
+    ``bekleme`` tek süre ya da süreler dizisidir (saniye): her yeni kilit sıradaki
+    süreyi kullanır, dizi bitince son süre tekrarlar. Doğru giriş başa döndürür.
+    """
 
     def __init__(self, limit=5, bekleme=300):
-        self.limit, self.bekleme = limit, bekleme
+        self.limit = limit
+        self.beklemeler = tuple(bekleme) if isinstance(bekleme, (tuple, list)) else (bekleme,)
         self._durum = {}
 
     def kalan(self, anahtar, simdi):
         """Kilit varsa kalan saniye, yoksa 0."""
-        yanlis, kilit_bitis = self._durum.get(anahtar, (0, 0))
+        yanlis, kilit_bitis, kilit_sayisi = self._durum.get(anahtar, (0, 0, 0))
         if kilit_bitis and simdi >= kilit_bitis:
-            del self._durum[anahtar]
+            # Kilit bitti: deneme hakları yenilenir, kaçıncı kilit olduğu unutulmaz.
+            self._durum[anahtar] = (0, 0, kilit_sayisi)
             return 0
         return max(0, int(kilit_bitis - simdi + 0.999)) if kilit_bitis else 0
 
     def basarisiz(self, anahtar, simdi):
-        yanlis = self._durum.get(anahtar, (0, 0))[0] + 1
-        self._durum[anahtar] = (yanlis, simdi + self.bekleme if yanlis >= self.limit else 0)
+        self.kalan(anahtar, simdi)  # süresi dolmuş kilit önce kapanır
+        yanlis, _, kilit_sayisi = self._durum.get(anahtar, (0, 0, 0))
+        yanlis += 1
+        if yanlis >= self.limit:
+            sure = self.beklemeler[min(kilit_sayisi, len(self.beklemeler) - 1)]
+            self._durum[anahtar] = (yanlis, simdi + sure, kilit_sayisi + 1)
+        else:
+            self._durum[anahtar] = (yanlis, 0, kilit_sayisi)
 
     def basarili(self, anahtar):
         self._durum.pop(anahtar, None)
