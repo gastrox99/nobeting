@@ -213,3 +213,11 @@ def test_baslik_ve_gorev_adi_formul_olarak_yazilmaz():
         ortak_liste_excel([{"=AYB": "K", "GYB": "L"}] * 31, ["=AYB", "GYB"], {}, 2026, 8, detay)
     )).active
     assert ws["D1"].value == "=AYB" and ws["D1"].data_type == "s"
+
+
+def test_excel_okuma_motoru_sabit_pandas_uyarisi_yok():
+    # pandas ileride varsayılan Excel okuyucusunu değiştirecek; okuyucu sabit olmalı.
+    import warnings
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", pd.errors.Pandas4Warning)
+        assert read_uzman_excel(_uzman_excel(["01.08.2026"]), 2026, 8)[0] == {1: ("A1", "B1")}
