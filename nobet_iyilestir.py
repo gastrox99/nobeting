@@ -193,6 +193,8 @@ def weighted_score(metrics):
 def improvement_lines(before, after):
     """Kullanıcıya gösterilecek değişiklikler: ["Cuma farkı 2 → 1", ...]."""
     lines = []
+    if before.get("rule_breaking"):
+        lines.append(f"kural dışı nöbet {before['rule_breaking']} → 0")
     for name in PRIMARY_METRICS + SECONDARY_METRICS:
         if name in METRIC_LABELS and after.get(name, 0) != before.get(name, 0):
             lines.append(f"{METRIC_LABELS[name]} {before.get(name, 0):g} → {after.get(name, 0):g}")
@@ -477,6 +479,12 @@ def improve_schedule(current, people, columns, df_unwanted_bool, gun_detaylari, 
         if solver.Value(var):
             improved.at[p, c] = True
     after = schedule_metrics(improved, people, columns, gun_detaylari, kisi_sayisi, min_bosluk, **metric_args)
+    # Girişte kural dışı nöbet varsa çözücünün kurala uyan listesi puana bakılmadan
+    # kabul edilir; yoksa bozuk liste "daha iyi puanlı" görünüp ekranda kalıyordu.
+    broken = rule_breaking_shifts(current, people, columns, df_unwanted_bool, gun_detaylari, min_bosluk,
+                                  forbidden_pairs, fixed, initial_last_shift)
+    if broken:
+        return improved, {**before, "rule_breaking": broken}, {**after, "rule_breaking": 0}
     if after["unfilled"] < before["unfilled"]:
         worse = (after["min_short"] > before["min_short"] or after["total"] > max(before["total"], 1))
     else:
