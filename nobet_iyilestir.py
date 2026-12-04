@@ -5,7 +5,10 @@ Simülasyonun yerine geçmez; onun bulduğu listeden başlar. Kurallar
 (izin, dinlenme, günlük kişi sayısı, yasak ikili, en fazla nöbet, en fazla
 hafta sonu, kilitli nöbetler) aynen uygulanır. Birlikte nöbet isteyen
 ikililer ikincil ölçüler arasında en ağır olanıdır. Öncelikli dengeler (boş nöbet, toplam, hafta
-sonu/tatil, tatil, Cuma) mevcut listeden kötü olamaz; kişisel limiti
+sonu/tatil, tatil, Cuma) mevcut listeden kötü olamaz. Tek istisna: boş bir
+nöbet dolarsa toplam farkı 1'e çıkabilir ve hafta sonu/tatil, tatil, Cuma ve
+geçmiş farkları kesin sınır yerine yalnız ağırlıkla korunur (boş günü
+doldurmak öncelikli; kullanıcı kararı, Aralık 2026). Kişisel limiti
 olanların nöbet sayısı değişmez. Hafta sonu sınırı olanın hafta sonu sayısı,
 sınırın içindeyse, değişmez. Çözücü bunların
 içinde tercihleri, art arda hafta sonlarını ve nöbet aralıklarını da
