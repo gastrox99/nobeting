@@ -120,9 +120,16 @@ def _cached_my_year(owner, year, person, published=None):
 
 
 # Yanlış PIN denemeleri oturumdan bağımsız, sunucuda tutulur (yeni sekme açmak sayacı sıfırlamaz).
+# Her yeni kilit uzar (5 dk → 30 dk → 2 saat): 4 haneli PIN deneme yanılmayla aylarca bulunamaz.
 @st.cache_resource
 def _pin_siniri():
-    return PinSiniri(limit=5, bekleme=300)
+    return PinSiniri(limit=5, bekleme=(300, 1800, 7200))
+
+
+def _kilit_mesaji(saniye):
+    dakika = -(-saniye // 60)
+    sure = f"{-(-dakika // 60)} saat" if dakika > 60 else f"{dakika} dakika"
+    return f"Çok fazla yanlış deneme. {sure} sonra tekrar deneyin."
 
 
 def _pin_ozeti_of(_owner, _person):
@@ -154,9 +161,8 @@ def _ucret_kilidi_acik(_owner, _person, _digest):
         _siniri, _anahtar = _pin_siniri(), (_owner, _person)
         _bekle = _siniri.kalan(_anahtar, time.time())
         if _bekle:
-            st.warning(f"Çok fazla yanlış deneme. {-(-_bekle // 60)} dakika sonra tekrar deneyin.")
+            st.warning(_kilit_mesaji(_bekle))
             return False
-        _kilit_yazisi = "Çok fazla yanlış deneme. 5 dakika sonra tekrar deneyin."
         with st.form(f"pin_{_person}", border=False):
             _pin = st.text_input("PIN (4 hane):", type="password", max_chars=4, key=f"pin_giris_{_person}")
             _gonder = st.form_submit_button("Aç", width="stretch")
@@ -164,8 +170,8 @@ def _ucret_kilidi_acik(_owner, _person, _digest):
             return False
         if not pin_dogru(_pin, _digest):
             _siniri.basarisiz(_anahtar, time.time())
-            if _siniri.kalan(_anahtar, time.time()):
-                st.warning(_kilit_yazisi)
+            if _kalan := _siniri.kalan(_anahtar, time.time()):
+                st.warning(_kilit_mesaji(_kalan))
             else:
                 st.error("PIN yanlış.")
             return False

@@ -53,6 +53,24 @@ def test_yanlis_giris_sinirlanir_ve_sure_dolunca_acilir():
     assert s.kalan(anahtar, 1401) == 0
 
 
+def test_her_kilitte_bekleme_uzar_dogru_giriste_basa_doner():
+    # Deneme yanılmayı yavaşlatmak için her yeni kilit bir öncekinden uzun; en son süre tekrarlar.
+    s = PinSiniri(limit=2, bekleme=(300, 1800, 7200))
+    a = ("o", "Ali")
+
+    def kilitle(t):
+        s.basarisiz(a, t)
+        s.basarisiz(a, t)
+        return s.kalan(a, t)
+
+    assert kilitle(0) == 300
+    assert kilitle(300) == 1800
+    assert kilitle(2100) == 7200
+    assert kilitle(9300) == 7200
+    s.basarili(a)
+    assert kilitle(20000) == 300
+
+
 def test_dogru_giris_sayaci_sifirlar():
     s = PinSiniri(limit=3, bekleme=300)
     a = ("o", "Ali")
