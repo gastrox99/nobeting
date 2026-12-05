@@ -17,8 +17,11 @@ gözlemlerinden uyarlanmıştır (kaynak: github.com/multica-ai/andrej-karpathy-
 
 ## Korunacak davranışlar
 
-- En fazla 8 kişilik listeler; nöbetler iki ayrı birimde (iki rol sütunu) tutulur,
-  birim ayrımı bozulmamalı.
+- Kullanıcının günlük kullanımı en fazla 8 kişi ve iki birim (iki rol sütunu); birim
+  ayrımı bozulmamalı. Kod daha geniş destekler: ekipte en fazla 50 kişi
+  (`validate_inputs`), günde en fazla 12 nöbetçi (`MAX_PEOPLE_PER_SHIFT`) ve
+  ikiden fazla görev yeri (`normalize_role_places`). Değişiklikler bu sınırlarda da
+  bozulmamalı; 8 kişi/2 birim varsayımıyla kod yazılmaz.
 - Nöbetler arası en az aralık "aradaki nöbetsiz gün" sayısı olarak yorumlanır;
   bu yorum değiştirilmez.
 - Algoritma (`nobet_core.py`, `nobet_iyilestir.py`) ve veri kaydetme (`db.py`)
