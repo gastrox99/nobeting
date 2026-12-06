@@ -2013,6 +2013,81 @@ class TestGridAppearance(unittest.TestCase):
         )
 
 
+class TestTabloDokunuslari(unittest.TestCase):
+    """Tek parça tablodan gelen dokunuşlar (nobet_tablo.apply_grid_taps)."""
+
+    def _state(self, mode="atama"):
+        names, cols = ["Ali", "Ayşe"], ["1 Pzt", "2 Sal"]
+        return {
+            "schedule_bool": pd.DataFrame(False, index=names, columns=cols),
+            "pref_df": pd.DataFrame(0, index=names, columns=cols),
+            "edit_mode": mode, "loaded_period": (2026, 12), "paint_color": 3,
+        }
+
+    def _tap(self, tap_id, person="Ali", col="1 Pzt", mode="atama", period=(2026, 12)):
+        return {"id": tap_id, "p": person, "c": col, "mode": mode, "period": list(period)}
+
+    def test_art_arda_dokunuslarin_hepsi_bir_kez_islenir(self):
+        from nobet_tablo import apply_grid_taps
+        state, undo = self._state(), []
+        taps = [self._tap("a"), self._tap("b", "Ayşe", "2 Sal")]
+        self.assertEqual(apply_grid_taps(state, taps, lambda: undo.append(1)),
+                         [("Ali", "1 Pzt"), ("Ayşe", "2 Sal")])
+        self.assertTrue(state["schedule_bool"].at["Ali", "1 Pzt"])
+        self.assertTrue(state["schedule_bool"].at["Ayşe", "2 Sal"])
+        self.assertEqual(state["locked_cells"], {("Ali", "1 Pzt"), ("Ayşe", "2 Sal")})
+        # Tarayıcı bekleyenleri yeniden gönderir: aynı kimlik ikinci kez işlenmez.
+        self.assertEqual(apply_grid_taps(state, taps + [self._tap("c")], lambda: undo.append(1)),
+                         [("Ali", "1 Pzt")])
+        self.assertFalse(state["schedule_bool"].at["Ali", "1 Pzt"])
+        self.assertEqual(state["locked_cells"], {("Ayşe", "2 Sal")})
+        self.assertEqual(len(undo), 3)
+
+    def test_tercih_modunda_secili_renk_yazilir(self):
+        from nobet_tablo import apply_grid_taps
+        state = self._state("tercih")
+        self.assertEqual(apply_grid_taps(state, [self._tap("a", mode="tercih")], lambda: None), [])
+        self.assertEqual(state["pref_df"].at["Ali", "1 Pzt"], 3)
+        self.assertFalse(state["schedule_bool"].values.any())
+
+    def test_baska_mod_ay_ya_da_olmayan_kisi_yok_sayilir(self):
+        from nobet_tablo import apply_grid_taps
+        state = self._state()
+        taps = [
+            self._tap("a", mode="tercih"), self._tap("b", period=(2026, 11)),
+            self._tap("c", person="Yok"), self._tap("d", col="31 Paz"),
+            {"p": "Ali", "c": "1 Pzt"}, "bozuk",
+        ]
+        self.assertEqual(apply_grid_taps(state, taps, lambda: self.fail("geri al kaydı")), [])
+        self.assertFalse(state["schedule_bool"].values.any())
+        self.assertEqual(apply_grid_taps(state, None, lambda: None), [])
+        state["ay_kilitli"] = True
+        self.assertEqual(apply_grid_taps(state, [self._tap("e")], lambda: self.fail("kilitli ay")), [])
+        self.assertEqual(state["grid_taps_seen"], ["e"])
+
+    def test_uzun_bekleyen_listede_eski_dokunus_tekrar_islenmez(self):
+        from nobet_tablo import apply_grid_taps
+        state, pending = self._state(), []
+        # Yavaş telefonda yanıt gelmeden 60 dokunuş: her seferinde liste tamamen gönderilir.
+        for i in range(60):
+            pending.append(self._tap(str(i), col="1 Pzt" if i == 0 else "2 Sal"))
+            apply_grid_taps(state, list(pending), lambda: None)
+        self.assertTrue(state["schedule_bool"].at["Ali", "1 Pzt"])
+        self.assertEqual(state["grid_taps_seen"], [str(i) for i in range(60)])
+
+    def test_islenen_kimlik_listesi_sinirli(self):
+        from nobet_tablo import GRID_TAPS_KEPT, apply_grid_taps
+        state = self._state()
+        apply_grid_taps(state, [self._tap(str(i)) for i in range(GRID_TAPS_KEPT + 20)], lambda: None)
+        self.assertEqual(len(state["grid_taps_seen"]), GRID_TAPS_KEPT + 20)
+        self.assertEqual(len(state["grid_taps_done"]), GRID_TAPS_KEPT)
+
+    def test_hucre_html_kisi_adini_kacirir(self):
+        source = Path(__file__).with_name("nobet_tablo.py").read_text(encoding="utf-8")
+        self.assertIn("{escape_html(person)}</b>", source)
+        self.assertIn("isolate_styles=False", source)
+
+
 class TestUiCilasiYardimcilari(unittest.TestCase):
     def test_kisa_adlar_cakismaz(self):
         from nobet_core import short_display_names
@@ -2142,7 +2217,8 @@ class TestFairDistribution(unittest.TestCase):
 
     def test_isimler_ve_dugmeler_ayni_hizada(self):
         source = _app_source()
-        self.assertIn(':is([data-testid="stElementContainer"], .element-container):has(.preference-state) {{\n    display: none !important;', source)
+        # Renk işareti yer kaplamaz (hücrede düğmenin yanında gizli durur).
+        self.assertIn('.preference-state {{\n    display: none !important;', source)
         self.assertIn('[data-testid="stHorizontalBlock"] {{\n    align-items: center !important;', source)
 
     def test_gun_basligi_bolunmez(self):
@@ -3874,7 +3950,6 @@ class TestFullAppRender(unittest.TestCase):
                 lambda: next(b for b in at.button if b.label.startswith("🤖")).click(),
                 lambda: next(b for b in at.button if b.label == "↩️ Geri").click(),
                 lambda: at.radio(key="mode_radio").set_value("✏️ Nöbet Ata/Kaldır"),
-                lambda: next(b for b in at.button if b.key and b.key.startswith("g_Ali_")).click(),
                 lambda: next(b for b in at.button if b.key == "cal_swap_3").click(),
                 lambda: next(b for b in at.button if b.key == "cal_uygun_3").click(),
                 lambda: next(b for b in at.button if b.label == "🔄 Sıfırla").click(),

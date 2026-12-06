@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Tablo Görünümü sekmesi: tercih boyama ve elle nöbet atama tablosu."""
 from datetime import date
+from functools import partial
 
 import pandas as pd
 import streamlit as st
@@ -21,6 +22,152 @@ from nobet_core import (
 )
 from nobet_durum import current_state_snapshot, restore_snapshot, save_undo_state
 from nobet_stil import grid_css
+
+# Tablo hücrelerinin tek öğe olarak çizimi (st.components.v2). Satır ve hücreler
+# Streamlit sütunlarıyla aynı yapıda (stHorizontalBlock/stColumn/stButton) üretilir;
+# böylece nobet_stil.grid_css'teki renk, kilit ve telefon kuralları aynen geçerli kalır.
+# Streamlit her dokunuşta sayfadaki tüm öğeleri yeniden çizdiği için hücre başına
+# düğme (~1.250 öğe) telefonda dokunuş başına saniyeler sürüyordu.
+GRID_TAPS_KEPT = 1000
+
+_GRID_CSS = """
+.nobet-grid { display: flex; flex-direction: column; gap: 1rem; }
+.nobet-grid [data-testid="stHorizontalBlock"] { display: flex; gap: 0; width: 100%; box-sizing: border-box; }
+.nobet-grid [data-testid="stColumn"] { flex: 1 1 0; min-width: 0; box-sizing: border-box; }
+.nobet-grid .stButton > button {
+    font-family: inherit; cursor: pointer; touch-action: manipulation; user-select: none;
+    -webkit-user-select: none; -webkit-tap-highlight-color: transparent; box-sizing: border-box; margin: 0;
+}
+.nobet-grid .stButton > button.grid-bekliyor { opacity: 0.5; }
+/* Eski düğmelerde simge kalın değildi (Streamlit etiketi kendi yazı ağırlığını taşıyordu). */
+.nobet-grid .grid-sembol { font-weight: 400; font-size: 14px; }
+/* Başlık satırı eskisi gibi alçak: gün adları satırın altına taşar, ilk satır yerinde kalır. */
+.nobet-grid > [data-testid="stHorizontalBlock"]:first-child { height: 23px; align-items: flex-start !important; }
+.nobet-grid > [data-testid="stHorizontalBlock"]:first-child > [data-testid="stColumn"] { height: 22px; }
+"""
+
+# Dokunuşlar sırayla biriktirilir ve her seferinde hepsi gönderilir: önceki çizim
+# sürerken gelen dokunuş kaybolmaz. Sunucu son gelen listedeki kimlikleri ("done")
+# geri yollar; onlar listeden düşer. Yanıt gelmezse 2,5 sn sonra yeniden gönderilir.
+_GRID_JS = """
+export default function (component) {
+  const { parentElement, data, setTriggerValue } = component;
+  const host = parentElement;
+  host.__nobet = { data, setTriggerValue };
+  const samePeriod = (t) => String(t.period) === String(data.period);
+  const send = () => {
+    const now = Date.now();
+    host.__pending.forEach((t) => { t.sent = now; });
+    host.__nobet.setTriggerValue('taps', host.__pending.map(({ sent, ...tap }) => tap));
+    clearTimeout(host.__timer);
+    host.__timer = setTimeout(() => { if (host.isConnected && host.__pending.length) send(); }, 2500);
+  };
+  let root = host.querySelector('.nobet-grid');
+  if (!root) {
+    root = document.createElement('div');
+    root.className = 'nobet-grid';
+    host.appendChild(root);
+    host.__pending = [];
+    host.__seq = 0;
+    root.addEventListener('click', (event) => {
+      const button = event.target.closest('button[data-i]');
+      if (!button) return;
+      const cur = host.__nobet;
+      host.__seq += 1;
+      host.__pending.push({
+        id: Date.now().toString(36) + '-' + host.__seq + '-' + Math.random().toString(36).slice(2, 6),
+        p: cur.data.people[Number(button.dataset.i)],
+        c: cur.data.cols[Number(button.dataset.j)],
+        mode: cur.data.mode,
+        period: cur.data.period,
+        sent: Date.now(),
+      });
+      button.classList.add('grid-bekliyor');
+      send();
+    });
+  }
+  const done = new Set(data.done || []);
+  host.__pending = host.__pending.filter((t) => !done.has(t.id) && t.mode === data.mode && samePeriod(t));
+  if (root.__html !== data.html) {
+    root.innerHTML = data.html;
+    root.__html = data.html;
+  }
+  for (const t of host.__pending) {
+    const i = data.people.indexOf(t.p);
+    const j = data.cols.indexOf(t.c);
+    const button = root.querySelector('button[data-i="' + i + '"][data-j="' + j + '"]');
+    if (button) button.classList.add('grid-bekliyor');
+  }
+  if (!host.__pending.length) clearTimeout(host.__timer);
+}
+"""
+
+_grid_component = st.components.v2.component(
+    "nobet_tablo_hucreleri", css=_GRID_CSS, js=_GRID_JS, isolate_styles=False,
+)
+
+
+def _grid_row_html(cells):
+    """Bir tablo satırı: Streamlit sütun yapısını taklit eder (CSS kuralları bu yapıya göre)."""
+    return (
+        '<div data-testid="stHorizontalBlock">'
+        + "".join(f'<div data-testid="stColumn">{cell}</div>' for cell in cells)
+        + "</div>"
+    )
+
+
+def apply_grid_taps(state, taps, save_undo):
+    """Tablodan gelen dokunuşları işler; yeni nöbet eklenen/kaldırılan hücreleri döner.
+
+    Her dokunuş kimliğiyle bir kez işlenir (tarayıcı bekleyenleri yeniden gönderebilir).
+    Başka moda, başka aya, kilitli aya ya da artık olmayan kişi/güne ait dokunuş yok sayılır.
+    """
+    done = list(state.get("grid_taps_done") or [])
+    seen = []
+    period = list(state.get("loaded_period") or [])
+    mode = state.get("edit_mode")
+    toggled = []
+    for tap in taps if isinstance(taps, list) else []:
+        if not isinstance(tap, dict) or not tap.get("id"):
+            continue
+        seen.append(str(tap["id"]))
+        if seen[-1] in done:
+            continue
+        done.append(seen[-1])
+        person, col = tap.get("p"), tap.get("c")
+        schedule, prefs = state.get("schedule_bool"), state.get("pref_df")
+        if (
+            state.get("ay_kilitli")
+            or tap.get("mode") != mode or list(tap.get("period") or []) != period
+            or schedule is None or prefs is None
+            or person not in schedule.index or col not in schedule.columns
+            or person not in prefs.index or col not in prefs.columns
+        ):
+            continue
+        save_undo()
+        if mode == "tercih":
+            prefs.at[person, col] = state.get("paint_color", 0)
+        else:
+            schedule.at[person, col] = not schedule.at[person, col]
+            now_on = bool(schedule.at[person, col])
+            state["locked_cells"] = update_locked_cells(
+                state.get("locked_cells"),
+                [(person, col)] if now_on else [],
+                [] if now_on else [(person, col)],
+            )
+            toggled.append((person, col))
+    state["grid_taps_done"] = done[-GRID_TAPS_KEPT:]
+    # Tarayıcıya geri bildirilir: gönderdiği listenin tamamı alındı.
+    state["grid_taps_seen"] = seen
+    return toggled
+
+
+def _on_grid_taps(widget_key, queue_assignment_warnings):
+    # Geri çağırma sayfa çizilmeden önce çalışır: tablo, sayılar ve kayıt aynı çalıştırmada güncellenir.
+    taps = (st.session_state.get(widget_key) or {}).get("taps")
+    toggled = apply_grid_taps(st.session_state, taps, save_undo_state)
+    if toggled:
+        queue_assignment_warnings(toggled)
 
 
 @st.fragment
@@ -183,44 +330,35 @@ def render_grid_tab(isimler, sutunlar, gun_detaylari, yil, ay, today_date, ui,
     tr_gunler_short = {0:"Pzt", 1:"Sal", 2:"Çar", 3:"Per", 4:"Cum", 5:"Cmt", 6:"Paz"}
     _compact_editor = use_compact_schedule_editor(len(isimler), len(sutunlar))
 
-    def _draw_day_header():
-        header_cols = grid_container.columns([2] + [1] * len(sutunlar), gap=None)
-        with header_cols[0]:
-            st.markdown(
-                f"<div class='grid-head' style='font-size:12px;font-weight:700;color:{ui['muted']};padding:2px 4px;'"
-                " title='Kişi · toplam nöbet · hafta sonu/tatil (HS) nöbeti'>Kişi · Nöbet</div>",
-                unsafe_allow_html=True,
+    def _day_header_html():
+        _parts = [(
+            f"<div class='grid-head' style='font-size:12px;font-weight:700;color:{ui['muted']};padding:2px 4px;'"
+            " title='Kişi · toplam nöbet · hafta sonu/tatil (HS) nöbeti'>Kişi · Nöbet</div>"
+        )]
+        for col in sutunlar:
+            day_num = gun_detaylari[col]['day_num']
+            day_name = tr_gunler_short[date(yil, ay, day_num).weekday()]
+            if date(yil, ay, day_num) == today_date:
+                num_style = f"color:{ui['today_text']};font-weight:800;font-size:15px;"
+                name_style = f"color:{ui['today_text']};font-size:11px;"
+            elif gun_detaylari[col]['holiday']:
+                num_style = f"color:{ui['holiday_text']};font-weight:700;font-size:14px;"
+                name_style = f"color:{ui['holiday_text']};font-size:11px;"
+            elif gun_detaylari[col]['weekend']:
+                num_style = f"color:{ui['weekend_text']};font-weight:700;font-size:14px;"
+                name_style = f"color:{ui['weekend_text']};font-size:11px;"
+            else:
+                num_style = f"color:{ui['day_text']};font-size:14px;"
+                name_style = f"color:{ui['muted']};font-size:11px;"
+            # Bugün sarı çerçeve, tatil kırmızı renkle belli; rozet eklenmez
+            # (dar sütunda rakamı ikiye bölüyordu).
+            _parts.append(
+                f"<div style='text-align:center;line-height:1.35;padding:2px 0;'>"
+                f"<div style='{num_style}white-space:nowrap;'>{day_num}</div>"
+                f"<div style='{name_style}'>{day_name}</div>"
+                f"</div>"
             )
-        for i, col in enumerate(sutunlar):
-            with header_cols[i + 1]:
-                day_num = gun_detaylari[col]['day_num']
-                day_name = tr_gunler_short[date(yil, ay, day_num).weekday()]
-                if date(yil, ay, day_num) == today_date:
-                    num_style = f"color:{ui['today_text']};font-weight:800;font-size:15px;"
-                    name_style = f"color:{ui['today_text']};font-size:11px;"
-                elif gun_detaylari[col]['holiday']:
-                    num_style = f"color:{ui['holiday_text']};font-weight:700;font-size:14px;"
-                    name_style = f"color:{ui['holiday_text']};font-size:11px;"
-                elif gun_detaylari[col]['weekend']:
-                    num_style = f"color:{ui['weekend_text']};font-weight:700;font-size:14px;"
-                    name_style = f"color:{ui['weekend_text']};font-size:11px;"
-                else:
-                    num_style = f"color:{ui['day_text']};font-size:14px;"
-                    name_style = f"color:{ui['muted']};font-size:11px;"
-                # Bugün sarı çerçeve, tatil kırmızı renkle belli; rozet eklenmez
-                # (dar sütunda rakamı ikiye bölüyordu).
-                st.markdown(
-                    f"<div style='text-align:center;line-height:1.35;padding:2px 0;'>"
-                    f"<div style='{num_style}white-space:nowrap;'>{day_num}</div>"
-                    f"<div style='{name_style}'>{day_name}</div>"
-                    f"</div>",
-                    unsafe_allow_html=True
-                )
-
-    # Hızlı düzenleme tablosunun kendi başlıkları var; gün başlığı yalnızca
-    # düğmeli tabloda çizilir (eskiden tablonun üstünde hizasız duruyordu).
-    if not _compact_editor:
-        _draw_day_header()
+        return _grid_row_html(_parts)
 
     if _compact_editor:
         st.caption(
@@ -274,74 +412,66 @@ def render_grid_tab(isimler, sutunlar, gun_detaylari, yil, ay, today_date, ui,
         _short_names = short_display_names(isimler)
         _special_cols = [c for c in sutunlar if gun_detaylari[c]['weekend'] or gun_detaylari[c]['holiday']]
         _locked_now = active_locks(st.session_state.get("locked_cells"), st.session_state.schedule_bool)
-        # Önceki çizim sürerken gelen dokunuşlar tek çalıştırmada birleşir: hepsini
-        # işleyip sonda bir kez yeniden çiz (ilkinde durmak diğerlerini kaybettiriyordu).
-        _tapped = False
+        _rows = [_day_header_html()]
         for person in isimler:
-            row_cols = grid_container.columns([2] + [1] * len(sutunlar), gap=None)
-            with row_cols[0]:
-                count = int(st.session_state.schedule_bool.loc[person].sum()) if person in st.session_state.schedule_bool.index else 0
-                special_count = int(st.session_state.schedule_bool.loc[person, _special_cols].sum()) if (
-                    person in st.session_state.schedule_bool.index and _special_cols) else 0
-                p_lim = _person_limits.get(person, {})
-                min_l = p_lim.get('min', 0)
-                max_l = p_lim.get('max', 999)
-                out_of_limits = count < min_l or (max_l < 999 and count > max_l)
-                # Koyu tonlar beyaz yazıyla 5:1; ⚠ renk körlüğünde de sınır dışını gösterir.
-                badge_bg = "#b91c1c" if out_of_limits else "#15803d"
-                pc = person_colors.get(person, "#e2e8f0")
-                # Telefonda kısa ad ("Ayşe Y.") ve rozet alt satırda (CSS: .grid-name);
-                # rozet: toplam · hafta sonu/tatil nöbeti.
-                st.markdown(
-                    f"<div class='grid-name' style='font-size:13px;white-space:nowrap;padding:2px 4px;color:{ui['name_text']};"
-                    f"display:flex;flex-wrap:nowrap;align-items:center;gap:4px;min-height:30px;overflow:hidden;'"
-                    f" title='{escape_html(person)}: {count} nöbet, {special_count} hafta sonu/tatil'>"
-                    f"<span class='nm-dot' style='flex-shrink:0;width:11px;height:11px;border-radius:50%;"
-                    f"background:{pc};border:1px solid rgba(0,0,0,0.12);'></span>"
-                    f"<b class='nm-full' style='min-width:0;overflow:hidden;text-overflow:ellipsis;'>{escape_html(person)}</b>"
-                    f"<b class='nm-short' style='min-width:0;overflow:hidden;text-overflow:ellipsis;'>"
-                    f"{escape_html(_short_names.get(person, person))}</b>"
-                    f"<span class='nm-badge' style='flex-shrink:0;background:{badge_bg};color:#fff;border-radius:10px;"
-                    f"padding:1px 7px;font-size:11px;font-weight:700;'>{count}{' ⚠' if out_of_limits else ''}"
-                    f"<span style='font-weight:600;'> · {special_count} HS</span></span>"
-                    f"</div>",
-                    unsafe_allow_html=True
-                )
+            count = int(st.session_state.schedule_bool.loc[person].sum()) if person in st.session_state.schedule_bool.index else 0
+            special_count = int(st.session_state.schedule_bool.loc[person, _special_cols].sum()) if (
+                person in st.session_state.schedule_bool.index and _special_cols) else 0
+            p_lim = _person_limits.get(person, {})
+            min_l = p_lim.get('min', 0)
+            max_l = p_lim.get('max', 999)
+            out_of_limits = count < min_l or (max_l < 999 and count > max_l)
+            # Koyu tonlar beyaz yazıyla 5:1; ⚠ renk körlüğünde de sınır dışını gösterir.
+            badge_bg = "#b91c1c" if out_of_limits else "#15803d"
+            pc = person_colors.get(person, "#e2e8f0")
+            # Telefonda kısa ad ("Ayşe Y.") ve rozet alt satırda (CSS: .grid-name);
+            # rozet: toplam · hafta sonu/tatil nöbeti.
+            _cells = [(
+                f"<div class='grid-name' style='font-size:13px;white-space:nowrap;padding:2px 4px;color:{ui['name_text']};"
+                f"display:flex;flex-wrap:nowrap;align-items:center;gap:4px;min-height:30px;overflow:hidden;'"
+                f" title='{escape_html(person)}: {count} nöbet, {special_count} hafta sonu/tatil'>"
+                f"<span class='nm-dot' style='flex-shrink:0;width:11px;height:11px;border-radius:50%;"
+                f"background:{pc};border:1px solid rgba(0,0,0,0.12);'></span>"
+                f"<b class='nm-full' style='min-width:0;overflow:hidden;text-overflow:ellipsis;'>{escape_html(person)}</b>"
+                f"<b class='nm-short' style='min-width:0;overflow:hidden;text-overflow:ellipsis;'>"
+                f"{escape_html(_short_names.get(person, person))}</b>"
+                f"<span class='nm-badge' style='flex-shrink:0;background:{badge_bg};color:#fff;border-radius:10px;"
+                f"padding:1px 7px;font-size:11px;font-weight:700;'>{count}{' ⚠' if out_of_limits else ''}"
+                f"<span style='font-weight:600;'> · {special_count} HS</span></span>"
+                f"</div>"
+            )]
             for i, col in enumerate(sutunlar):
-                with row_cols[i + 1]:
-                    pref_val = st.session_state.pref_df.at[person, col] if person in st.session_state.pref_df.index else 0
-                    is_assigned = st.session_state.schedule_bool.at[person, col] if person in st.session_state.schedule_bool.index else False
-                    has_conflict = (person, col) in conflict_cells
-                    cell_state = get_preference_grid_state(
-                        is_assigned,
-                        pref_val,
-                        has_conflict,
-                    )
-                    st.markdown(
-                        f'<span class="preference-state {cell_state["css_class"]}'
-                        f'{" cell-locked" if (person, col) in _locked_now else ""}" aria-hidden="true"></span>',
-                        unsafe_allow_html=True
-                    )
-                    if st.button(
-                        cell_state["symbol"],
-                        key=f"g_{person}_{col}",
-                        width="stretch",
-                    ):
-                        save_undo_state()
-                        if st.session_state.edit_mode == "tercih":
-                            st.session_state.pref_df.at[person, col] = st.session_state.paint_color
-                        else:
-                            st.session_state.schedule_bool.at[person, col] = not st.session_state.schedule_bool.at[person, col]
-                            _now_on = bool(st.session_state.schedule_bool.at[person, col])
-                            st.session_state.locked_cells = update_locked_cells(
-                                st.session_state.get("locked_cells"),
-                                [(person, col)] if _now_on else [],
-                                [] if _now_on else [(person, col)],
-                            )
-                            queue_assignment_warnings([(person, col)])
-                        _tapped = True
-        if _tapped:
-            st.rerun()
+                pref_val = st.session_state.pref_df.at[person, col] if person in st.session_state.pref_df.index else 0
+                is_assigned = st.session_state.schedule_bool.at[person, col] if person in st.session_state.schedule_bool.index else False
+                has_conflict = (person, col) in conflict_cells
+                cell_state = get_preference_grid_state(
+                    is_assigned,
+                    pref_val,
+                    has_conflict,
+                )
+                _cells.append(
+                    f'<span class="preference-state {cell_state["css_class"]}'
+                    f'{" cell-locked" if (person, col) in _locked_now else ""}" aria-hidden="true"></span>'
+                    f'<div class="stButton"><button type="button" data-i="{len(_rows) - 1}" data-j="{i}">'
+                    f'<span class="grid-sembol">{cell_state["symbol"]}</span></button></div>'
+                )
+            _rows.append(_grid_row_html(_cells))
+        _tap_key = f"nobet-grid-{st.session_state.edit_mode}"
+        with grid_container:
+            # Tablo tek öğe: dokunuş başına sayfa ~1.250 öğe yerine bir öğe çizer.
+            # Dokunuşlar çizimden önce işlenir (_on_grid_taps), ikinci çalıştırma olmaz.
+            _grid_component(
+                data={
+                    "html": "".join(_rows),
+                    "people": list(isimler),
+                    "cols": list(sutunlar),
+                    "mode": st.session_state.edit_mode,
+                    "period": [yil, ay],
+                    "done": list(st.session_state.get("grid_taps_seen") or []),
+                },
+                key=_tap_key,
+                on_taps_change=partial(_on_grid_taps, _tap_key, queue_assignment_warnings),
+            )
 
     legend_container = st.container(key="preference-legend", border=False)
     _soft_style = {
