@@ -23,6 +23,20 @@ from nobet_durum import current_state_snapshot, restore_snapshot, save_undo_stat
 from nobet_stil import grid_css
 
 
+@st.fragment
+def _render_palette(color_info):
+    # Renk seçimi yalnız boyanacak rengi değiştirir; sayfanın geri kalanı yeniden
+    # çizilmez (telefonda araç seçimi ~3 sn sürüyordu).
+    color_cols = st.container(key="paint-palette").columns(len(color_info))
+    for i, (val, label) in enumerate(color_info):
+        with color_cols[i]:
+            btn_type = "primary" if st.session_state.paint_color == val else "secondary"
+            # Geri çağırma çizimden önce çalışır: ikinci bir çalıştırma gerekmez ve
+            # sayfanın tamamı çizilirken basılırsa da hata vermez.
+            st.button(label, key=f"color_{val}", type=btn_type,
+                      on_click=st.session_state.update, kwargs={"paint_color": val})
+
+
 def render_grid_tab(isimler, sutunlar, gun_detaylari, yil, ay, today_date, ui,
                     person_colors, conflict_cells, queue_assignment_warnings):
     if st.session_state.get("ay_kilitli"):
@@ -57,13 +71,7 @@ def render_grid_tab(isimler, sutunlar, gun_detaylari, yil, ay, today_date, ui,
             ]
             if 'paint_color' not in st.session_state:
                 st.session_state.paint_color = 0
-            color_cols = st.container(key="paint-palette").columns(len(color_info))
-            for i, (val, label) in enumerate(color_info):
-                with color_cols[i]:
-                    btn_type = "primary" if st.session_state.paint_color == val else "secondary"
-                    if st.button(label, key=f"color_{val}", type=btn_type):
-                        st.session_state.paint_color = val
-                        st.rerun()
+            _render_palette(color_info)
             st.caption("Tercih: bu güne nöbet yazılsın. Kaçın: mümkünse yazılmasın. "
                        "İzin: nöbet yazılmaz, o iş günü mesaiden düşer. "
                        "Müsait Değil: nöbet yazılmaz, mesaiden düşmez.")
