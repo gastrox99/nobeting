@@ -751,3 +751,57 @@ def test_sabit_gorev_yeri_secilen_kisiyi_o_goreve_koyar(app_url):
             assert "AYB: Sabit Ali" in _whatsapp_first_day(page)
         finally:
             browser.close()
+
+
+_WS_COUNTER = """() => {
+  const W = window.WebSocket;
+  window.__wsMessages = 0;
+  window.WebSocket = function (...args) {
+    const ws = new W(...args);
+    ws.addEventListener('message', () => { window.__wsMessages += 1; });
+    return ws;
+  };
+  window.WebSocket.prototype = W.prototype;
+  Object.assign(window.WebSocket, W);
+}"""
+
+
+def test_renk_secimi_sayfanin_tamamini_yeniden_cizmez(app_url):
+    """Tercih rengi seçmek yalnız renk düğmelerini yeniler (telefonda ~3 sn sürüyordu)."""
+    browser_path = os.environ.get("CHROMIUM_EXECUTABLE") or shutil.which("chromium")
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(headless=True, executable_path=browser_path, args=["--no-sandbox"])
+        try:
+            context = browser.new_context(viewport={"width": 1600, "height": 1000})
+            context.add_init_script(f"({_WS_COUNTER})()")
+            page = context.new_page()
+            _goto(page, app_url)
+            _set_team(page, "Renk Ali, Renk Ayşe")
+            page.get_by_text("🎨 Tercih Belirle", exact=True).click()
+            _wait_idle(page, 1.5)
+            palette = page.locator(".st-key-paint-palette")
+            # Tam sayfa çizimi yüzlerce mesaj gönderir; ölçüt için önce birini say.
+            before = page.evaluate("window.__wsMessages")
+            page.get_by_text("✏️ Nöbet Ata/Kaldır", exact=True).click()
+            _wait_idle(page, 1.5)
+            page.get_by_text("🎨 Tercih Belirle", exact=True).click()
+            _wait_idle(page, 1.5)
+            full_rerun = (page.evaluate("window.__wsMessages") - before) / 2
+            assert full_rerun > 200
+
+            before = page.evaluate("window.__wsMessages")
+            palette.get_by_role("button", name="🟥İzin").click()
+            expect(palette.locator("[data-testid='stBaseButton-primary']")).to_have_text("🟥İzin")
+            _wait_idle(page, 1.5)
+            palette_messages = page.evaluate("window.__wsMessages") - before
+            assert palette_messages < 60, (palette_messages, full_rerun)
+
+            # Seçilen renk hücreye işlenir.
+            cell = page.locator(".st-key-preference-grid [data-testid='stHorizontalBlock']").filter(
+                has=page.locator("b", has_text="Renk Ali")
+            ).first.locator(":scope > [data-testid='stColumn']").nth(1).get_by_role("button")
+            cell.click()
+            cell.get_by_text("İ").wait_for()
+            _no_exception(page)
+        finally:
+            browser.close()
