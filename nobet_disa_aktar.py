@@ -676,6 +676,32 @@ def render_toolbar(df_liste, df_stats_load, df_stats_finance, liste_rows, liste_
             st.download_button("📊 Excel", _excel_bytes, f"nobet_{yil}_{ay:02d}.xlsx",
                                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                                on_click="ignore", width="stretch", disabled=not EXCEL_AVAILABLE)
+            # Sık kullanılanlar üstte; WhatsApp metni ve az kullanılan biçimler katlı (telefonda kısa kalsın).
+            _wa_text = build_share_text(
+                liste_rows, liste_roles, yil, ay,
+                special_days=[d["day_num"] for d in gun_detaylari.values() if d["weekend"] or d["holiday"]],
+            )
+            render_share_check(share_check)
+            # Telefonda WhatsApp'ı metin yazılı açar; kişi ya da grup orada seçilir.
+            st.link_button("💬 WhatsApp'ta gönder", whatsapp_url(_wa_text), type="primary", width="stretch")
+            # Sayfanın kendi yazdırma penceresi (A4 yatay, yalnız tablo ve takvim; nobet_stil.py).
+            st.iframe(
+                "<button onclick=\"window.parent.print()\" style=\"width:100%;padding:8px;border-radius:8px;"
+                "border:1px solid rgba(128,128,128,.4);background:transparent;color:inherit;font-size:14px;"
+                "cursor:pointer;\">🖨️ Yazdır (A4)</button>",
+                height=48,
+            )
+            with st.expander("Diğer biçimler ve WhatsApp metni"):
+                st.download_button("🖼️ Resim (PNG)", _png_bytes, f"nobet_{yil}_{ay:02d}.png", "image/png",
+                                   on_click="ignore", width="stretch")
+                # BOM'lu UTF-8: Excel'de Ş, ğ, ı gibi harfler bozulmadan açılır.
+                st.download_button("📄 CSV", csv_safe_frame(df_liste).to_csv(index=False).encode('utf-8-sig'),
+                                   f"nobet_{yil}_{ay:02d}.csv", "text/csv",
+                                   on_click="ignore", width="stretch")
+                st.caption("WhatsApp metni: sağ üstteki simgeyle kopyalayıp yapıştırın. "
+                           "Hafta sonu ve tatiller kalın görünür.")
+                st.code(_wa_text, language=None)
+            st.markdown("**İdare ve uzman listesi**")
             st.download_button("🏥 İdare şablonuna aktar", _idare_bytes, f"idare_sablonu_{yil}_{ay:02d}.xlsx",
                                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                                on_click="ignore", width="stretch")
@@ -684,29 +710,6 @@ def render_toolbar(df_liste, df_stats_load, df_stats_finance, liste_rows, liste_
                            "kişiler şablona yazılmaz.")
             render_uzman_birlestirme(liste_rows, liste_roles, yil, ay, gun_detaylari,
                                      owner=current_owner, db_ready=db_ready)
-            # Sayfanın kendi yazdırma penceresi (A4 yatay, yalnız tablo ve takvim; nobet_stil.py).
-            st.iframe(
-                "<button onclick=\"window.parent.print()\" style=\"width:100%;padding:8px;border-radius:8px;"
-                "border:1px solid rgba(128,128,128,.4);background:transparent;color:inherit;font-size:14px;"
-                "cursor:pointer;\">🖨️ Yazdır (A4)</button>",
-                height=48,
-            )
-            st.download_button("🖼️ Resim (PNG)", _png_bytes, f"nobet_{yil}_{ay:02d}.png", "image/png",
-                               on_click="ignore", width="stretch")
-            # BOM'lu UTF-8: Excel'de Ş, ğ, ı gibi harfler bozulmadan açılır.
-            st.download_button("📄 CSV", csv_safe_frame(df_liste).to_csv(index=False).encode('utf-8-sig'),
-                               f"nobet_{yil}_{ay:02d}.csv", "text/csv",
-                               on_click="ignore", width="stretch")
-            render_share_check(share_check)
-            st.markdown("**💬 WhatsApp metni**")
-            _wa_text = build_share_text(
-                liste_rows, liste_roles, yil, ay,
-                special_days=[d["day_num"] for d in gun_detaylari.values() if d["weekend"] or d["holiday"]],
-            )
-            # Telefonda WhatsApp'ı metin yazılı açar; kişi ya da grup orada seçilir.
-            st.link_button("💬 WhatsApp'ta gönder", whatsapp_url(_wa_text), type="primary", width="stretch")
-            st.caption("Ya da sağ üstteki simgeyle kopyalayıp yapıştırın. Hafta sonu ve tatiller kalın görünür.")
-            st.code(_wa_text, language=None)
     with _share_col:
         with st.popover("🔗 Paylaş", width="stretch"):
             if not db_ready:

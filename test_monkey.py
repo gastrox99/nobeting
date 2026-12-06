@@ -252,6 +252,7 @@ def set_team(page, names):
 
 def share_text(page):
     page.get_by_text("📤 Dışa aktar").click()
+    page.get_by_text("Diğer biçimler ve WhatsApp metni").click()
     code = page.locator("[data-testid='stPopoverBody'] [data-testid='stCode'] code").first
     code.wait_for(timeout=5000)
     text = code.inner_text()
