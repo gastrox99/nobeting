@@ -392,6 +392,7 @@ def test_buyuk_ekip_hizli_duzenleme_modunda_acilir(app_url):
 
 def _whatsapp_first_day(page):
     page.get_by_text("📤 Dışa aktar").click()
+    page.get_by_text("Diğer biçimler ve WhatsApp metni").click()
     code = page.locator("[data-testid='stPopoverBody'] [data-testid='stCode']").first
     code.wait_for()
     line = code.inner_text().splitlines()[2]
