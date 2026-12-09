@@ -38,6 +38,8 @@ from nobet_core import (
     _alias_map,
     as_bool_frame,
     build_person_ics,
+    infer_place_groups,
+    place_table_row,
     escape_html,
     now_tr,
     on_duty_summary,
@@ -296,7 +298,8 @@ def _render_list(_owner, _year, _month, _person, _pin_digest=None):
     _updated_text = shared_updated_text(_updated.get((_year, _month)))
     if _updated_text:
         st.caption(f"Son güncelleme: {_updated_text}")
-    _on_duty = on_duty_summary(_rows, _roles, _year, _month, _today)
+    _groups = infer_place_groups(_roles)  # "AYB 1…AYB 5" yuvaları tek yer "AYB" olarak gösterilir
+    _on_duty = on_duty_summary(_rows, _roles, _year, _month, _today, gruplar=_groups)
     _tomorrow = _today + timedelta(days=1)
     if (
         (_today.year, _today.month) == (_year, _month)
@@ -306,7 +309,8 @@ def _render_list(_owner, _year, _month, _person, _pin_digest=None):
         # Ayın son günü: yarının nöbetçisi sonraki ayın listesinde.
         _next_rows, _next_roles = _cached_shared_rows(_owner, _tomorrow.year, _tomorrow.month)
         if _next_rows:
-            _on_duty += on_duty_summary(_next_rows, _next_roles, _tomorrow.year, _tomorrow.month, _today)
+            _on_duty += on_duty_summary(_next_rows, _next_roles, _tomorrow.year, _tomorrow.month, _today,
+                                        gruplar=infer_place_groups(_next_roles))
     if _on_duty:
         for _col, (_label, _text) in zip(st.columns(len(_on_duty)), _on_duty):
             with _col:
@@ -333,9 +337,9 @@ def _render_list(_owner, _year, _month, _person, _pin_digest=None):
     if not _shown:
         st.info(f"{TR_AY_ADLARI[_month]} {_year} listesinde nöbetin yok.")
     _table = pd.DataFrame(
-        [{"Tarih": shared_date_label(_row, _year, _month), **{_k: _row.get(_k, "-") for _k in _roles}}
+        [{"Tarih": shared_date_label(_row, _year, _month), **place_table_row(_row, _groups)}
          for _row, _ in _shown],
-        columns=["Tarih"] + _roles,
+        columns=["Tarih"] + [_place for _place, _ in _groups],
     )
     # Geçmiş günler soluk, bugün vurgulu; hafta sonu mavi, resmi tatil kırmızı zeminli.
     _row_styles = {
@@ -363,7 +367,7 @@ def _render_list(_owner, _year, _month, _person, _pin_digest=None):
     if _selected != "Tümü":
         st.download_button(
             "📅 Nöbetlerimi takvime ekle",
-            build_person_ics(_selected, _rows, _roles, _year, _month).encode("utf-8"),
+            build_person_ics(_selected, _rows, _roles, _year, _month, gruplar=_groups).encode("utf-8"),
             f"nobet_{_year}_{_month:02d}.ics", "text/calendar",
             on_click="ignore", width="stretch",
         )
