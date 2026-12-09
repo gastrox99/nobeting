@@ -233,7 +233,7 @@ def import_schedule_table(table, isimler, sutunlar, gun_detaylari, role_names, y
     result = {
         "format_ok": False, "schedule": None, "rows": None, "matched": 0,
         "skipped_names": [], "date_mismatch": None, "unreadable_rows": 0,
-        "extra_people": 0, "duplicate_day": None,
+        "extra_people": 0, "duplicate_day": None, "double_booked": [],
     }
     role_columns = [column for column in table.columns if column != "Tarih"]
     if "Tarih" not in table.columns or not role_columns:
@@ -278,6 +278,8 @@ def import_schedule_table(table, isimler, sutunlar, gun_detaylari, role_names, y
             source_column = mapped_columns[index] if index < len(mapped_columns) else None
             person = str(source_row.get(source_column, "-")).strip() if source_column else "-"
             if person and person not in ("-", "nan") and person in schedule.index:
+                if schedule.at[person, column]:
+                    result["double_booked"].append(f"{person} ({day}. gün)")
                 schedule.at[person, column] = True
                 row[role] = person
             else:

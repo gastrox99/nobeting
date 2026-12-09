@@ -894,5 +894,9 @@ def render_excel_import(yil, ay, gun_detaylari, isimler, sutunlar, role_names, s
                     "okundu; listede 'Ek' sütununda görünür."))
             if _imp["unreadable_rows"]:
                 _msgs.append(("warning", f"⚠️ {_imp['unreadable_rows']} satırın tarihi okunamadığı için atlandı."))
+            if _imp["double_booked"]:
+                _msgs.append(("warning",
+                    "⚠️ Aynı kişi aynı gün iki görevde yazılmış (tek nöbet sayılır): "
+                    + ", ".join(_imp["double_booked"])))
         st.session_state.excel_import_messages = _msgs
         st.rerun()
