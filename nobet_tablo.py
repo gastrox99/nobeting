@@ -50,7 +50,8 @@ _GRID_CSS = """
 # sürerken gelen dokunuş kaybolmaz. Sunucu son gelen listedeki kimlikleri ("done")
 # geri yollar; onlar listeden düşer. Yanıt gelmezse 2,5 sn sonra yeniden gönderilir.
 # Parmak hücreye basılıyken tablo baştan çizilirse basılan düğme yerinden sökülür ve
-# tarayıcı tıklamayı göndermez; bu yüzden basılıyken gelen çizim bırakılana kadar bekler.
+# tarayıcı tıklamayı göndermez; bu yüzden basılıyken gelen çizim bırakılana kadar bekler
+# (en çok 10 sn: bırakma olayı hiç gelmezse tablo donup kalmasın).
 _GRID_JS = """
 export default function (component) {
   const { parentElement, data, setTriggerValue } = component;
@@ -77,8 +78,9 @@ export default function (component) {
       if (host.__repaint) { host.__repaint = false; host.__paint(); }
     }, 0);
     root.addEventListener('pointerdown', () => { host.__pressedAt = Date.now(); });
-    root.addEventListener('pointerup', release);
-    root.addEventListener('pointercancel', release);
+    // Bırakma tablonun dışında olsa da yakalansın (belge düzeyinde dinlenir).
+    document.addEventListener('pointerup', release, true);
+    document.addEventListener('pointercancel', release, true);
     root.addEventListener('click', (event) => {
       const button = event.target.closest('button[data-i]');
       if (!button) return;
@@ -111,8 +113,7 @@ export default function (component) {
       if (button) button.classList.add('grid-bekliyor');
     }
   };
-  // Bırakılmayan basış (parmak pencere dışında kalmış olabilir) çizimi 1,5 sn'den fazla tutmaz.
-  if (Date.now() - host.__pressedAt < 1500) host.__repaint = true;
+  if (Date.now() - host.__pressedAt < 10000) host.__repaint = true;
   else host.__paint();
   if (!host.__pending.length) clearTimeout(host.__timer);
 }
