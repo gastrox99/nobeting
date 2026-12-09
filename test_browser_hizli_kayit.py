@@ -57,7 +57,6 @@ def test_hizli_tiklamada_kayit_cakismasi_cikmaz(app_url):  # noqa: F811
             browser.close()
 
 
-
 def test_art_arda_dokunuslarin_hepsi_islenir(app_url):  # noqa: F811
     """Önceki çizim bitmeden gelen dokunuşlar tek çalıştırmada birleşir; hepsi işlenmeli.
 
@@ -91,6 +90,48 @@ def test_art_arda_dokunuslarin_hepsi_islenir(app_url):  # noqa: F811
             assert [_cell(page, "Dokunuş Ayşe", day) for day in days] == ["✓"] * len(days)
         finally:
             browser.close()
+
+
+def test_basili_tutulan_hucre_yeniden_cizimde_kaybolmaz(app_url):  # noqa: F811
+    """Parmak hücreye basılıyken sayfa yeniden çizilirse dokunuş yine de işlenmeli.
+
+    Yeniden çizim tabloyu baştan kurduğundan, basılan düğme bırakılmadan
+    yerinden sökülüyor ve tarayıcı o tıklamayı hiç göndermiyordu. Telefonda
+    uzun dokunuşta ya da sunucu yavaşken (CI) arada bir dokunuş kayboluyordu.
+    Yeniden çizimi sunucudan gelen gerçek bir ikinci dokunuşla tetikleriz.
+    """
+    from playwright.sync_api import sync_playwright
+    team = "Basılı Ali, Basılı Ayşe, Basılı Can"
+    with sync_playwright() as playwright:
+        browser, page = _open_app(playwright, app_url, team)
+        try:
+            _wait_idle(page)
+            target = _day_button(page, "Basılı Ayşe", 0)
+            box = target.bounding_box()
+            page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+            page.mouse.down()
+            # Başka bir hücre için dokunuşu sayfanın kendi yoluyla gönderir; sunucu işleyip tabloyu yeniden çizer.
+            before = page.evaluate("document.querySelector('.nobet-grid').__html")
+            page.evaluate("""() => {
+                const host = document.querySelector('.nobet-grid').parentElement;
+                const { data, setTriggerValue } = host.__nobet;
+                setTriggerValue('taps', [{ id: 'dis-1', p: data.people[1], c: data.cols[2],
+                                           mode: data.mode, period: data.period }]);
+            }""")
+            # Yeni tablo geldi: ya çizildi ya da (düzeltmeden sonra) basış bitene kadar bekletildi.
+            page.wait_for_function(
+                """(before) => {
+                    const host = document.querySelector('.nobet-grid').parentElement;
+                    return host.__repaint === true || host.__nobet.data.html !== before;
+                }""", arg=before,
+            )
+            page.mouse.up()
+            _wait_idle(page)
+            assert [_cell(page, "Basılı Ayşe", day) for day in (0, 2)] == ["✓", "✓"]
+            _no_exception(page)
+        finally:
+            browser.close()
+
 
 def _saved_preferences():
     """Girişsiz kullanıcının en son kaydedilen tercih tablosu (kişi -> gün -> kod)."""
