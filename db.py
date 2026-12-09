@@ -1358,7 +1358,7 @@ def submit_team_request(owner, year, month, person, days_by_kind):
                             SET days_json = CASE
                                     WHEN team_requests.status = 'approved' THEN (EXCLUDED.days_json::jsonb
                                         || jsonb_build_object('onceki', team_requests.days_json::jsonb - 'onceki'))::text
-                                    WHEN team_requests.status = 'pending' AND team_requests.days_json::jsonb ? 'onceki'
+                                    WHEN team_requests.status IN ('pending', 'rejected') AND team_requests.days_json::jsonb ? 'onceki'
                                         THEN (EXCLUDED.days_json::jsonb
                                         || jsonb_build_object('onceki', team_requests.days_json::jsonb -> 'onceki'))::text
                                     ELSE EXCLUDED.days_json END,

@@ -293,3 +293,23 @@ def test_tablo_ilk_kurulurken_mevcut_aylar_yayinlanmis_sayilir(owner):
     db.set_month_published(owner, 2026, 9, False)
     assert db.init_db(), db.get_last_error()
     assert db.list_shared_months(owner, with_published=True)[0][3] is False
+
+
+def test_reddedilen_guncellemeden_sonra_eski_onayli_gunler_hayalet_kalmaz(owner):
+    # K15/R13: onaylı A, güncelleme B reddedildi, sonra C gönderilip onaylanınca A günleri tercihlerde kalıyordu.
+    from nobet_core import apply_team_request
+
+    def mine():
+        return next(r for r in db.list_team_requests(owner, include_decided=True) if r["person"] == "Ali")
+
+    assert db.submit_team_request(owner, 2026, 12, "Ali", {"izin": [3, 4]}) == "ok"
+    r = mine()
+    assert db.decide_team_request(owner, r["id"], "approved", days=r["days"])
+    pref = pd.DataFrame(0, index=["Ali"], columns=[f"{g} X" for g in range(1, 32)])
+    pref, _ = apply_team_request(pref, "Ali", {"izin": [3, 4]})
+    assert db.submit_team_request(owner, 2026, 12, "Ali", {"izin": [10]}) == "ok"
+    r = mine()
+    assert db.decide_team_request(owner, r["id"], "rejected", days=r["days"])
+    assert db.submit_team_request(owner, 2026, 12, "Ali", {"izin": [20]}) == "ok"
+    pref, _ = apply_team_request(pref, "Ali", mine()["days"])
+    assert [i + 1 for i, v in enumerate(pref.loc["Ali"]) if v] == [20]
