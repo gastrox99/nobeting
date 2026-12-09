@@ -1879,7 +1879,7 @@ class TestBackup(unittest.TestCase):
         self.assertIn("export_owner_data(owner=current_owner)", source)
         # Veritabanı hatası kullanıcıya ham mesajla gösterilmez.
         self.assertIn("Yedek hazırlanamadı", source)
-        self.assertIn("restore_owner_data(parsed, owner=current_owner, skipped_out=_skipped)", source)
+        self.assertIn("restore_owner_data(parsed, owner=current_owner, skipped_out=_skipped, include_locked=include_locked)", source)
         # Geri yüklemeden sonra eski ekran durumu yedeğin üzerine yazılmasın.
         self.assertIn("st.session_state.clear()", source)
 

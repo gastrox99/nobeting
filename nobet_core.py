@@ -551,16 +551,55 @@ def changed_schedule_columns(previous_schedule, current_schedule):
     ]
 
 
-def active_fixed_roles(fixed_roles, people, role_names):
-    """Sabit görev yerlerinden ekipte olan kişileri ve var olan görevleri bırakır."""
+def active_fixed_roles(fixed_roles, people, role_names, groups=None):
+    """Sabit görev yerlerinden ekipte olan kişileri ve var olan görevleri bırakır.
+
+    ``groups`` ([(yer, [yuvalar])]) verilirse sabit görev yer adıdır ("AYB"); eski kayıtlardaki
+    yuva adı ("AYB 2") yere çevrilir. Tek yer varsa sabitlemenin anlamı yoktur: boş döner.
+    """
     people = set(people or [])
     roles = list(role_names or [])
     if len(roles) < 2:
         return {}
+    if groups:
+        if len(groups) < 2:
+            return {}
+        places = {place for place, _ in groups}
+        mapped = {p: place_of_role(r, groups) for p, r in (fixed_roles or {}).items() if p in people}
+        return {p: r for p, r in mapped.items() if r in places}
     return {p: r for p, r in (fixed_roles or {}).items() if p in people and r in roles}
 
 
-def apply_fixed_roles(row, role_names, fixed_roles):
+def _expand_fixed(people, fixed_roles, groups, row=None):
+    """Bir günün nöbetçileri için sabit yerleri yuvaya çevirir: {kişi: yuva}.
+
+    Kişi sabit olduğu yerin yuvasındaysa (``row``) orada kalır; diğerleri yerin boş yuvalarına
+    sırayla yerleşir. Yer kapasitesinden fazla sabit kişi yuvasız kalır (başka yerde nöbet tutar).
+    """
+    slots_of = dict(groups)
+    result, by_place = {}, {}
+    for person in people:
+        target = fixed_roles.get(person)
+        if target in slots_of:
+            by_place.setdefault(target, []).append(person)
+        elif target is not None:
+            result[person] = target
+    for place, members in by_place.items():
+        slots = slots_of[place]
+        taken = set()
+        for person in members:
+            held = next((slot for slot in slots if row and row.get(slot) == person), None)
+            if held:
+                result[person] = held
+                taken.add(held)
+        free = [slot for slot in slots if slot not in taken]
+        for person in members:
+            if person not in result and free:
+                result[person] = free.pop(0)
+    return result
+
+
+def apply_fixed_roles(row, role_names, fixed_roles, groups=None):
     """Bir günün görev satırında sabit görevli kişileri kendi görevlerine taşır.
 
     Kişi başka bir görevdeyse, sabit görevindeki kişiyle yer değiştirir. Aynı
@@ -570,6 +609,11 @@ def apply_fixed_roles(row, role_names, fixed_roles):
     new_row = dict(row)
     if not fixed_roles:
         return new_row
+    if groups:
+        fixed_roles = _expand_fixed(
+            [new_row.get(role) for role in role_names if new_row.get(role) not in (None, "", "-")],
+            fixed_roles, groups, new_row,
+        )
     # Yer değiştiren kişi de başka bir göreve sabit olabilir; değişiklik kalmayana dek tekrarla.
     for _ in range(len(role_names)):
         moved = False
@@ -588,7 +632,7 @@ def apply_fixed_roles(row, role_names, fixed_roles):
     return new_row
 
 
-def distribute_roles(dates, day_people, role_names, fixed_roles=None, rng=random):
+def distribute_roles(dates, day_people, role_names, fixed_roles=None, rng=random, groups=None):
     """Nöbetçileri görev yerlerine dağıtır; her kişinin görevleri kendi nöbet sayısına göre eşitlenir.
 
     ``day_people``: her gün o gün nöbetçi olanların listesi. Sabit görevi
@@ -608,8 +652,9 @@ def distribute_roles(dates, day_people, role_names, fixed_roles=None, rng=random
         row = {"Tarih": day_date}
         row.update({role: "-" for role in role_names})
         rest = []
+        day_fixed = _expand_fixed(people, fixed_roles, groups) if groups else fixed_roles
         for person in people:
-            target = fixed_roles.get(person)
+            target = day_fixed.get(person)
             if target in row and target != "Tarih" and row[target] == "-":
                 row[target] = person
             else:
@@ -718,21 +763,22 @@ def _improve_role_balance(rows, day_open_roles, counts, expected, role_names, ma
             break
 
 
-def fixed_role_conflicts(schedule, day_columns, fixed_roles):
-    """Aynı göreve sabit iki ya da daha çok kişinin birlikte nöbetçi olduğu günler.
+def fixed_role_conflicts(schedule, day_columns, fixed_roles, groups=None):
+    """Aynı göreve sabit, yerin kapasitesinden (yuva sayısından; yoksa 1) fazla kişinin birlikte nöbetçi olduğu günler.
 
     Dönüş: [(sütun, görev, [kişiler]), ...].
     """
     conflicts = []
     if not fixed_roles:
         return conflicts
+    capacity = {place: len(slots) for place, slots in groups or []}
     for column in day_columns:
         by_role = {}
         for person in schedule.index[schedule[column]]:
             if person in fixed_roles:
                 by_role.setdefault(fixed_roles[person], []).append(person)
         for role, people in by_role.items():
-            if len(people) > 1:
+            if len(people) > capacity.get(role, 1):
                 conflicts.append((column, role, people))
     return conflicts
 
@@ -745,6 +791,7 @@ def synchronize_changed_role_rows(
     day_columns,
     day_details,
     fixed_roles=None,
+    groups=None,
 ):
     """Keep role rows aligned with changed schedule columns.
 
@@ -776,7 +823,7 @@ def synchronize_changed_role_rows(
                     if new_row[role_name] == "-":
                         new_row[role_name] = person
                         break
-        new_row = apply_fixed_roles(new_row, role_names, fixed_roles)
+        new_row = apply_fixed_roles(new_row, role_names, fixed_roles, groups)
         if row_index < len(synchronized_rows):
             synchronized_rows[row_index] = new_row
         else:

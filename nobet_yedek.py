@@ -36,6 +36,12 @@ from nobet_core import (
 )
 
 
+_LOCKED_HELP = (
+    "İşaretsizken biten (kilitli) aylar atlanır. Her şeyi kaybettiyseniz ve yedekten "
+    "tamamen kurmak istiyorsanız işaretleyin; aylar yüklendikten sonra kilitli kalır."
+)
+
+
 def _snapshot_bytes(snapshot_id, owner):
     """Uygulamadaki yedeğin dosyası; okunamazsa hata (indirme tuşu kendi uyarısını gösterir).
 
@@ -164,8 +170,10 @@ def run_requested_snapshot(current_owner, yil, ay):
     st.rerun()
 
 
-def restore_backup(parsed, summary, current_owner):
-    """Geri yüklemeden önce mevcut hâlin kopyasını alır, sonra yedeği yükler."""
+def restore_backup(parsed, summary, current_owner, include_locked=False):
+    """Geri yüklemeden önce mevcut hâlin kopyasını alır, sonra yedeği yükler.
+
+    ``include_locked``: kilitli geçmiş aylar da yazılır (kilitleri açılmaz)."""
     try:
         take_snapshot(SNAPSHOT_BEFORE_RESTORE, current_owner)
     except Exception as _error:
@@ -174,7 +182,7 @@ def restore_backup(parsed, summary, current_owner):
         return
     _skipped = []
     try:
-        restore_owner_data(parsed, owner=current_owner, skipped_out=_skipped)
+        restore_owner_data(parsed, owner=current_owner, skipped_out=_skipped, include_locked=include_locked)
     except Exception as _error:
         log_unexpected("Geri yükleme", _error)
         st.error("❌ Geri yükleme başarısız oldu; hiçbir kayıt değişmedi. Tekrar deneyin.")
@@ -213,6 +221,8 @@ def render_backup_section(current_owner, yil, ay, isimler, db_ready=True, excel_
             # Onay kutuları işaretli kalmasın; ikinci bir geri yükleme kazara yapılmasın.
             st.session_state.snapshot_restore_confirm = False
             st.session_state.backup_restore_confirm = False
+            st.session_state.snapshot_restore_locked = False
+            st.session_state.backup_restore_locked = False
             st.success(
                 f"✅ Yedek geri yüklendi: {_restored_notice}. "
                 "Önceki hâl Yedek bölümünde \"Son geri yüklemeden önceki hâl\" olarak saklandı."
@@ -221,7 +231,7 @@ def render_backup_section(current_owner, yil, ay, isimler, db_ready=True, excel_
                 st.warning(
                     "🔒 Kilitli olduğu için geri yüklenmeyen aylar: "
                     + ", ".join(f"{TR_AY_ADLARI[_m]} {_y}" for _y, _m in _restored_skipped)
-                    + ". Bunları da yüklemek için o aya geçip üstteki 🔓 Kilidi aç düğmesine basın, sonra yedeği yeniden yükleyin."
+                    + ". Bunları da yüklemek için yedeği «🔓 Kilitli geçmiş ayları da geri yükle» kutusu işaretliyken yeniden yükleyin."
                 )
         _snapshot_notice = st.session_state.pop("snapshot_notice", None)
         if _snapshot_notice:
@@ -299,6 +309,10 @@ def render_backup_section(current_owner, yil, ay, isimler, db_ready=True, excel_
                 _snap_confirm = st.checkbox(
                     "Mevcut kayıtların üzerine yazılsın", key="snapshot_restore_confirm",
                 )
+                _snap_locked = st.checkbox(
+                    "🔓 Kilitli geçmiş ayları da geri yükle", key="snapshot_restore_locked",
+                    help=_LOCKED_HELP,
+                )
                 if st.button(
                     "♻️ Bu yedeğe dön", disabled=not _snap_confirm,
                     key="snapshot_restore_btn", width="stretch",
@@ -314,7 +328,7 @@ def render_backup_section(current_owner, yil, ay, isimler, db_ready=True, excel_
                         if _snap_errors:
                             st.error("❌ Bu yedek geri yüklenemedi:\n" + "\n".join(f"- {_e}" for _e in _snap_errors))
                         else:
-                            restore_backup(_parsed_snap, backup_summary(_parsed_snap), current_owner)
+                            restore_backup(_parsed_snap, backup_summary(_parsed_snap), current_owner, _snap_locked)
             if _undo_snap:
                 st.caption(
                     "Geri yüklemeden önce mevcut hâlin kopyası otomatik alınır "
@@ -377,8 +391,11 @@ def render_backup_section(current_owner, yil, ay, isimler, db_ready=True, excel_
                             "geri yüklenmeyecek."
                         )
                     _confirm = st.checkbox("Mevcut kayıtların üzerine yazılsın", key="backup_restore_confirm")
+                    _restore_locked = st.checkbox(
+                        "🔓 Kilitli geçmiş ayları da geri yükle", key="backup_restore_locked", help=_LOCKED_HELP,
+                    )
                     if st.button("♻️ Geri yükle", type="primary", disabled=not _confirm, width="stretch"):
-                        restore_backup(_parsed_backup, _summary, current_owner)
+                        restore_backup(_parsed_backup, _summary, current_owner, _restore_locked)
 
         if excel_import is not None:
             st.divider()

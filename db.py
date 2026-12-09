@@ -1571,12 +1571,13 @@ def export_owner_data(owner=""):
     return (settings if isinstance(settings, dict) else None), schedules
 
 
-def restore_owner_data(backup, owner="", skipped_out=None):
+def restore_owner_data(backup, owner="", skipped_out=None, include_locked=False):
     """Doğrulanmış yedeği (nobet_core.parse_backup) kullanıcının verisine yazar.
 
     Yedekteki aylar mevcut kayıtların üzerine yazılır, yedekte olmayan aylara
     dokunulmaz. Kilitli geçmiş aylar (``month_is_locked``) yazılmaz; ``skipped_out``
-    listesine (yıl, ay) olarak eklenir. Ayarlardaki açık aylar listesi yedekten
+    listesine (yıl, ay) olarak eklenir; ``include_locked`` verilirse onlar da
+    yazılır (kilit durumu değişmez). Ayarlardaki açık aylar listesi yedekten
     alınmaz (kilit durumu değişmesin). Yedekteki ayların yayın durumu ve uzman
     listesi de yedekteki hâline döner. Hepsi tek işlemde yazılır: bir hata olursa
     hiçbir şey değişmez. Hata olursa yukarı iletilir.
@@ -1588,7 +1589,7 @@ def restore_owner_data(backup, owner="", skipped_out=None):
             with conn.cursor() as cur:
                 _open = _open_months(cur, owner)
                 for item in backup.get("schedules") or []:
-                    if month_is_locked(item["year"], item["month"], _open):
+                    if not include_locked and month_is_locked(item["year"], item["month"], _open):
                         if skipped_out is not None:
                             skipped_out.append((item["year"], item["month"]))
                         continue
