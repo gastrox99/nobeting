@@ -365,7 +365,7 @@ def test_ayni_gorev_adi_numaralanir_ve_uzak_yil_secilir(app_url):
         try:
             # Ekip girişinin yeniden çizimi bitmeden yazılan görev adı CI'da kayboluyordu.
             _wait_idle(page)
-            roles = _settings_box(page, "textbox", "🏷️ Görev İsimleri:")
+            roles = _settings_box(page, "textbox", "🏷️ Görev yerleri:")
             roles.fill("AYB, AYB")
             roles.press("Enter")
             page.get_by_text("AYB → AYB 2").wait_for()
@@ -447,11 +447,11 @@ def test_ayar_kutulari_art_arda_duzenlenebilir(app_url):
                 _wait_idle(page)
                 assert ", ".join(_team_values(page)) == team
             for roles in ("A, B", "C, D"):
-                box = _settings_box(page, "textbox", "🏷️ Görev İsimleri:")
+                box = _settings_box(page, "textbox", "🏷️ Görev yerleri:")
                 box.fill(roles)
                 box.press("Enter")
                 _wait_idle(page)
-                assert _settings_box(page, "textbox", "🏷️ Görev İsimleri:").input_value() == roles
+                assert _settings_box(page, "textbox", "🏷️ Görev yerleri:").input_value() == roles
             _no_exception(page)
         finally:
             browser.close()
@@ -726,7 +726,7 @@ def test_sabit_gorev_yeri_secilen_kisiyi_o_goreve_koyar(app_url):
         browser, page = _open_app(playwright, app_url, "Sabit Ali, Sabit Ayşe, Sabit Can")
         try:
             _wait_idle(page)
-            roles = _settings_box(page, "textbox", "🏷️ Görev İsimleri:")
+            roles = _settings_box(page, "textbox", "🏷️ Görev yerleri:")
             roles.fill("AYB, GYB")
             roles.press("Enter")
             _wait_idle(page)
