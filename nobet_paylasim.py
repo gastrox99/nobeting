@@ -47,6 +47,8 @@ from nobet_core import (
     UCRET_TURLERI,
     UCRET_TURU_ADI,
     donem_adi,
+    ELLE_UNVAN,
+    katsayi_uyarisi,
     kisi_ucret_dokumu,
     parse_schedule_import_date,
     parse_team_request,
@@ -399,6 +401,13 @@ def _render_next_shift(_owner, _person, _updated, _today):
     )
 
 
+def _katsayi_notu(_settings, _year, _month):
+    """Katsayısı açıklanmamış ayda ücret kartının yerine kısa açıklama; ücret ayarı yoksa None."""
+    if (_settings or {}).get("title") in (None, "", ELLE_UNVAN) or katsayi_uyarisi(_year, _month) is None:
+        return None
+    return f"{TR_AY_ADLARI[_month]} katsayısı henüz açıklanmadı; ücret açıklanınca görünür."
+
+
 def _render_pay(_owner, _year, _month, _person, _rows, _roles):
     """Seçilen kişinin yalnızca kendi tahmini nöbet ücreti (Analiz > Ücret Özeti ile aynı hesap)."""
     # Çizelge yoksa (yalnız liste kayıtlıysa) nöbet günleri listeden sayılır.
@@ -408,7 +417,12 @@ def _render_pay(_owner, _year, _month, _person, _rows, _roles):
         for _parsed in [parse_schedule_import_date(_row.get("Tarih"))] if _parsed
     )
     _pay = _cached_person_pay(_owner, _year, _month, _person, _list_days)
-    if _pay is None or not _pay["nobet"]:
+    if _pay is None:
+        _not = _katsayi_notu(_cached_settings(_owner), _year, _month) if _list_days else None
+        if _not:
+            st.caption(f"💰 {_not}")
+        return
+    if not _pay["nobet"]:
         return
     with st.expander(f"💰 Tahmini nöbet ücretim: {tr_sayi(_pay['toplam'])} ₺", expanded=False):
         _lines = [
@@ -464,11 +478,20 @@ def _my_year(_owner, year, person, published=None):
     return (*_found, _months) if _found else None
 
 
+def _yil_kartlari(_today):
+    """Özet kartı yılları: içinde bulunulan yıl; Ocak–Şubat'ta geçen yıl da."""
+    return [_today.year, _today.year - 1] if _today.month <= 2 else [_today.year]
+
+
 def _render_my_year(_owner, _person, _published):
+    for _year in _yil_kartlari(now_tr()):
+        _render_my_year_card(_owner, _person, _published, _year)
+
+
+def _render_my_year_card(_owner, _person, _published, _year):
     """Kişinin kendi yıllık nöbet dağılımı, ekip ortalamasıyla yan yana."""
-    _year = now_tr().year
     with st.expander(f"📆 {_year} yılım", expanded=False):
-        if not st.toggle("Yıllık özetimi göster", key="paylasim_yilim"):
+        if not st.toggle("Yıllık özetimi göster", key=f"paylasim_yilim_{_year}"):
             return
         try:
             _result = _cached_my_year(_owner, _year, _person, _published)
