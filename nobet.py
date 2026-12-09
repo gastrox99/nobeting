@@ -885,10 +885,11 @@ with (_settings_panel.container(key="ayarlar-icerik") if settings_expanded else 
                 # Uzun açıklama "?" içinde; altta yalnızca ücretler görünür. Metin sabit
                 # kalır (değişen yardım metni kutunun değerini sıfırlayabilir).
                 help=(
-                    "Yalnız fazla mesai ödenir. Ünvan seçiliyse gece ücreti, ayın gece saati ile "
-                    "fazla mesai saatinden küçük olanına (her nöbet 12 sa gece), kalan fazla "
-                    "mesaiye gündüz ücreti uygulanır. Bayram ücreti yalnız resmi ve dini "
-                    "bayramlara (elle eklenen tatillere değil). Tutarlardan damga vergisi düşülmüştür."
+                    "Yalnız fazla mesai ödenir; hesap haftalık (Pzt–Paz) yapılır. Haftalık "
+                    "fazla mesai saatleri sırayla bayram gece, normal gece, bayram gündüz, "
+                    "normal gündüz diye dağıtılır; gece saatleri %10 farklıdır. Bayram ücreti "
+                    "yalnız resmi ve dini bayramlara (elle eklenen tatillere değil; 1 Ocak, "
+                    "1 Mayıs, 15 Temmuz'da %25 yok). Tutarlardan damga vergisi düşülmüştür."
                 ),
             )
         st.session_state.nobet_ucreti_val = nobet_ucreti
