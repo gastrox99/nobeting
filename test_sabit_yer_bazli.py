@@ -56,3 +56,64 @@ def test_mevcut_satir_yere_tasinir_yerindekiler_kalir():
 def test_gruplarsiz_eski_davranis():
     satir = {"Tarih": "g", "AYB": "Can", "GYB": "Ali"}
     assert apply_fixed_roles(satir, ["AYB", "GYB"], {"Ali": "AYB"}) == {"Tarih": "g", "AYB": "Ali", "GYB": "Can"}
+
+
+def _uygulama(fixed=None):
+    from pathlib import Path
+    from unittest.mock import patch
+
+    import db
+    from streamlit.testing.v1 import AppTest
+    fakes = dict(
+        init_db=lambda: True, get_last_error=lambda: None, is_database_configured=lambda: False, SCHEMA_VERSION="test",
+        load_app_settings=lambda **k: None, save_app_settings=lambda *a, **k: True,
+        load_schedule=lambda *a, **k: None, save_schedule=lambda *a, **k: True,
+        load_auto_saved_assignments=lambda *a, **k: ({}, {}), list_backup_snapshots=lambda **k: [],
+        get_share_link=lambda *a: None, ping_db=lambda: True,
+        get_schedule_version=lambda *a, **k: None, get_settings_version=lambda *a, **k: None,
+    )
+    patcher = patch.multiple(db, **fakes)
+    env = patch.dict("os.environ", {"DATABASE_URL": ""})
+    env.start(); patcher.start()
+    at = AppTest.from_file(str(Path(__file__).with_name("nobet.py")), default_timeout=180)
+    at.session_state["isimler_text"] = ", ".join(f"A{i}" for i in range(1, 10))
+    at.session_state["role_names_text"] = "AYB:3, GYB:1"
+    at.session_state["storage_init"] = {}
+    at.session_state["yil_val"], at.session_state["ay_val"] = 2026, 10
+    at.session_state["settings_expanded"] = True
+    if fixed:
+        at.session_state["fixed_roles"] = fixed
+    return at, (env, patcher)
+
+
+def test_ayarlarda_yer_secenegi_ve_eski_kayit_yere_cevrilir():
+    at, (env, patcher) = _uygulama({"A1": "AYB 2"})
+    try:
+        at.run()
+        assert [e.value for e in at.exception] == []
+        assert at.multiselect(key="w_sabit_gorev::AYB").value == ["A1"]   # eski "AYB 2" kaydı AYB'de görünür
+        assert "w_sabit_gorev::AYB 1" not in [m.key for m in at.multiselect]
+        at.multiselect(key="w_sabit_gorev::AYB").select("A2").run()
+        assert [e.value for e in at.exception] == []
+        assert at.session_state["fixed_roles"] == {"A1": "AYB", "A2": "AYB"}
+    finally:
+        patcher.stop(); env.stop()
+
+
+def test_listede_ayni_yere_sabit_iki_kisi_hep_o_yerde():
+    at, (env, patcher) = _uygulama({"A1": "AYB", "A2": "AYB"})
+    try:
+        at.run()
+        sb = at.session_state["schedule_bool"].copy()
+        sb.iloc[:, :] = False
+        for j in range(sb.shape[1]):
+            for k in (0, 1, 2, 3):   # A1, A2 her gün + iki kişi daha
+                sb.iloc[k if k < 2 else (j + k) % 7 + 2, j] = True
+        at.session_state["schedule_bool"] = sb
+        at.session_state["should_regenerate_assignments"] = True
+        at.run()
+        assert [e.value for e in at.exception] == []
+        for satir in at.session_state["cached_rows_liste"]:
+            assert satir["GYB"] not in ("A1", "A2")
+    finally:
+        patcher.stop(); env.stop()

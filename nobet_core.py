@@ -2596,7 +2596,10 @@ def build_share_text(rows, role_names, yil, ay, special_days=(), gruplar=None):
         if day in special:
             label = f"*{label}*"
         if gruplar:
-            parts = [f"{place}: {', '.join(people)}" for place, people in place_values(row, gruplar)]
+            # Yuvası olmayan sütunlar ("Ek 1": görev sayısından fazla nöbetçi) kendi adıyla yazılır.
+            covered = {slot for _, slots in gruplar for slot in slots}
+            full = list(gruplar) + [(role, [role]) for role in role_names if role not in covered]
+            parts = [f"{place}: {', '.join(people)}" for place, people in place_values(row, full)]
         else:
             parts = [
                 f"{role}: {row.get(role)}" for role in role_names
