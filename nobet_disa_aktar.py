@@ -465,7 +465,7 @@ def ortak_liste_html(liste_rows, liste_roles, uzman_adlari, gun_detaylari):
         for _s in _satirlar
     )
     return (
-        "<style>@page{size:A4 landscape;margin:10mm}body{font-family:sans-serif;font-size:12px}"
+        "<style>@media (prefers-color-scheme: dark){button{color:#fafafa}}@page{size:A4 landscape;margin:10mm}body{font-family:sans-serif;font-size:12px}"
         "table{border-collapse:collapse;width:100%}td,th{border:1px solid #444;padding:2px 6px;text-align:center}"
         ".g td{background:#bfbfbf}@media screen{table{display:none}}@media print{button{display:none}}</style>"
         "<button onclick=\"window.print()\" style=\"width:100%;padding:8px;border-radius:8px;"
@@ -693,6 +693,7 @@ def render_toolbar(df_liste, df_stats_load, df_stats_finance, liste_rows, liste_
             st.link_button("💬 WhatsApp'ta gönder", whatsapp_url(_wa_text), type="primary", width="stretch")
             # Sayfanın kendi yazdırma penceresi (A4 yatay, yalnız tablo ve takvim; nobet_stil.py).
             st.iframe(
+                "<style>@media (prefers-color-scheme: dark){button{color:#fafafa}}</style>"
                 "<button onclick=\"window.parent.print()\" style=\"width:100%;padding:8px;border-radius:8px;"
                 "border:1px solid rgba(128,128,128,.4);background:transparent;color:inherit;font-size:14px;"
                 "cursor:pointer;\">🖨️ Yazdır (A4)</button>",

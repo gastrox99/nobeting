@@ -167,6 +167,8 @@ def _ucret_kilidi_acik(_owner, _person, _digest):
         if _bekle:
             st.warning(_kilit_mesaji(_bekle))
             return False
+        # Kutudaki İngilizce "Press Enter to submit form" ipucu gizlenir.
+        st.html('<style>[data-testid="InputInstructions"]{display:none}</style>')
         with st.form(f"pin_{_person}", border=False):
             _pin = st.text_input("PIN (4 hane):", type="password", max_chars=4, key=f"pin_giris_{_person}")
             _gonder = st.form_submit_button("Aç", width="stretch")
@@ -177,7 +179,7 @@ def _ucret_kilidi_acik(_owner, _person, _digest):
             if _kalan := _siniri.kalan(_anahtar, time.time()):
                 st.warning(_kilit_mesaji(_kalan))
             else:
-                st.error("PIN yanlış.")
+                st.error("PIN yanlış. 4 rakamı yeniden yazın; PIN'inizi bilmiyorsanız listeyi hazırlayandan isteyin.")
             return False
         _siniri.basarili(_anahtar)
         _acik[_person] = _token
