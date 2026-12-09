@@ -4321,6 +4321,15 @@ class TestYazdirmaDuzeni(unittest.TestCase):
         self.assertIn(".st-key-ayarlar-panel", print_css)
         self.assertIn('[data-testid="stTabs"] ~ *', print_css)
 
+    def test_yazdirmada_sayfa_yan_boslugu_sifirlanir(self):
+        # Ekrandaki 80+80 px yan boşluk kâğıtta durursa tablonun son gün sütunları kesilir (31. gün yok).
+        from nobet_stil import GLOBAL_CSS
+
+        print_css = GLOBAL_CSS[GLOBAL_CSS.index("@media print"):]
+        kural = next(k for k in print_css.split("\n") if 'stMainBlockContainer"] {' in k and "padding-top" in k)
+        self.assertIn("padding-left: 0 !important", kural)
+        self.assertIn("padding-right: 0 !important", kural)
+
 
 class TestGoogleGirisPaketleri(unittest.TestCase):
     def test_google_giris_paketleri_yuklu(self):
