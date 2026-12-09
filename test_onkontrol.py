@@ -96,3 +96,17 @@ def test_dinlenme_uyarilari_kisi_basina_tek_satir():
         "⚠️ **ORCAN**: 13. gün dinlenme kuralına uymuyor.",
     ]
     assert dinlenme_uyarilari({}) == []
+
+
+def test_hafta_sonu_siniri_kapasitesi_uyarir():
+    # Aralık 2026: 8 hafta sonu günü x 2 kişi = 16 nöbet; herkesin hafta sonu sınırı 0 → hepsi açıkta kalır.
+    from nobet_gunler import build_gun_detaylari
+    gun_detaylari = build_gun_detaylari(2026, 12, 31, [])
+    columns = list(gun_detaylari)
+    frame = pd.DataFrame(False, index=["Ali", "Ayşe", "Can", "Ece"], columns=columns)
+    limits = {p: {"max_special": 0} for p in frame.index}
+    uyari = onkontrol_uyarilari(frame, columns, 2, 1, limits, gun_detaylari)
+    assert any("Hafta sonu/tatil" in u and "16 nöbet gerekiyor" in u and "en fazla 0" in u for u in uyari)
+    # Sınır yeterliyse (kişi başı 4 → 16) hafta sonu uyarısı yok.
+    limits = {p: {"max_special": 4} for p in frame.index}
+    assert not any("Hafta sonu" in u for u in onkontrol_uyarilari(frame, columns, 2, 1, limits, gun_detaylari))

@@ -9,7 +9,7 @@ from nobet_gunler import _column_day
 _EN_FAZLA_GUN = 8
 
 
-def onkontrol_uyarilari(df_unwanted, columns, kisi_sayisi, min_bosluk, person_limits=None):
+def onkontrol_uyarilari(df_unwanted, columns, kisi_sayisi, min_bosluk, person_limits=None, gun_detaylari=None):
     """Olası sorunların metin listesi; sorun yoksa boş.
 
     Dolaylı engeller (dinlenme zinciri, yasak çift) yakalanmaz; bu yüzden "olası" denir."""
@@ -35,12 +35,26 @@ def onkontrol_uyarilari(df_unwanted, columns, kisi_sayisi, min_bosluk, person_li
             f"Ekibin bu ayki toplam kapasitesi {capacity} nöbet, gereken {needed}; "
             f"en az {needed - capacity} nöbet açıkta kalır."
         )
+    # Aynı hesap hafta sonu/tatil günleri için: kişi en fazla hafta sonu sınırı kadar tutabilir.
+    special = [c for c in columns if gun_detaylari and c in gun_detaylari and _is_special_day(gun_detaylari[c])]
+    if special:
+        special_capacity = 0
+        for person in df_unwanted.index:
+            free_special = sum(1 for c in special if not bool(df_unwanted.at[person, c]))
+            person_limit = limits.get(person, {})
+            special_capacity += min(person_limit.get("max_special", 999), person_limit.get("max", 999), free_special)
+        special_needed = kisi_sayisi * len(special)
+        if special_capacity < special_needed:
+            warnings.append(
+                f"Hafta sonu/tatil günlerine {special_needed} nöbet gerekiyor; hafta sonu sınırlarıyla en fazla "
+                f"{special_capacity} tutulabilir, en az {special_needed - special_capacity} nöbet açıkta kalır."
+            )
     return warnings
 
 
-def render_precheck(df_unwanted, columns, kisi_sayisi, min_bosluk, person_limits):
+def render_precheck(df_unwanted, columns, kisi_sayisi, min_bosluk, person_limits, gun_detaylari=None):
     """Sorun yoksa hiçbir şey göstermez."""
-    warnings = onkontrol_uyarilari(df_unwanted, columns, kisi_sayisi, min_bosluk, person_limits)
+    warnings = onkontrol_uyarilari(df_unwanted, columns, kisi_sayisi, min_bosluk, person_limits, gun_detaylari)
     if warnings:
         st.warning("🔎 Ön kontrol (olası sorunlar; simülasyon çalıştırmadan görünür):\n\n"
                    + "\n\n".join(f"- {w}" for w in warnings))

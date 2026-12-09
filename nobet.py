@@ -1896,7 +1896,7 @@ if _improve_notice:
     else:
         st.info(_lines[0])
 
-render_precheck(df_unwanted, sutunlar, kişi_sayısı, min_bosluk, st.session_state.get('person_limits', {}))
+render_precheck(df_unwanted, sutunlar, kişi_sayısı, min_bosluk, st.session_state.get('person_limits', {}), gun_detaylari)
 
 _incomplete = st.session_state.incomplete_simulation
 if _incomplete is not None:
@@ -1914,7 +1914,8 @@ if _incomplete is not None:
             "Müsaitlik, dinlenme aralığı, yasak çift ve kişi limitlerini gözden geçirip yeniden deneyin."
             + "".join(
                 f"\n\nOlası neden: {_w}" for _w in onkontrol_uyarilari(
-                    df_unwanted, sutunlar, kişi_sayısı, min_bosluk, st.session_state.get('person_limits', {}))[:1]
+                    df_unwanted, sutunlar, kişi_sayısı, min_bosluk, st.session_state.get('person_limits', {}),
+                    gun_detaylari)[:1]
             )
         )
         for _col, _assigned in _missing:
