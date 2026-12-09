@@ -98,7 +98,10 @@ def convert_df_to_png(df, baslik=None, gruplar=None):
     fig, ax = plt.subplots(figsize=(max(8, 1.45 * len(df.columns)), len(df) * 0.4 + (1.4 if _yerli else 1)))
     try:
         ax.axis('off')
-        table = ax.table(cellText=df.values, colLabels=df.columns, loc='upper center', cellLoc='center')
+        # Çok kişilik yerde yer adı üstteki satırda yazar; "AYB 1…AYB 5" yuva numaraları gösterilmez.
+        _yuvalar = {s for _, slots in (gruplar or []) if len(slots) > 1 for s in slots}
+        _etiketler = ["" if c in _yuvalar else c for c in df.columns] if _yerli else list(df.columns)
+        table = ax.table(cellText=df.values, colLabels=_etiketler, loc='upper center', cellLoc='center')
         table.auto_set_font_size(False); table.set_fontsize(10); table.scale(1.2, 1.2)
         if baslik:
             ax.set_title(baslik, fontsize=14, fontweight='bold', pad=32 if _yerli else 8)
@@ -683,6 +686,7 @@ def render_toolbar(df_liste, df_stats_load, df_stats_finance, liste_rows, liste_
             _wa_text = build_share_text(
                 liste_rows, liste_roles, yil, ay,
                 special_days=[d["day_num"] for d in gun_detaylari.values() if d["weekend"] or d["holiday"]],
+                gruplar=gruplar,
             )
             render_share_check(share_check)
             # Telefonda WhatsApp'ı metin yazılı açar; kişi ya da grup orada seçilir.
