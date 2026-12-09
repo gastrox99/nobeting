@@ -104,3 +104,9 @@ def test_takvim_tek_yerde_etiket_ve_degistir_duymesi_yok():
     dugmeler, metin, sizan = _takvim_ac("AYB:4")
     assert sizan == [] and "AYB" not in metin
     assert "🔄" not in dugmeler
+
+
+def test_whatsapp_fazla_nobetci_sutunu_kaybolmaz():
+    rows = [{**ROWS[0], "Ek 1": "Fatma"}]
+    text = build_share_text(rows, ROLLER + ["Ek 1"], 2026, 10, gruplar=GRUPLAR)
+    assert "GYB: Su · Ek 1: Fatma" in text
