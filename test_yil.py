@@ -63,3 +63,21 @@ def test_paylasim_yilim_ad_degisikligini_bilir(monkeypatch):
     monkeypatch.setattr(nobet_paylasim, "_team_of", lambda owner: ["Yeni"])
     benim, _ortalama, aylar = nobet_paylasim._my_year("sahip", 2026, "Yeni")
     assert benim["Nöbet"] == 3 and aylar == 2
+
+
+def test_yil_kartlari_ocak_subatta_gecen_yili_de_gosterir():
+    import datetime
+    import nobet_paylasim
+    assert nobet_paylasim._yil_kartlari(datetime.date(2027, 1, 5)) == [2027, 2026]
+    assert nobet_paylasim._yil_kartlari(datetime.date(2027, 2, 28)) == [2027, 2026]
+    assert nobet_paylasim._yil_kartlari(datetime.date(2027, 3, 1)) == [2027]
+    assert nobet_paylasim._yil_kartlari(datetime.date(2026, 12, 31)) == [2026]
+
+
+def test_ocak_katsayi_notu_yalniz_katsayisiz_ayda_ve_ayar_varken():
+    import nobet_paylasim
+    not_ = nobet_paylasim._katsayi_notu({"title": "Tabip"}, 2035, 1)
+    assert "Ocak katsayısı henüz açıklanmadı" in not_
+    assert nobet_paylasim._katsayi_notu({"title": "Tabip"}, 2026, 10) is None
+    assert nobet_paylasim._katsayi_notu({"title": "Elle gir"}, 2035, 1) is None
+    assert nobet_paylasim._katsayi_notu({}, 2035, 1) is None
