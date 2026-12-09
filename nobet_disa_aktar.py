@@ -171,6 +171,9 @@ def convert_df_to_excel(df_liste, df_stats_load, df_stats_finance, yil=None, gru
     import can reject a schedule from the same month in the wrong year.
     """
     output = BytesIO()
+    # Tek görev yerinde yerin sütunu "Toplam"ın aynısıdır; Excel'de tekrarlanmaz (ekrandaki tablo gibi).
+    if gruplar and len(gruplar) == 1:
+        df_stats_load = df_stats_load.drop(columns=[gruplar[0][0]], errors="ignore")
     _excel_list = df_liste.copy()
     if yil is not None and "Tarih" in _excel_list.columns:
         def _add_year_to_date_label(value):
