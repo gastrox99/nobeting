@@ -163,3 +163,29 @@ def test_bos_veritabanina_geri_yukleme_pinleri_yedekten_alir(owner):
     conn.close()
     assert db.restore_owner_data(backup, owner=owner, skipped_out=[])
     assert db.load_app_settings(owner=owner)["share_pins"] == pins
+
+
+@needs_db
+def test_geri_yukleme_istenirse_kilitli_aylari_da_yazar_kilidi_acmaz(owner, monkeypatch):
+    # K3a: boş veritabanına geçmiş aylar tek seferde geri yüklenebilsin (kutu işaretliyse).
+    from nobet_core import backup_to_bytes, build_backup, parse_backup
+    monkeypatch.setattr(db, "_today", lambda: date(2026, 10, 2))
+    assert _save(owner, 2026, 9) is True
+    backup, errors = parse_backup(backup_to_bytes(build_backup(*db.export_owner_data(owner=owner))))
+    assert errors == []
+    frame = pd.DataFrame(False, index=["Ali", "Ayşe"], columns=["1 Per"])
+    frame.at["Ayşe", "1 Per"] = True
+    assert db.save_schedule("Otomatik_2026_09", 2026, 9, ["Ali", "Ayşe"], frame, owner=owner, expected_version=db.FORCE)
+    monkeypatch.setattr(db, "_today", lambda: date(2026, 11, 20))  # Eylül kilitli
+    skipped = []
+    assert db.restore_owner_data(backup, owner=owner, skipped_out=skipped, include_locked=True)
+    assert skipped == [] and _assigned(owner, 2026, 9) == ["Ali"]
+    assert db.month_is_locked(2026, 9, (db.load_app_settings(owner=owner) or {}).get("open_months"))  # kilit yerinde
+
+
+def test_geri_yukleme_ekraninda_kilitli_aylar_kutusu_var_varsayilan_isaretsiz():
+    import inspect
+    import nobet_yedek
+    source = inspect.getsource(nobet_yedek)
+    assert source.count('"🔓 Kilitli geçmiş ayları da geri yükle"') == 2
+    assert "value=True" not in source
