@@ -9,6 +9,7 @@ import difflib
 import html
 import importlib.util
 import re
+import textwrap
 import zipfile
 from pathlib import Path
 from urllib.parse import quote
@@ -94,8 +95,14 @@ def convert_df_to_png(df, baslik=None, gruplar=None):
     ``gruplar`` verilir ve bir yerde birden çok kişi varsa sütun başlıklarının üstüne yer adı satırı eklenir.
     """
     _yerli = _cok_kisilik_yer_var(df, gruplar)
+    # Uzun adlar yan hücreye taşmasın: 16 karakterde alt satıra sarılır, satır yüksekliği buna göre artar.
+    df = df.copy()
+    for _c in df.columns:
+        if _c != "Tarih":
+            df[_c] = df[_c].map(lambda v: textwrap.fill(v, 16) if isinstance(v, str) else v)
+    _satir_sayisi = [max([str(v).count("\n") + 1 for v in satir] or [1]) for satir in df.values]
     # Sütun çoğalınca Tarih sütunu daralıp metin kesiliyordu; tuval sütun sayısıyla genişler.
-    fig, ax = plt.subplots(figsize=(max(8, 1.45 * len(df.columns)), len(df) * 0.4 + (1.4 if _yerli else 1)))
+    fig, ax = plt.subplots(figsize=(max(8, 1.45 * len(df.columns)), (sum(_satir_sayisi) * 0.4) + (1.4 if _yerli else 1)))
     try:
         ax.axis('off')
         # Çok kişilik yerde yer adı üstteki satırda yazar; "AYB 1…AYB 5" yuva numaraları gösterilmez.
@@ -114,6 +121,10 @@ def convert_df_to_png(df, baslik=None, gruplar=None):
                 for j in range(len(df.columns)):
                     table[i+1, j].set_facecolor(color)
                     if j == idx: table[i+1, j].set_text_props(ha='left')
+
+        for i, n in enumerate(_satir_sayisi):
+            for j in range(len(df.columns)):
+                table[i + 1, j].set_height(table[i + 1, j].get_height() * n)
 
         for j in range(len(df.columns)):
             table[0, j].set_facecolor("#dddddd")
@@ -146,6 +157,12 @@ def convert_df_to_png(df, baslik=None, gruplar=None):
     finally:
         plt.close(fig)
 
+def _sutun_genisligi(degerler, en_az=15, en_cok=40):
+    """Sütun, içindeki en uzun ad sığacak kadar genişler (en az 15, en çok 40 karakter)."""
+    uzun = max([len(str(v)) for v in degerler] or [0]) + 2
+    return min(max(uzun, en_az), en_cok)
+
+
 def _yazdir_yer_baslikli(writer, liste, gruplar):
     """Üst satırda birleşik yer adları, altında kişi sırası (1, 2, …) olan liste sayfası."""
     sayfa = writer.book.add_worksheet("Yer Başlıklı Liste")
@@ -164,7 +181,8 @@ def _yazdir_yer_baslikli(writer, liste, gruplar):
     for satir, (_, kayit) in enumerate(liste.iterrows(), start=2):
         for j, sutun_adi in enumerate(liste.columns):
             sayfa.write_string(satir, j, str(kayit[sutun_adi]))
-    sayfa.set_column(0, len(liste.columns), 15)
+    for j, ad in enumerate(liste.columns):
+        sayfa.set_column(j, j, _sutun_genisligi(liste[ad]))
 
 
 def convert_df_to_excel(df_liste, df_stats_load, df_stats_finance, yil=None, gruplar=None):
@@ -213,6 +231,12 @@ def convert_df_to_excel(df_liste, df_stats_load, df_stats_finance, yil=None, gru
         for sheet_name in writer.sheets:
             worksheet = writer.sheets[sheet_name]
             worksheet.set_column(f'A:{last_col}', 15)
+        # Uzun adlar dar sütunda kesilmesin: adların olduğu sütunlar içeriğe göre genişler.
+        for sheet_name, tablo, indeksli in (("Günlük Liste", _excel_list, False), ("Nöbet Yükü", df_stats_load, True),
+                                            ("Ücret Özeti", df_stats_finance, True)):
+            sutunlar = ([tablo.index] if indeksli else []) + [tablo[c] for c in tablo.columns]
+            for j, degerler in enumerate(sutunlar):
+                writer.sheets[sheet_name].set_column(j, j, _sutun_genisligi(degerler))
     
     return output.getvalue()
 
