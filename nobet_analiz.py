@@ -91,7 +91,9 @@ def render_analysis_tab(isimler, role_names, prev_ctx, history_special, history_
                     [[row.get(rn, "-") for rn in role_names if row.get(rn, "-") in isimler]
                      for row in rows_liste_to_redist],
                     role_names,
-                    active_fixed_roles(st.session_state.get("fixed_roles"), isimler, role_names),
+                    active_fixed_roles(st.session_state.get("fixed_roles"), isimler, role_names,
+                                       st.session_state.get("rol_gruplari")),
+                    groups=st.session_state.get("rol_gruplari"),
                 )
                 st.session_state.cached_rows_liste = new_rows_liste
                 # Nöbetçiler değişmez; çizelge yeniden kurulmaz (görev sayısından

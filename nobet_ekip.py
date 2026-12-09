@@ -17,6 +17,7 @@ from nobet_core import (
     escape_html,
     forbidden_pairs_to_text,
     parse_forbidden_pairs,
+    place_of_role,
     parse_person_limits,
     rename_in_pairs_text,
     team_settings_rows,
@@ -259,11 +260,14 @@ def render_fixed_roles(isimler, role_names, draw=True):
     # Tek görev yerinde (ör. AYB:5) yere sabitlemenin anlamı yok; kutu gösterilmez.
     if len(role_names) < 2 or len(state.get("rol_gruplari") or ()) == 1:
         return
-    fixed = dict(state.get("fixed_roles") or {})
+    # Seçenekler görev yerleridir ("AYB"); eski kayıttaki yuva adı ("AYB 2") yere çevrilir.
+    groups = state.get("rol_gruplari")
+    places = [place for place, _ in groups] if groups else list(role_names)
+    fixed = {p: place_of_role(r, groups) for p, r in (state.get("fixed_roles") or {}).items()}
     shown = state.get("_sabit_shown") or {}
     changed = False
     # Son çizimden bu yana değişen kutuyu bul ve sabit görevlere uygula.
-    for role in role_names:
+    for role in places:
         key = _FIXED.format(role)
         if key not in state or role not in shown or list(state[key]) == shown[role]:
             continue
@@ -282,19 +286,19 @@ def render_fixed_roles(isimler, role_names, draw=True):
         _forget_boxes("w_sabit_gorev::", "_sabit_shown")
         return
     shown = {}
-    for role in role_names:
+    for role in places:
         shown[role] = [p for p in isimler if fixed.get(p) == role]
         state[_FIXED.format(role)] = list(shown[role])
     state["_sabit_shown"] = shown
 
     with st.container(key="sabit-gorev"):
         st.markdown("**📌 Sabit görev yeri**")
-        for role in role_names:
+        for role in places:
             st.multiselect(
                 role, isimler, key=_FIXED.format(role), placeholder="Kimse sabit değil",
             )
-        st.caption("Seçilen kişinin nöbetleri hep bu görevde olur. Kimin nöbet tutacağını "
-                   "değiştirmez, yalnız görev yerini belirler.")
+        st.caption("Seçilen kişinin nöbetleri hep bu görevde olur; bir yere yerin kişi sayısı kadar "
+                   "kişi sabitlenebilir. Kimin nöbet tutacağını değiştirmez, yalnız görev yerini belirler.")
 
 
 # İki çapraz tablo aynı kodla çizilir: birlikte çalışamayanlar ve birlikte

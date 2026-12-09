@@ -2012,11 +2012,12 @@ if _fp_unk:
     input_warn_msg.append(f"⚠️ Yasak çiftte ekip dışı isim(ler): **{', '.join(_fp_unk)}** — bu kısıtlama etkisiz.")
 if _lim_unk:
     input_warn_msg.append(f"⚠️ Kişisel limitte ekip dışı isim(ler): **{', '.join(_lim_unk)}** — bu limit etkisiz.")
-_fixed_roles = active_fixed_roles(st.session_state.get("fixed_roles"), isimler, role_names)
-for _col, _role, _people in fixed_role_conflicts(edited_df, sutunlar, _fixed_roles):
+_yer_gruplari = st.session_state.get("rol_gruplari")
+_fixed_roles = active_fixed_roles(st.session_state.get("fixed_roles"), isimler, role_names, _yer_gruplari)
+for _col, _role, _people in fixed_role_conflicts(edited_df, sutunlar, _fixed_roles, _yer_gruplari):
     input_warn_msg.append(
-        f"📌 {gun_detaylari[_col]['day_num']}. gün: **{', '.join(_people)}** ikisi de {_role} görevine sabit; "
-        f"yalnız biri {_role}'de. Olmasın isterseniz Birlikte Çalışamayan'da işaretleyin."
+        f"📌 {gun_detaylari[_col]['day_num']}. gün: **{', '.join(_people)}** hepsi {_role} görevine sabit; "
+        f"{_role}'e sığmayanlar başka yerde olur. Olmasın isterseniz Birlikte Çalışamayan'da işaretleyin."
     )
 
 _issue_count = (
@@ -2053,6 +2054,7 @@ if (st.session_state.should_regenerate_assignments
         [edited_df.index[edited_df[col]].tolist() for col in sutunlar],
         role_names,
         _fixed_roles,
+        groups=_yer_gruplari,
     )
     st.session_state.cached_rows_liste = rows_liste
     st.session_state.cached_role_names = role_names
@@ -2081,13 +2083,14 @@ else:
             sutunlar,
             gun_detaylari,
             _fixed_roles,
+            _yer_gruplari,
         )
         st.session_state.cached_rows_liste = rows_liste
         st.session_state.cached_role_schedule = edited_df.copy(deep=True)
     if st.session_state.pop("fixed_roles_changed", False):
         # Sabit görev yeri değişince bu ayın satırları yeni kurala göre düzenlenir;
         # açılan eski aylar ise olduğu gibi kalır.
-        rows_liste = [apply_fixed_roles(row, role_names, _fixed_roles) for row in rows_liste]
+        rows_liste = [apply_fixed_roles(row, role_names, _fixed_roles, _yer_gruplari) for row in rows_liste]
         st.session_state.cached_rows_liste = rows_liste
 
 # Görev sayısından fazla atanan kişiler listelerde "Ek 1", "Ek 2" sütununda görünür.
