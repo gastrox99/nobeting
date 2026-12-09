@@ -346,7 +346,7 @@ PREFERENCE_GRID_STATES = (
         "symbol": "!",
         "color": "#92400e",
         "css_class": "preference-state-2",
-        "description": "Atandı + Kaçınma",
+        "description": "Atandı + Kaçın",
     },
     {
         "key": "assigned_unavailable",
@@ -391,7 +391,7 @@ PREFERENCE_GRID_STATES = (
         "symbol": "K",
         "color": "#92400e",
         "css_class": "preference-free-2",
-        "description": "Kaçınma",
+        "description": "Kaçın",
     },
     {
         "key": "unavailable",
@@ -1776,7 +1776,7 @@ SETTINGS_FIELD_LABELS = {
     "team": "ekip", "year": "yıl", "month": "ay", "people_per_shift": "nöbet başına kişi",
     "rest_days": "dinlenme", "holidays_by_period": "tatiller", "hourly_rate": "saat ücreti",
     "title": "ünvan", "risky_unit": "riskli birim", "hourly_rate_source": "ücret kaynağı",
-    "role_names": "görev isimleri", "forbidden_pairs": "birlikte çalışamayan",
+    "role_names": "görev yerleri", "forbidden_pairs": "birlikte çalışamayan",
     "fixed_roles": "sabit görev yeri", "together_pairs": "birlikte çalışmak isteyen",
     "limits": "nöbet sınırları", "limits_by_period": "aylık nöbet sınırları",
     "forbidden_by_period": "aylık yasak çiftler", "together_by_period": "aylık birlikte çalışacaklar",

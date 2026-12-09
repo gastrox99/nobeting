@@ -350,7 +350,7 @@ if not _db_ready and st.session_state.get("_db_unreachable"):
     )
     st.button("🔄 Yeniden dene", key="db_yeniden_dene", on_click=_db_yeniden_dene)
 elif not _db_ready:
-    _db_reason = f" Sebep: {_db_state['error']}" if _db_state.get("error") else ""
+    _db_reason = f" Teknik ayrıntı (veritabanından gelir, İngilizce olabilir): {_db_state['error']}" if _db_state.get("error") else ""
     st.warning(
         "⚠️ Veritabanına bağlanılamadı. Kaydet/Yükle ve otomatik kayıt "
         f"özellikleri şu an çalışmayabilir.{_db_reason}"
@@ -923,7 +923,7 @@ with (_settings_panel.container(key="ayarlar-icerik") if settings_expanded else 
     
         role_names_input = _ayar_kutusu(
             st.text_input, "w_role_names_text", st.session_state.get("role_names_text", ""),
-            "🏷️ Görev İsimleri:",
+            "🏷️ Görev yerleri:",
             value=st.session_state.get("role_names_text", ""),
             placeholder="Örn: AYB, GYB  veya  AYB:5, GYB:2",
             help="Her yerin kişi sayısını yazmak için ad:sayı kullanın (AYB:5, GYB:2). Günlük kişi sayısı toplamdır.",
@@ -1913,8 +1913,9 @@ if _incomplete is not None:
         _days = ", ".join(str(gun_detaylari[col]["day_num"]) for col, _ in _missing)
         st.warning(
             f"⚠️ Simülasyon tamamlandı ancak {_days}. gün(ler) için toplam {_slots} nöbetçi eksik "
-            f"({len(_missing)} gün). Sonuç kullanıma hazır değil; mevcut çizelge korunuyor. "
-            "Müsaitlik, dinlenme aralığı, yasak çift ve kişi limitlerini gözden geçirip yeniden deneyin."
+            f"({len(_missing)} gün). Çizelge henüz değişmedi, mevcut hâli duruyor. "
+            "İsterseniz \"Eksik sonuçla devam et\" ile eksik günler boş kalacak şekilde kullanabilirsiniz; "
+            "ya da müsaitlik, dinlenme aralığı, yasak çift ve kişi limitlerini gözden geçirip yeniden deneyin."
             + "".join(
                 f"\n\nOlası neden: {_w}" for _w in onkontrol_uyarilari(
                     df_unwanted, sutunlar, kişi_sayısı, min_bosluk, st.session_state.get('person_limits', {}),
@@ -2052,7 +2053,7 @@ _cache_key = (yil, ay, tuple(isimler), tuple(sutunlar), tuple(role_names))
 if (st.session_state.should_regenerate_assignments
         or st.session_state.cached_rows_liste is None
         or st.session_state.get('cached_key') != _cache_key):
-    # Sabit görev yeri olan kişi kendi görevine yerleşir (Ayarlar > Görev İsimleri).
+    # Sabit görev yeri olan kişi kendi görevine yerleşir (Ayarlar > Görev yerleri).
     rows_liste, _ = distribute_roles(
         [gun_detaylari[col]['full_date'] for col in sutunlar],
         [edited_df.index[edited_df[col]].tolist() for col in sutunlar],
