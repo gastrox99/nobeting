@@ -1006,32 +1006,21 @@ def normalize_role_places(text):
             count = room
         room -= count
         kept.append((name, count))
-    used = {name.casefold() for name in RESERVED_ROLE_NAMES}
+    taken = {name.casefold() for name in RESERVED_ROLE_NAMES}
 
-    def _unique(base):
-        candidate, number = base, 2
-        while candidate.casefold() in used:
-            candidate = f"{base} {number}"
-            number += 1
-        used.add(candidate.casefold())
-        return candidate
+    def _slots_of(place, count):
+        return [place] if count == 1 else [f"{place} {i}" for i in range(1, count + 1)]
 
     groups = []
-    place_used = set()
     for name, count in kept:
         place, number = name, 2
-        while (place.casefold() in place_used or (count == 1 and place.casefold() in used)
-               or place.casefold() in {r.casefold() for r in RESERVED_ROLE_NAMES}):
+        while any(n.casefold() in taken for n in [place, *_slots_of(place, count)]):
             place = f"{name} {number}"
             number += 1
-        place_used.add(place.casefold())
+        taken.update(n.casefold() for n in [place, *_slots_of(place, count)])
         if place != name:
             notes.append(f"Görev yeri adları benzersiz olmalı: {name} → {place}")
-        if count == 1:
-            used.add(place.casefold())
-            groups.append((place, [place]))
-        else:
-            groups.append((place, [_unique(f"{place} {i}") for i in range(1, count + 1)]))
+        groups.append((place, _slots_of(place, count)))
     names = [slot for _, slots in groups for slot in slots]
     return {"names": names, "groups": groups, "total": len(names), "notes": notes}
 

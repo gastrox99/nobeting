@@ -149,3 +149,13 @@ def test_sifir_ya_da_eksi_kisi_uyari_notu_verir():
         r = normalize_role_places(f"AYB:{sayi}, GYB:2")
         assert r["total"] == 3
         assert any("kişi olamaz" in n for n in r["notes"])
+
+
+def test_yer_adi_baska_yerin_yuvasiyla_cakismaz():
+    for yazim in ("AYB 2:2, AYB:2", "AYB:2, AYB 2:2"):
+        r = normalize_role_places(yazim)
+        yerler = [p for p, _ in r["groups"]]
+        assert len(set(yerler)) == 2, yazim
+        assert len(set(r["names"])) == r["total"] == 4, yazim
+        assert not set(yerler) & set(r["names"]), yazim
+        assert r["notes"], yazim
