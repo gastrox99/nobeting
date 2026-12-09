@@ -1612,6 +1612,18 @@ def restore_owner_data(backup, owner="", skipped_out=None):
                     settings = {key: value for key, value in backup["settings"].items() if key != "open_months"}
                     if _open:
                         settings["open_months"] = _open
+                    # Ücret PIN'leri de bugünkü hâliyle kalır (ekibe verilen PIN eskiye dönmez).
+                    # Ayar kaydı hiç yoksa (yeni veritabanı) yedektekiler kullanılır.
+                    cur.execute("SELECT value FROM app_settings WHERE key = %s", (settings_key(owner),))
+                    _row = cur.fetchone()
+                    if _row is not None:
+                        settings.pop("share_pins", None)
+                        try:
+                            _pins = json.loads(_row[0]).get("share_pins")
+                        except (TypeError, ValueError, AttributeError):
+                            _pins = None
+                        if _pins:
+                            settings["share_pins"] = _pins
                     cur.execute('''
                         INSERT INTO app_settings (key, value, updated_at)
                         VALUES (%s, %s, CURRENT_TIMESTAMP)
