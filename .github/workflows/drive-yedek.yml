@@ -2,9 +2,11 @@ name: Drive yedeği
 
 # Günlük otomatik yedeği (veritabanındaki en son kopya) Google Drive'a gönderir;
 # veritabanı bozulsa bile yedek Drive'da kalır. Kurulum: DRIVE_YEDEK.md
+# Gizli değerler girilene kadar her gün kırmızı e-posta gelmesin diye zamanlama
+# kapalı (9 Ara 2026). Kurulum bitince aşağıdaki iki satırın başındaki # kaldırılır.
 on:
-  schedule:
-    - cron: "43 2 * * *"
+  # schedule:
+  #   - cron: "43 2 * * *"
   workflow_dispatch:
 
 permissions:
