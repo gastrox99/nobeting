@@ -889,7 +889,8 @@ with (_settings_panel.container(key="ayarlar-icerik") if settings_expanded else 
                     "fazla mesai saatleri sırayla bayram gece, normal gece, bayram gündüz, "
                     "normal gündüz diye dağıtılır; gece saatleri %10 farklıdır. Bayram ücreti "
                     "yalnız resmi ve dini bayramlara (elle eklenen tatillere değil; 1 Ocak, "
-                    "1 Mayıs, 15 Temmuz'da %25 yok). Tutarlardan damga vergisi düşülmüştür."
+                    "1 Mayıs, 15 Temmuz'da %25 yok). Ünvan \"Elle gir\" ise her saat aynı ücretle "
+                    "çarpılır (gece ve bayram farkı yok). Tutarlardan damga vergisi düşülmüştür."
                 ),
             )
         st.session_state.nobet_ucreti_val = nobet_ucreti

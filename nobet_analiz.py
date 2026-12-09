@@ -145,8 +145,11 @@ def render_analysis_tab(isimler, role_names, prev_ctx, history_special, history_
     with an3:
         st.markdown("**Ücret Özeti**")
         _katsayi_uyarisi = katsayi_uyarisi(yil, ay) if st.session_state.get("unvan_val", ELLE_UNVAN) != ELLE_UNVAN else None
-        if _katsayi_uyarisi:
+        if _katsayi_uyarisi and st.session_state.get("ucret_gizli"):
             st.warning(_katsayi_uyarisi, icon="⚠️")
+        elif _katsayi_uyarisi:
+            # Saat ücreti elle girilmiş: hesap yapılır, "hesaplanmadı" denmez.
+            st.info("Bu ayın memur katsayısı henüz açıklanmadı; tutarlar sizin girdiğiniz saat ücretine göre hesaplandı.", icon="ℹ️")
         _mesai_text = f"Zorunlu mesai {zorunlu_saat} saat: hafta içi iş günü 8 saat"
         if arife_gunleri:
             _mesai_text += ", " + ", ".join(
