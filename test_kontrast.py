@@ -71,3 +71,23 @@ def test_analiz_uygun_sutunu_renksiz_ayirt_edilir():
     source = (ROOT / "nobet_core.py").read_text(encoding="utf-8")
     assert '"Uygun": "✓"' in source and "else \"⚠\"" in source
     assert '"🟢" if min_limit' not in source
+
+
+def test_k13_koyu_temada_whatsapp_baglanti_dugmesi_okunur():
+    assert "stBaseLinkButton-primary" in contrast_css(True)
+
+
+def test_k13_surum_etiketi_acik_temada_okunur():
+    renk = re.search(r"surum-etiketi \{ color: (#[0-9a-f]{6})", contrast_css(False)).group(1)
+    assert _ratio(renk, "#ffffff") >= 4.5
+
+
+def test_k13_yazdir_dugmesi_koyu_temada_okunur():
+    kaynak = (ROOT / "nobet_disa_aktar.py").read_text(encoding="utf-8")
+    assert kaynak.count("prefers-color-scheme: dark){button{color:#fafafa}}") == 2
+
+
+def test_k13_pin_ekrani_turkce_yol_gosterir():
+    kaynak = (ROOT / "nobet_paylasim.py").read_text(encoding="utf-8")
+    assert "InputInstructions" in kaynak
+    assert "listeyi hazırlayandan isteyin" in kaynak

@@ -403,8 +403,8 @@ def contrast_css(dark_theme):
     Açık temada gri açıklama yazıları 3,7:1 idi: bir ton koyulaştırılır.
     """
     if dark_theme:
-        return '<style>[data-testid="stBaseButton-primary"], [data-testid="stBaseButton-primaryFormSubmit"] { color: #042f2e !important; }</style>'
-    return '<style>[data-testid="stCaptionContainer"] { color: #5c5f67; opacity: 1; }</style>'
+        return '<style>[data-testid="stBaseButton-primary"], [data-testid="stBaseButton-primaryFormSubmit"], [data-testid="stBaseLinkButton-primary"] { color: #042f2e !important; }</style>'
+    return '<style>[data-testid="stCaptionContainer"] { color: #5c5f67; opacity: 1; } .surum-etiketi { color: #6b7280 !important; }</style>'
 
 
 def ui_colors(_dark_theme):
