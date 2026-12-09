@@ -63,3 +63,19 @@ def test_paylasim_yilim_ad_degisikligini_bilir(monkeypatch):
     monkeypatch.setattr(nobet_paylasim, "_team_of", lambda owner: ["Yeni"])
     benim, _ortalama, aylar = nobet_paylasim._my_year("sahip", 2026, "Yeni")
     assert benim["Nöbet"] == 3 and aylar == 2
+
+
+def test_paylasim_ay_satirlari_ad_degisikligini_uygular(monkeypatch):
+    """K2: eski adla kayıtlı ayda, adı değişen kişinin nöbeti paylaşım listesinde güncel adla görünür."""
+    import nobet_paylasim
+    sema = pd.DataFrame({"1 Pzt": [True, False], "2 Sal": [False, True]}, index=["Eski", "Veli"])
+    tercih = pd.DataFrame({"1": ["", ""]}, index=["Eski", "Veli"])
+    satirlar = [{"Tarih": "1 Pzt", "AYB": "Eski"}, {"Tarih": "2 Sal", "AYB": "Veli"}]
+    monkeypatch.setattr(nobet_paylasim, "load_schedule",
+                        lambda *a, **k: (None, sema, tercih, None, satirlar))
+    monkeypatch.setattr(nobet_paylasim, "_cached_settings",
+                        lambda owner: {"team": "Yeni, Veli", "name_aliases": {"Eski": "Yeni"}})
+    rows, roles, schedule, prefs = nobet_paylasim._shared_rows("sahip", 2026, 6)
+    assert rows[0]["AYB"] == "Yeni" and rows[1]["AYB"] == "Veli"
+    assert "Yeni" in schedule.index and "Eski" not in schedule.index
+    assert "Yeni" in prefs.index
