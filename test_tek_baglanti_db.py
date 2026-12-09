@@ -297,3 +297,53 @@ def test_paylasim_linki_ve_onceki_aylar_tek_sorgu(monkeypatch):
             cur.execute("DELETE FROM published_months WHERE owner = %s", (owner,))
         conn.close()
         _sil(owner)
+
+
+# --- Yarıda kesilen çalışmanın bağlantısı (9 Aralık 2026, K10) ---
+# Açılışta tarayıcı deposu bileşeni yanıt verince ilk çalışma yarıda kesilir ve
+# aynı iş parçacığında yeniden başlar. Boştaki bağlantı kapatılıp yenisi açılıyordu
+# (canlıda ~1 sn). Yalnız boşta ve işlem dışı bağlantı devredilir; biten çalışma
+# yine kapatır, boşta kalma süresi (5 sn) aynen geçerli.
+
+def test_yarida_kesilen_calismanin_bosta_baglantisi_yeni_calismaya_devredilir():
+    db.begin_run_connection()
+    first = db._connect()
+    pid = _backend_pid(first)
+    first.close()                                  # okuma bitti; sonra çalışma kesildi
+    db.begin_run_connection()                      # aynı iş parçacığında yeni çalışma
+    second = db._connect()
+    try:
+        assert second is first and not first.closed and _backend_pid(second) == pid
+    finally:
+        second.close()
+    olcum = db.end_run_connection()
+    assert olcum["connect_ms"] == [] and olcum["uses"] == 1   # yeni bağlantı açılmadı
+    assert first.closed                                        # biten çalışma kapatır
+
+
+def test_islem_icinde_kalan_baglanti_devredilmez():
+    db.begin_run_connection()
+    first = db._connect()
+    with first.cursor() as cur:
+        cur.execute("BEGIN")
+        cur.execute("SELECT 1")
+    first.close()
+    db.begin_run_connection()
+    assert first.closed                           # yarım işlem yeni çalışmaya taşınmaz
+    second = db._connect()
+    try:
+        assert second is not first
+    finally:
+        second.close()
+
+
+def test_kullanimdaki_baglanti_devredilmez():
+    db.begin_run_connection()
+    first = db._connect()                          # close() çağrılmadan çalışma kesildi
+    db.begin_run_connection()
+    second = db._connect()
+    try:
+        assert second is not first
+    finally:
+        second.close()
+        first.close()

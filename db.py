@@ -70,7 +70,9 @@ def _open(**kwargs):
 # çalışması begin_run_connection() ile başlarsa o iş parçacığındaki okumalar aynı
 # bağlantıyı kullanır; end_run_connection() ya da RUN_CONNECTION_IDLE_SECONDS boşta
 # kalınca kapanır. Çalışmalar arasında açık bağlantı kalmaz (Neon uyuyunca açık
-# kalan bağlantı bozuluyordu). Hata veren bağlantı atılır, sonraki okuma yenisini açar.
+# kalan bağlantı bozuluyordu); tek istisna, yarıda kesilen çalışmanın boştaki
+# bağlantısının hemen ardından aynı iş parçacığında başlayan çalışmaya geçmesi.
+# Hata veren bağlantı atılır, sonraki okuma yenisini açar.
 RUN_CONNECTION_IDLE_SECONDS = 5
 _run_lock = threading.Lock()
 _run_conns = {}  # iş parçacığı -> {"conn", "in_use", "last_used"}
@@ -157,8 +159,14 @@ def begin_run_connection():
     global _run_closer
     with _run_lock:
         old = _run_conns.pop(threading.get_ident(), None)
+        # Yarıda kesilen çalışmanın (açılışta tarayıcı deposu yanıtı) boştaki bağlantısı
+        # yeni çalışmaya geçer; yeniden açmak canlıda ~1 sn. Boşta kalma kuralı aynen geçerli.
+        keep, last_used = None, time.monotonic()
+        if (old and not old["in_use"] and old["conn"] is not None and not old["conn"].closed
+                and old["conn"].info.transaction_status == psycopg2.extensions.TRANSACTION_STATUS_IDLE):
+            keep, last_used, old = old["conn"], old["last_used"], None
         _run_conns[threading.get_ident()] = {
-            "conn": None, "in_use": False, "last_used": time.monotonic(),
+            "conn": keep, "in_use": False, "last_used": last_used,
             # Ölçüm (uygulama kayıtlarına yazılır): çalışma başı, veritabanında geçen süre, okuma sayısı, bağlantı açma süreleri.
             "started": time.monotonic(), "since": 0.0, "db_seconds": 0.0, "uses": 0, "connect_ms": [],
             "name": "", "reads": [],  # okuma başına (fonksiyon adı, ms)
