@@ -35,6 +35,7 @@ from nobet_core import (
     TR_AY_ADLARI,
     TR_GUN_KISA,
     add_overflow_roles,
+    _alias_map,
     as_bool_frame,
     build_person_ics,
     escape_html,
@@ -47,6 +48,7 @@ from nobet_core import (
     kisi_ucret_dokumu,
     parse_schedule_import_date,
     parse_team_request,
+    rename_people_in_rows,
     tr_sayi,
     request_open_months,
     shared_day_states,
@@ -593,6 +595,25 @@ def _shared_rows(_owner, year, month):
     _schedule = _loaded[1] if _loaded else None
     if _schedule is not None:
         _schedule = as_bool_frame(_schedule)
+    # Eski adla kaydedilmiş ay: adı değişen kişi güncel adıyla görünsün.
+    _settings = _cached_settings(_owner)
+    _team = [_n.strip() for _n in str(_settings.get("team") or "").split(",") if _n.strip()]
+    _aliases = _settings.get("name_aliases")
+    if _aliases:
+        _names = []
+        for _row in _rows or []:
+            _names += [_v for _k, _v in _row.items() if _k != "Tarih"]
+        if _schedule is not None:
+            _names += list(_schedule.index)
+        if _prefs is not None:
+            _names += list(_prefs.index)
+        _renames = _alias_map(dict.fromkeys(_names), _aliases, _team)
+        if _renames:
+            _rows = rename_people_in_rows(_rows, _renames)
+            if _schedule is not None:
+                _schedule = _schedule.rename(index=_renames)
+            if _prefs is not None:
+                _prefs = _prefs.rename(index=_renames)
     if _rows:
         _roles = []
         for _row in _rows:
