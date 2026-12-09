@@ -125,7 +125,9 @@ def unvan_saat_ucreti(unvan, yil, ay, riskli=False):
     if gosterge is None:
         return None
     donem, tam = katsayi_donemi(yil, ay)
-    tablo = NOBET_UCRET_TABLOSU.get(donem, {}).get(unvan) if tam else None
+    # Katsayısı olmayan ayda da son dönemin tablosu esas alınır; böylece o dönemde
+    # kaydedilen tablo ücreti yanlışlıkla "elle girilmiş" sayılmaz.
+    tablo = NOBET_UCRET_TABLOSU.get(donem, {}).get(unvan)
     if tablo:
         secili = tablo[2:4] + tablo[6:8] if riskli else tablo[0:2] + tablo[4:6]
         ucretler = dict(zip(UCRET_TURLERI, secili))

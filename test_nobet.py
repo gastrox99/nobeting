@@ -3033,6 +3033,20 @@ class TestUnvanSaatUcreti(unittest.TestCase):
         self.assertAlmostEqual(float(finance["Ücret (TL)"].iloc[0]),
                                12 * 125.0 + 4 * 137.5 + 20 * 110.0 + 12 * 100.0)
 
+    def test_katsayisiz_ayda_tablo_ucreti_elle_girilmis_sayilmaz(self):
+        """Son dönemde kaydedilen tablo ücreti, katsayısı olmayan ayda gizli kalmalı."""
+        from nobet_core import ayarlardaki_saat_ucretleri
+        son = max(MEMUR_AYLIK_KATSAYI)
+        son_ay = 12 if son[1] == 2 else 6
+        yil, ay = son[0] + 9, 1  # katsayısı hiç olmayan ay
+        for unvan in NOBET_UNVANLARI:
+            for riskli in (False, True):
+                kayit = unvan_saat_ucreti(unvan, son[0], son_ay, riskli)["gunduz"]
+                settings = {"title": unvan, "risky_unit": riskli, "hourly_rate": kayit,
+                            "hourly_rate_source": f"{unvan}|{son[0]}-{son[1]}|{int(riskli)}|g"}
+                with self.subTest(unvan=unvan, riskli=riskli):
+                    self.assertIsNone(ayarlardaki_saat_ucretleri(settings, yil, ay))
+
     def test_ayarlardaki_saat_ucretleri_ana_sayfa_ile_ayni(self):
         from nobet_core import ayarlardaki_saat_ucretleri
         tablo = unvan_saat_ucreti("Tabip", 2026, 10, True)
