@@ -3158,7 +3158,7 @@ def build_backup(settings, schedules, created_at=None):
         # hücreleri görünmez, yedeğe de girmez (yoksa geri yükleme reddederdi).
         members = set(str(member) for member in team)
         cells = [cell for cell in (row.get("cells") or []) if str(cell[0]) in members]
-        items.append({
+        item = {
             "name": row["name"],
             "year": int(row["year"]),
             "month": int(row["month"]),
@@ -3168,7 +3168,12 @@ def build_backup(settings, schedules, created_at=None):
             "preferences": _parse_json_text(row.get("pref_json")),
             "settings": _parse_json_text(row.get("settings_json")),
             "rows": _parse_json_text(row.get("rows_liste_json")),
-        })
+        }
+        # Yayın durumu ve uzman listesi (db.export_owner_data verir).
+        for key in ("published", "uzman"):
+            if key in row:
+                item[key] = row[key]
+        items.append(item)
     items.sort(key=lambda item: (item["year"], item["month"], item["name"]))
     return {
         "format": BACKUP_FORMAT,
@@ -3269,12 +3274,22 @@ def parse_backup(raw):
         if rows is not None and not _valid_backup_rows(rows):
             errors.append(f"{label} ({name} {month}/{year}): görev listesi geçersiz.")
             continue
-        clean.append({
+        if "published" in item and not isinstance(item["published"], bool):
+            errors.append(f"{label} ({name} {month}/{year}): yayın bilgisi geçersiz.")
+            continue
+        if "uzman" in item and item["uzman"] is not None and not _valid_backup_uzman(item["uzman"]):
+            errors.append(f"{label} ({name} {month}/{year}): uzman listesi geçersiz.")
+            continue
+        entry = {
             "name": name, "year": year, "month": month,
             "team": list(dict.fromkeys(team)), "days": list(dict.fromkeys(days)),
             "assigned": [tuple(cell) for cell in assigned],
             "preferences": preferences, "settings": sched_settings, "rows": rows,
-        })
+        }
+        for key in ("published", "uzman"):
+            if key in item:
+                entry[key] = item[key]
+        clean.append(entry)
     if not errors and sum(len(item["team"]) * len(item["days"]) for item in clean) > _BACKUP_MAX_CELLS:
         errors.append("Yedek çok büyük (çok fazla kişi/gün).")
     if errors:
@@ -3285,6 +3300,21 @@ def parse_backup(raw):
         "schedules": clean,
         "skipped": skipped,
     }, []
+
+
+def _valid_backup_uzman(uzman):
+    """Uzman listesi {"file_name": ad, "days": {"1": [ad1, ad2], ...}} biçiminde olmalı."""
+    if not isinstance(uzman, dict) or not _short_text(uzman.get("file_name")):
+        return False
+    days = uzman.get("days")
+    if not isinstance(days, dict) or len(days) > 31:
+        return False
+    return all(
+        isinstance(day, str) and day.isdigit() and 1 <= int(day) <= 31
+        and isinstance(names, list) and len(names) <= MAX_PEOPLE_PER_SHIFT
+        and all(isinstance(n, str) and len(n) <= _BACKUP_MAX_TEXT for n in names)
+        for day, names in days.items()
+    )
 
 
 def _valid_backup_preferences(preferences):

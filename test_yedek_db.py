@@ -230,3 +230,82 @@ def test_yedek_dosyasi_json_olarak_okunabilir(owner):
 def _full_backup_raw(owner):
     settings, schedules = db.export_owner_data(owner=owner)
     return build_backup(settings, schedules)
+
+
+def _published(owner):
+    shared = db.list_shared_months(owner, with_published=True)
+    return {(row[0], row[1]) for row in shared if row[3]}
+
+
+def _cleanup_extras(*owners):
+    conn = db._connect()
+    with conn, conn.cursor() as cur:
+        for name in owners:
+            cur.execute("DELETE FROM published_months WHERE owner = %s", (name,))
+            cur.execute("DELETE FROM uzman_lists WHERE owner = %s", (name,))
+    conn.close()
+
+
+def test_yedek_yayin_durumunu_ve_uzman_listesini_tasir(owner):
+    # K3d: yedekte yayın bilgisi ve uzman listesi yoktu; yeni veritabanında hepsi "yayınlanmamış" oluyordu.
+    other = owner.replace("yedek-test", "yedek-hedef")
+    try:
+        _save_month(owner, 2026, 9, [("Ali", "1 Per")])
+        _save_month(owner, 2026, 10, [("Ayşe", "2 Cum")])
+        assert db.set_month_published(owner, 2026, 9, True)
+        assert db.save_uzman_list(owner, 2026, 9, "uzman_eylul.xlsx", {1: ("Dr. A", "Dr. B")})
+        backup = _full_backup(owner)
+        item = {(s["year"], s["month"]): s for s in backup["schedules"]}
+        assert item[(2026, 9)]["published"] is True and item[(2026, 10)]["published"] is False
+        assert item[(2026, 9)]["uzman"] == {"file_name": "uzman_eylul.xlsx", "days": {"1": ["Dr. A", "Dr. B"]}}
+        assert item[(2026, 10)]["uzman"] is None
+
+        assert db.restore_owner_data(backup, owner=other)
+        assert _published(other) == {(2026, 9)}
+        assert db.load_uzman_list(other, 2026, 9) == ("uzman_eylul.xlsx", {1: ("Dr. A", "Dr. B")})
+        assert db.load_uzman_list(other, 2026, 10) is None
+
+        # Aynı hesapta: sonradan değişen yayın ve uzman listesi yedekteki hâline döner.
+        assert db.set_month_published(owner, 2026, 9, False)
+        assert db.set_month_published(owner, 2026, 10, True)
+        assert db.save_uzman_list(owner, 2026, 10, "yeni.xlsx", {2: ("Dr. C", "Dr. D")})
+        assert db.restore_owner_data(backup, owner=owner)
+        assert _published(owner) == {(2026, 9)}
+        assert db.load_uzman_list(owner, 2026, 10) is None
+    finally:
+        _cleanup_extras(owner, other)
+        conn = db._connect()
+        with conn, conn.cursor() as cur:
+            cur.execute("DELETE FROM schedules WHERE owner = %s", (other,))
+        conn.close()
+
+
+def test_eski_yedek_yayin_ve_uzman_listesine_dokunmaz(owner):
+    try:
+        _save_month(owner, 2026, 9, [("Ali", "1 Per")])
+        backup = _full_backup(owner)
+        for item in backup["schedules"]:
+            item.pop("published", None)
+            item.pop("uzman", None)
+        assert db.set_month_published(owner, 2026, 9, True)
+        assert db.save_uzman_list(owner, 2026, 9, "u.xlsx", {1: ("Dr. A", "Dr. B")})
+        assert db.restore_owner_data(backup, owner=owner)
+        assert _published(owner) == {(2026, 9)}
+        assert db.load_uzman_list(owner, 2026, 9) is not None
+    finally:
+        _cleanup_extras(owner)
+
+
+def test_bozuk_uzman_listesi_olan_yedek_reddedilir(owner):
+    _save_month(owner, 2026, 9, [("Ali", "1 Per")])
+    settings, schedules = db.export_owner_data(owner=owner)
+    data = build_backup(settings, schedules)
+    for bad in ({"file_name": "x", "days": {"40": ["A"]}}, {"file_name": "", "days": {}}, "yazı",
+                {"file_name": "x", "days": {"1": "A"}}):
+        data["schedules"][0]["uzman"] = bad
+        parsed, errors = parse_backup(backup_to_bytes(data))
+        assert parsed is None and errors, bad
+    data["schedules"][0]["uzman"] = None
+    data["schedules"][0]["published"] = "evet"
+    parsed, errors = parse_backup(backup_to_bytes(data))
+    assert parsed is None and errors
