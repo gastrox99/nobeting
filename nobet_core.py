@@ -921,7 +921,8 @@ def assignment_warnings(
     return warnings
 
 
-RESERVED_ROLE_NAMES = ("Tarih",)
+# "Tarih" liste sütunu; diğerleri Nöbet Yükü tablosunun sütunları (ad çakışınca hesap hata veriyordu).
+RESERVED_ROLE_NAMES = ("Tarih", "Toplam", "Hafta sonu", "Cuma", "Tatil", "Limit", "Uygun")
 
 
 def normalize_role_names(text, count):
@@ -977,13 +978,15 @@ def normalize_role_places(text):
         return None
     notes = []
     places = []
-    for part in text.split(","):
+    for part in re.split(r"[,;\n]", text):
         name, _, number = part.partition(":")
         name, number = name.strip(), number.strip()
         if not name:
             continue
         try:
             count = max(1, int(number)) if number else 1
+            if number and int(number) < 1:
+                notes.append(f"{name}: {number} kişi olamaz, 1 kişi alındı.")
         except ValueError:
             count = 1
             notes.append(f"{name}: '{number}' sayı değil, 1 kişi alındı.")
@@ -1015,7 +1018,8 @@ def normalize_role_places(text):
     place_used = set()
     for name, count in kept:
         place, number = name, 2
-        while place.casefold() in place_used or (count == 1 and place.casefold() in used):
+        while (place.casefold() in place_used or (count == 1 and place.casefold() in used)
+               or place.casefold() in {r.casefold() for r in RESERVED_ROLE_NAMES}):
             place = f"{name} {number}"
             number += 1
         place_used.add(place.casefold())
