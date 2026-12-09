@@ -154,3 +154,12 @@ def test_uygulamada_baska_aya_ait_talep_rozette_ayiyla_gorunur():
         _stop(patches)
     assert any("1 ekip talebi onay bekliyor (Ocak 2027: 1)" in n for n in notlar)
     assert any("Talep durumu (0/3 gönderdi) · Ekim 2026" in e for e in etiketler)
+
+
+def test_talep_durumunda_ad_isaretleri_duz_yazi_kalir():
+    # K15: "**Ali**", "[x](y)", "$a$" gibi adlar kalın/bağlantı/formül olarak görünüyordu.
+    from nobet_talepler import md_kacis
+    assert md_kacis("**Ali**") == r"\*\*Ali\*\*"
+    assert md_kacis("[x](http://a)") == r"\[x\]\(http://a\)"
+    assert md_kacis("$a$") == r"\$a\$"
+    assert md_kacis("Ayşe Nur") == "Ayşe Nur"
