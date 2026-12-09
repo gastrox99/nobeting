@@ -386,7 +386,7 @@ GLOBAL_CSS = """
         display: none !important;
     }
     .st-key-month-bar button, .st-key-kayit-notu { display: none !important; }
-    [data-testid="stMainBlockContainer"] { padding-top: 0 !important; }
+    [data-testid="stMainBlockContainer"] { padding-top: 0 !important; padding-left: 0 !important; padding-right: 0 !important; }
     [data-testid="stMainBlockContainer"] > [data-testid="stVerticalBlock"] { gap: 0 !important; }
     .st-key-cal-head { break-before: auto; }
     .st-key-cal-grid { break-inside: avoid; }
