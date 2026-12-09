@@ -261,6 +261,8 @@ def test_cakisan_ayda_ay_degistirmek_once_uyarir():
         at.run()
         assert [e.value for e in at.exception] == []
         assert at.session_state["autosave_conflict_period"] == (2026, 10)
+        # Uyarı sayfanın altında kalabilir (telefon): ekranda hemen görünen kısa bildirim de çıkar.
+        assert any("başka bir yerde" in t.value for t in at.toast)
         at.button(key="ayarlar_ac_kapa").click().run()  # Ayarlar ekip varken kapalı başlar
         # Ay değiştirme: ilk denemede engellenir ve çakışma uyarısı çıkar.
         at.number_input(key="ay_input_direct").set_value(11) if any(

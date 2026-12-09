@@ -2164,6 +2164,8 @@ elif (
             "bu sekmedeki değişiklikleri kaybetmek istemiyorsanız önce Excel olarak indirin."
             + conflict_writer_text(_error.writer, _error.saved_at, _writer),
         )
+        # Uyarı sayfanın altında kalır (telefonda ekran dışı); kısa bildirim hemen görünür.
+        st.toast("⚠️ Kayıt yapılmadı: bu ay başka bir yerde değiştirilmiş. Ayrıntı sayfanın altında.", icon="⚠️")
     elif _result == "kilitli":
         kaydi_durdur(st.session_state, (yil, ay), "kilitli")
         update_persistence_feedback(
