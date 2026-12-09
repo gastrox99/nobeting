@@ -220,6 +220,19 @@ class TestValidateInputs(unittest.TestCase):
         self.assertFalse(is_valid)
         self.assertTrue(any("50" in e for e in errors))
 
+    def test_cok_uzun_ad(self):
+        # K15/R12: 255+ karakterli ad veritabanında kaydı bozuyordu; baştan açık mesajla reddedilir.
+        is_valid, errors, _ = validate_inputs(**self._base_params(isimler=["A" * 300, "Mehmet"]))
+        self.assertFalse(is_valid)
+        self.assertTrue(any("60 karakter" in e for e in errors))
+        is_valid, errors, _ = validate_inputs(**self._base_params(isimler=["A" * 60, "Mehmet"]))
+        self.assertTrue(is_valid, errors)
+
+    def test_tire_adi_reddedilir(self):
+        is_valid, errors, _ = validate_inputs(**self._base_params(isimler=["-", "Mehmet"]))
+        self.assertFalse(is_valid)
+        self.assertTrue(any('"-"' in e for e in errors))
+
     def test_yinelenen_isim(self):
         is_valid, errors, _ = validate_inputs(**self._base_params(isimler=["Ali", "Ali", "Mehmet"]))
         self.assertFalse(is_valid)

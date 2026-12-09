@@ -2215,6 +2215,12 @@ def validate_inputs(isimler, yil, ay, gun_sayisi, tatil_gunleri, nobet_ucreti, m
     elif len(isimler) > 50:
         errors.append("❌ Maksimum 50 kişi ekleyebilirsiniz")
 
+    # Ad uzunluğu (veritabanı sütunu 255 karakter; makul sınır 60)
+    if any(len(str(isim)) > 60 for isim in isimler):
+        errors.append("❌ Bir ad en fazla 60 karakter olabilir")
+    if any(str(isim).strip() == "-" for isim in isimler):
+        errors.append("❌ Ad \"-\" olamaz (listede boş gün işareti)")
+
     # Yinelenen isim kontrolü
     if len(isimler) != len(set(isimler)):
         errors.append("❌ Aynı isimde 2 kişi olamaz")
