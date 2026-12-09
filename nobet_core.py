@@ -983,6 +983,56 @@ def normalize_role_places(text):
     return {"names": names, "groups": groups, "total": len(names), "notes": notes}
 
 
+def place_of_role(role, groups):
+    """Yuvanın ("AYB 2") görev yerini ("AYB") verir; yuvası olmayan ad aynen döner."""
+    for place, slots in groups or []:
+        if role in slots:
+            return place
+    return role
+
+
+def place_values(row, groups):
+    """Satırdaki kişileri yer yer toplar: [("AYB", ["Ali", "Can"]), ("GYB", ["Su"])]. Boş yuvalar atlanır."""
+    out = []
+    for place, slots in groups:
+        people = [row.get(slot) for slot in slots if row.get(slot) not in (None, "", "-")]
+        if people:
+            out.append((place, people))
+    return out
+
+
+def place_table_row(row, groups):
+    """Paylaşım tablosu satırı: yuvalar yerde birleşir {"AYB": "Ali, Can", "GYB": "Su"}; boş yer "-"."""
+    out = {}
+    for place, slots in groups:
+        people = [row.get(slot) for slot in slots if row.get(slot) not in (None, "", "-")]
+        out[place] = ", ".join(people) if people else row.get(slots[0], "-") if len(slots) == 1 else "-"
+    return out
+
+
+def infer_place_groups(role_names):
+    """Yer bilgisi saklanmadığı için ("AYB 1", "AYB 2" …) ardışık numaralı yuvaları yere toplar.
+
+    Kayıtlı çizelgede yalnız sütun adları var; "X 1, X 2, …" diye 1'den ardışık giden iki ya da
+    daha çok sütun tek yer ("X") sayılır. Diğer adlar kendi başına bir yerdir.
+    """
+    roles = list(role_names)
+    groups, i = [], 0
+    while i < len(roles):
+        base, _, number = roles[i].rpartition(" ")
+        if base and number == "1":
+            run = [roles[i]]
+            while i + len(run) < len(roles) and roles[i + len(run)] == f"{base} {len(run) + 1}":
+                run.append(roles[i + len(run)])
+            if len(run) > 1:
+                groups.append((base, run))
+                i += len(run)
+                continue
+        groups.append((roles[i], [roles[i]]))
+        i += 1
+    return groups
+
+
 def collapse_place_columns(df, groups):
     """Çok kişilik yerin yuva sütunlarını ("AYB 1…AYB 5") yerin tek toplam sütununa indirir."""
     out = df.copy()
@@ -2489,7 +2539,7 @@ def _row_day_and_weekday(row):
     return (parsed["day"] if parsed else None), weekday
 
 
-def build_share_text(rows, role_names, yil, ay, special_days=()):
+def build_share_text(rows, role_names, yil, ay, special_days=(), gruplar=None):
     """WhatsApp'a yapıştırmaya hazır günlük liste."""
     special = set(special_days)
     lines = [f"📅 {TR_AY_ADLARI[ay]} {yil} Nöbet Listesi", ""]
@@ -2498,10 +2548,16 @@ def build_share_text(rows, role_names, yil, ay, special_days=()):
         label = f"{day} {TR_AY_ADLARI[ay]} {weekday}".strip() if day else str(row.get("Tarih", ""))
         if day in special:
             label = f"*{label}*"
-        parts = [
-            f"{role}: {row.get(role)}" for role in role_names
-            if row.get(role) not in (None, "", "-")
-        ]
+        if gruplar:
+            # Yuvası olmayan sütunlar ("Ek 1": görev sayısından fazla nöbetçi) kendi adıyla yazılır.
+            covered = {slot for _, slots in gruplar for slot in slots}
+            full = list(gruplar) + [(role, [role]) for role in role_names if role not in covered]
+            parts = [f"{place}: {', '.join(people)}" for place, people in place_values(row, full)]
+        else:
+            parts = [
+                f"{role}: {row.get(role)}" for role in role_names
+                if row.get(role) not in (None, "", "-")
+            ]
         lines.append(f"{label} — {' · '.join(parts) if parts else 'boş'}")
     return "\n".join(lines)
 
@@ -2715,7 +2771,7 @@ def shared_day_states(rows, yil, ay, today):
     return states
 
 
-def on_duty_summary(rows, role_names, yil, ay, today):
+def on_duty_summary(rows, role_names, yil, ay, today, gruplar=None):
     """Bugün ve yarın nöbetçi olanlar: [("Bugün", "Ali (AYB) · Ayşe (GYB)"), ...].
 
     Yalnızca bu ayın satırlarındaki günler yazılır; nöbetçisi olmayan gün "boş".
@@ -2735,7 +2791,7 @@ def on_duty_summary(rows, role_names, yil, ay, today):
             value = row.get(role)
             if value in (None, "", "-"):
                 continue
-            parts.append(str(value) if role == "Nöbetçiler" else f"{value} ({role})")
+            parts.append(str(value) if role == "Nöbetçiler" else f"{value} ({place_of_role(role, gruplar)})")
         found[row_date] = " · ".join(parts) or "boş"
     return [(wanted[d], found[d]) for d in sorted(found)]
 
@@ -2802,7 +2858,7 @@ def next_shift(periods, person, today):
                 continue
             found = {
                 "date": row_date,
-                "roles": mine,
+                "roles": list(dict.fromkeys(place_of_role(r, infer_place_groups(roles)) for r in mine)),
                 "partners": [n for n in together if n != person],
             }
     return found
@@ -2917,7 +2973,7 @@ def _ics_fold(line):
     return "\r\n ".join(out)
 
 
-def build_person_ics(person, rows, role_names, yil, ay):
+def build_person_ics(person, rows, role_names, yil, ay, gruplar=None):
     """Kişinin nöbetlerini telefon takvimine eklenecek .ics olarak üretir.
 
     Her nöbet tüm gün etkinliğidir; başlıkta ve açıklamada görev yeri (birim)
@@ -2945,9 +3001,9 @@ def build_person_ics(person, rows, role_names, yil, ay):
         except ValueError:
             continue
         end = date.fromordinal(start.toordinal() + 1)
-        unit = ", ".join(roles)
+        unit = ", ".join(dict.fromkeys(place_of_role(role, gruplar) for role in roles))
         partners = [
-            f"{row.get(role)} ({role})" for role in role_names
+            f"{row.get(role)} ({place_of_role(role, gruplar)})" for role in role_names
             if role not in roles and row.get(role) not in (None, "", "-")
         ]
         description = f"Görev yeri: {unit}"
