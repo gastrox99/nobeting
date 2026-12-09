@@ -163,3 +163,56 @@ def test_talep_durumunda_ad_isaretleri_duz_yazi_kalir():
     assert md_kacis("[x](http://a)") == r"\[x\]\(http://a\)"
     assert md_kacis("$a$") == r"\$a\$"
     assert md_kacis("Ayşe Nur") == "Ayşe Nur"
+
+
+def _toplu_onay_uygulamasi(istekler, kararlar):
+    # Geçmiş ay kilitli olduğundan Aralık 2026 (kilitsiz) kullanılır.
+    import nobet_core
+    from test_bozuk_kayit import _app
+    sutunlar = list(nobet_core.build_gun_detaylari(2026, 12, 31, set()))
+
+    def yukle(name, year, month, raise_on_error=False, owner="", version_out=None, **kwargs):
+        if version_out is not None:
+            version_out["version"] = "h:temiz"
+        kayit = pd.DataFrame(False, index=["Ali", "Ayşe", "Can"], columns=sutunlar)
+        return ["Ali", "Ayşe", "Can"], kayit, None, {"locked": [], "hidden": {}}, None
+    at, patches = _app(
+        yukle, lambda *a, **k: True, team="Ali, Ayşe, Can",
+        list_team_requests=lambda *a, **k: [dict(r, created_tr=None) for r in istekler],
+        decide_team_request=lambda owner, rid, durum, days=None: kararlar.append((rid, durum)) or True,
+        get_share_link=lambda *a: "tok123",
+    )
+    at.session_state["ay_val"] = 12
+    return at, patches
+
+
+def test_hepsini_onayla_tum_bekleyenleri_tek_adimda_isler():
+    from test_bozuk_kayit import _stop
+    istekler = [dict(_istek(k, 2026, 12), id=i, days={"tercih": [3]}) for i, k in enumerate(["Ali", "Ayşe", "Can"], 1)]
+    kararlar = []
+    at, patches = _toplu_onay_uygulamasi(istekler, kararlar)
+    try:
+        at.run()
+        assert [e.value for e in at.exception] == []
+        dugme = next(b for b in at.button if b.label == "✅ Hepsini onayla (3)")
+        dugme.click()
+        at.run()
+        assert [e.value for e in at.exception] == []
+        pref = at.session_state["pref_df"]
+        sutun = next(c for c in pref.columns if c.startswith("3 "))
+        assert all(pref.at[k, sutun] != 0 for k in ["Ali", "Ayşe", "Can"])
+        assert sorted(kararlar) == [(1, "approved"), (2, "approved"), (3, "approved")]
+    finally:
+        _stop(patches)
+
+
+def test_tek_talepte_hepsini_onayla_dugmesi_yok():
+    from test_bozuk_kayit import _stop
+    at, patches = _toplu_onay_uygulamasi([dict(_istek("Ali", 2026, 12), days={"tercih": [3]})], [])
+    try:
+        at.run()
+        assert [e.value for e in at.exception] == []
+        assert not [b for b in at.button if "Hepsini onayla" in b.label]
+        assert any(b.label == "✅ Onayla" for b in at.button)
+    finally:
+        _stop(patches)

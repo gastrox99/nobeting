@@ -129,6 +129,32 @@ def _approve(owner, request, person, save_undo_state):
     st.toast(f"{person} talebi onaylandı ({_changed} gün işlendi).", icon="✅")
 
 
+def _approve_all(owner, items, save_undo_state):
+    """Bu ayın tüm bekleyen taleplerini tek adımda onaylar (tek geri alma noktası, tek kayıt).
+    Ekran çizildikten sonra değişen talep atlanır; kalanlar onaylanır."""
+    st.session_state[_OPEN_KEY] = True
+    st.session_state.pop(_ALL_CACHE_KEY, None)
+    _now = {_r["id"]: _r for _r in _all_requests(owner)}
+    _fresh = [(_r, _p) for _r, _p in items
+              if _now.get(_r["id"], {}).get("status") == "pending" and _now[_r["id"]]["days"] == _r["days"]]
+    if len(_fresh) < len(items):
+        st.toast("Bazı talepler az önce değişti; listedeki yeni hâllerine bakın.", icon="⚠️")
+    if not _fresh:
+        return
+    save_undo_state()
+    _applied = 0
+    for _r, _p in _fresh:
+        st.session_state.pref_df, _changed = apply_team_request(st.session_state.pref_df, _p, _r["days"])
+        if _changed:
+            _applied += _changed
+            st.session_state.save_preferences_now = True
+            st.session_state.setdefault(_APPROVED_KEY, []).append((_r["id"], _r["year"], _r["month"], _r["days"]))
+        else:
+            decide_team_request(owner, _r["id"], "approved", days=_r["days"])
+    st.session_state.pop(_ALL_CACHE_KEY, None)
+    st.toast(f"{len(_fresh)} talep onaylandı ({_applied} gün işlendi).", icon="✅")
+
+
 def _reject(owner, request):
     st.session_state[_OPEN_KEY] = True
     if not decide_team_request(owner, request["id"], "rejected", days=request["days"]):
@@ -201,6 +227,11 @@ def render_team_requests(owner, yil, ay, isimler, save_undo_state):
         _blocked = st.session_state.get("autosave_blocked_period") == (yil, ay) or bool(st.session_state.get("ay_kilitli"))
         if not _here:
             st.caption("Bu ay için bekleyen talep yok.")
+        _onaylanabilir = [(_r, resolve_alias(_r["person"], st.session_state.get("name_aliases"), isimler)) for _r in _here]
+        _onaylanabilir = [(_r, _p) for _r, _p in _onaylanabilir if _p in isimler]
+        if len(_onaylanabilir) > 1:
+            st.button(f"✅ Hepsini onayla ({len(_onaylanabilir)})", key="talep_hepsini_onayla", disabled=_blocked,
+                      width="stretch", on_click=_approve_all, args=(owner, _onaylanabilir, save_undo_state))
         for _r in _here:
             _person = resolve_alias(_r["person"], st.session_state.get("name_aliases"), isimler)
             _known = _person in isimler
