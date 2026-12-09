@@ -1901,8 +1901,14 @@ def merge_app_settings(base, mine, theirs):
         if key in source:
             merged[key] = source[key]
     merged.update(period_merged)
+    # Aylık kayıtları ve üst düzey kopyalarını oturuma adopt_period_records alır; bunlar
+    # ayrıca bildirilmez (yoksa yalnız başka aya bakan cihaz öbürünün kaydını durdururdu).
+    periodic = {
+        key for top, by_key in PERIODIC_SETTINGS.items() if isinstance(merged.get(by_key), dict)
+        for key in (top, by_key)
+    }
     adopt = {
-        key: merged[key] for key in theirs_changed - mine_changed - set(SETTINGS_VIEW_KEYS)
+        key: merged[key] for key in theirs_changed - mine_changed - set(SETTINGS_VIEW_KEYS) - periodic
         if key in merged
     }
     return merged, adopt
