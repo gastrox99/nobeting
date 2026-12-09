@@ -192,7 +192,7 @@ from nobet_stil import GLOBAL_CSS, contrast_css, ui_colors
 from nobet_durum import apply_renames, render_recent_errors, save_undo_state
 from nobet_paylasim import render_shared_view
 from nobet_disa_aktar import render_excel_import, render_toolbar
-from nobet_yedek import render_backup_section, run_requested_snapshot, take_daily_snapshot
+from nobet_yedek import finish_daily_snapshot, render_backup_section, run_requested_snapshot, take_daily_snapshot
 from nobet_tablo import render_grid_tab
 from nobet_takvim import render_calendar_tab
 from nobet_analiz import render_analysis_tab
@@ -1135,6 +1135,8 @@ if _settings_conflict:
 # --- YEDEK: tüm aylar ve ayarlar tek dosyada; aynı dosyadan geri yükleme (nobet_yedek.py) ---
 # Ekip varken bölüm sayfanın altında, Yedekle tuşunun yanında çizilir.
 if not isimler:
+    if _db_ready and is_database_configured():
+        take_daily_snapshot(current_owner)  # günlük kopya ekip boşken de alınır
     if _db_ready:
         with _badge_slot.container():
             render_pending_badge(current_owner, yil, ay)
@@ -1381,6 +1383,12 @@ if _schedule_corrupt and _schedule_corrupt.get("period") == (yil, ay):
         _corrupt_labels(_schedule_corrupt["fields"]),
         _accept_corrupt_schedule,
     )
+# Günlük otomatik kopya: veritabanının ücretsiz planında geri dönüş yalnızca
+# son birkaç saate yetiyor; günün ilk açılışında tüm veri saklanır
+# (testlerdeki sahte veritabanında atlanır). Ay okunduktan hemen sonra arka
+# planda başlar: ilk açılışta ~1,7 sn sürüyor, sayfa onu beklemez; sayfanın
+# ilerisinde hata çıksa da kopya alınır.
+_daily_thread = take_daily_snapshot(current_owner) if _db_ready and is_database_configured() else None
 
 if 'cached_rows_liste' not in st.session_state: st.session_state.cached_rows_liste = None
 if 'cached_role_schedule' not in st.session_state: st.session_state.cached_role_schedule = None
@@ -2289,12 +2297,7 @@ if _uygun_sutun is not None and _uygun_sutun in edited_df.columns:
         st.session_state.get("person_limits", {}), st.session_state.get("forbidden_pairs", []), prev_last_shift)
 if _db_ready:
     render_year_summary(current_owner, yil, isimler, st.session_state.get("holidays_by_period", {}))
-# Günlük otomatik kopya: veritabanının ücretsiz planında geri dönüş yalnızca
-# son birkaç saate yetiyor; günün ilk açılışında tüm veri saklanır
-# (testlerdeki sahte veritabanında atlanır). Sayfanın sonunda: ilk açılışta
-# ~1,7 sn sürüyor, sayfanın geri kalanı onu beklemesin.
-if _db_ready and is_database_configured():
-    take_daily_snapshot(current_owner)
+finish_daily_snapshot(_daily_thread)
 
 _render_version_footer()
 _olcum = end_run_connection()

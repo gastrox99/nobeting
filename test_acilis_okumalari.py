@@ -164,9 +164,11 @@ def test_yedek_indirme_dosyasi_tiklaninca_okunur(monkeypatch):
         nobet_yedek._snapshot_bytes(6, "ali@example.com")
 
 
-def test_gunluk_yedek_sayfa_cizildikten_sonra_alinir_liste_bir_kez_okunur():
+def test_gunluk_yedek_arka_planda_alinir_sayfa_beklemez():
     # 30 Kasım 2026: günün ilk açılışında yedek (~1,7 sn) tablonun hemen altında alınıyordu;
-    # araç çubuğu, Yedek bölümü, Analiz ve yıllık özet onu bekliyordu. Yedek listesi de iki kez okunuyordu.
+    # araç çubuğu, Yedek bölümü, Analiz ve yıllık özet onu bekliyordu (#199 sayfa sonuna aldı).
+    # 9 Aralık 2026 (K3c): sayfa sonunda hatalı sayfada hiç alınmıyordu; artık arka planda alınır.
+    import threading
     olaylar = []
 
     def auto_saved(*a, **k):
@@ -174,11 +176,11 @@ def test_gunluk_yedek_sayfa_cizildikten_sonra_alinir_liste_bir_kez_okunur():
         return ({}, {}) if k.get("include_preferences") else {}
 
     def liste(**k):
-        olaylar.append("liste")
+        olaylar.append("arka liste" if threading.current_thread().name == "gunluk-yedek" else "liste")
         return []
 
     def export(owner=""):
-        olaylar.append("yedek")
+        olaylar.append("arka yedek" if threading.current_thread().name == "gunluk-yedek" else "yedek")
         return {"team": "Ali"}, []
 
     at, patches = _app(lambda *a, **k: (None, None, None, None, None), lambda *a, **k: True, team=TEAM,
@@ -193,6 +195,6 @@ def test_gunluk_yedek_sayfa_cizildikten_sonra_alinir_liste_bir_kez_okunur():
         assert [e.value for e in at.exception] == []
     finally:
         _stop(patches)
-    assert olaylar.count("yedek") == 1 and olaylar.count("liste") == 1
-    # Yıllık özet (sayfanın en altı) yedekten önce okunur.
-    assert olaylar.index("yedek") > max(i for i, o in enumerate(olaylar) if o == "aylar")
+    # Yedek sayfanın iş parçacığında değil, arka planda bir kez alınır; sayfa yedek listesini bir kez okur.
+    assert olaylar.count("arka yedek") == 1 and "yedek" not in olaylar
+    assert olaylar.count("liste") == 1 and olaylar.count("arka liste") == 1

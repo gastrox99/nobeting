@@ -4,6 +4,7 @@
 Uygulamadaki yedekler her ay için tektir; geri yüklemeden önce mevcut hâlin
 kopyası alınır. Ayrıca günün ilk açılışında tüm verinin kopyası alınır (son 7 gün).
 """
+import threading
 from functools import partial
 
 import streamlit as st
@@ -50,13 +51,8 @@ def mark_backup_downloaded():
     st.session_state.pop("backup_bytes", None)
 
 
-def take_snapshot(reason, current_owner, period=None, slot=(0, 0)):
-    """Veritabanındaki veriyi uygulamada saklar; özet döner, veri yoksa None.
-
-    ``period`` (yıl, ay) verilirse yalnızca o ayın çizelgesi o ayın tek
-    yedeği olarak saklanır; verilmezse tüm veri ``slot`` (yıl, ay) yerine
-    saklanır (geri yükleme öncesi kopya, günlük kopya).
-    """
+def _save_snapshot(reason, current_owner, period, slot):
+    """take_snapshot'ın veritabanı kısmı (session_state'e dokunmaz; arka planda da çalışır)."""
     _settings_sn, _schedules_sn = export_owner_data(owner=current_owner)
     _bk = build_backup(_settings_sn, _schedules_sn)
     if period is not None:
@@ -69,6 +65,19 @@ def take_snapshot(reason, current_owner, period=None, slot=(0, 0)):
         current_owner, _year_sn, _month_sn, now_tr().strftime("%Y-%m-%d %H:%M"), reason,
         _summary_sn, backup_to_bytes(_bk).decode("utf-8"),
     )
+    return _summary_sn
+
+
+def take_snapshot(reason, current_owner, period=None, slot=(0, 0)):
+    """Veritabanındaki veriyi uygulamada saklar; özet döner, veri yoksa None.
+
+    ``period`` (yıl, ay) verilirse yalnızca o ayın çizelgesi o ayın tek
+    yedeği olarak saklanır; verilmezse tüm veri ``slot`` (yıl, ay) yerine
+    saklanır (geri yükleme öncesi kopya, günlük kopya).
+    """
+    _summary_sn = _save_snapshot(reason, current_owner, period, slot)
+    if _summary_sn is None:
+        return None
     # Günlük kopya bir tıklamayla aynı çalışmada alınabilir: seçili yedek
     # sıfırlanıp "Bu yedeğe dön" başka bir yedeği yüklemesin.
     _stale = ("backup_snapshots",) if reason == SNAPSHOT_DAILY else (
@@ -80,28 +89,46 @@ def take_snapshot(reason, current_owner, period=None, slot=(0, 0)):
 
 
 def take_daily_snapshot(current_owner):
-    """Günün ilk açılışında tüm verinin kopyasını alır; haftanın her günü için
-    tek kopya olduğundan son 7 gün saklanır.
+    """Günün ilk açılışında tüm verinin kopyasını arka planda alır; haftanın her
+    günü için tek kopya olduğundan son 7 gün saklanır.
 
-    Alınamazsa kullanıcıyı rahatsız etmez (hata kaydına yazılır), sonraki
-    açılışta yeniden dener. Okunamayan kayıt yalnızca ekrandaki ay ve ayarlar
-    için bilinir; başka bir aydaki bozuk alan kopyada boş görünür.
+    Sayfa kopyayı beklemez; sayfada sonradan hata çıksa da kopya alınır.
+    Başlayan iş parçacığını döner (yoksa None); sayfa sonunda
+    finish_daily_snapshot'a verilir. Alınamazsa kullanıcıyı rahatsız etmez
+    (hata kaydına yazılır), sonraki açılışta yeniden dener. Okunamayan kayıt
+    yalnızca ekrandaki ay ve ayarlar için bilinir; başka bir aydaki bozuk alan
+    kopyada boş görünür.
     """
     _today = now_tr().date()
     if st.session_state.get("daily_snapshot_checked") == _today:
-        return
+        return None
     if st.session_state.get("schedule_corrupt") or st.session_state.get("settings_corrupt"):
         # Okunamayan kayıt düzeltilmeden sağlam bir günün kopyasının yerine geçmesin.
-        return
+        return None
     st.session_state.daily_snapshot_checked = _today
-    try:
-        _snaps = st.session_state.get("backup_snapshots")
-        if _snaps is None:
-            _snaps = st.session_state.backup_snapshots = list_backup_snapshots(owner=current_owner)
-        if daily_snapshot_due(_snaps, _today):
-            take_snapshot(SNAPSHOT_DAILY, current_owner, slot=(0, _today.isoweekday()))
-    except Exception as _error:
-        log_unexpected("Günlük yedek", _error)
+    _snaps = st.session_state.get("backup_snapshots")
+
+    def _work():
+        try:
+            _list = _snaps if _snaps is not None else list_backup_snapshots(owner=current_owner)
+            if daily_snapshot_due(_list, _today):
+                _thread.saved = _save_snapshot(SNAPSHOT_DAILY, current_owner, None, (0, _today.isoweekday())) is not None
+        except Exception as _error:
+            log_unexpected("Günlük yedek", _error)
+
+    _thread = threading.Thread(target=_work, name="gunluk-yedek", daemon=True)
+    _thread.saved = False
+    _thread.start()
+    return _thread
+
+
+def finish_daily_snapshot(thread):
+    """Sayfa sonu: kopya alındıysa yedek listesi sonraki çalışmada yeniden okunur."""
+    if thread is None:
+        return
+    thread.join(timeout=30)
+    if thread.saved:
+        st.session_state.pop("backup_snapshots", None)
 
 
 def run_requested_snapshot(current_owner, yil, ay):

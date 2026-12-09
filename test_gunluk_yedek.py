@@ -17,7 +17,7 @@ def test_gunluk_kopya_bugun_alinmadiysa_gerekir():
     assert not daily_snapshot_due([{"reason": SNAPSHOT_DAILY, "created_tr": "2026-10-27 00:05"}], today)
 
 
-def _run_app(snapshots, runs=2, now=None, **extra):
+def _run_app(snapshots, runs=2, now=None, team="Ali, Ayşe", page_error=False, **extra):
     import streamlit
     from streamlit.testing.v1 import AppTest
 
@@ -44,20 +44,34 @@ def _run_app(snapshots, runs=2, now=None, **extra):
     streamlit.cache_resource.clear()
     try:
         at = AppTest.from_file(str(Path(__file__).with_name("nobet.py")), default_timeout=120)
-        at.session_state["isimler_text"] = "Ali, Ayşe"
+        at.session_state["isimler_text"] = team
         at.session_state["storage_init"] = {}
         at.session_state["yil_val"], at.session_state["ay_val"] = 2026, 10
         for _ in range(runs):
-            at.run()
-            assert not at.exception, at.exception
+            if page_error:
+                # K3c: sayfanın ortasında (Analiz) kod hatası.
+                with patch("nobet_core.preference_summary", side_effect=RuntimeError("deneme hatası")):
+                    at.run()
+                assert at.exception
+            else:
+                at.run()
+                assert not at.exception, at.exception
         if now is not None:
             with patch("nobet_core.now_tr", return_value=now), patch("nobet_yedek.now_tr", return_value=now):
                 at.run()
+        _wait_daily_thread()
     finally:
         for item in reversed(patches):
             item.stop()
         streamlit.cache_resource.clear()
     return saved
+
+
+def _wait_daily_thread():
+    import threading
+    for thread in threading.enumerate():
+        if thread.name == "gunluk-yedek":
+            thread.join(timeout=30)
 
 
 def _today():
@@ -93,3 +107,14 @@ def test_kopya_alinamazsa_uygulama_calismaya_devam_eder():
     errors = []
     assert _run_app([], export_owner_data=fail, log_unexpected=lambda action, exc: errors.append(action)) == []
     assert errors == ["Günlük yedek"]
+
+
+def test_sayfa_ortasinda_hata_olsa_da_gunluk_kopya_alinir():
+    # K3c: #199 kopyayı sayfa sonuna aldığından hatalı sayfada hiç alınmıyordu.
+    saved = _run_app([], page_error=True)
+    assert [(s[1], s[4]) for s in saved] == [(0, SNAPSHOT_DAILY)]
+
+
+def test_ekip_bosken_de_gunluk_kopya_alinir():
+    saved = _run_app([], team="")
+    assert [(s[1], s[4]) for s in saved] == [(0, SNAPSHOT_DAILY)]
