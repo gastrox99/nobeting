@@ -49,6 +49,8 @@ _GRID_CSS = """
 # Dokunuşlar sırayla biriktirilir ve her seferinde hepsi gönderilir: önceki çizim
 # sürerken gelen dokunuş kaybolmaz. Sunucu son gelen listedeki kimlikleri ("done")
 # geri yollar; onlar listeden düşer. Yanıt gelmezse 2,5 sn sonra yeniden gönderilir.
+# Parmak hücreye basılıyken tablo baştan çizilirse basılan düğme yerinden sökülür ve
+# tarayıcı tıklamayı göndermez; bu yüzden basılıyken gelen çizim bırakılana kadar bekler.
 _GRID_JS = """
 export default function (component) {
   const { parentElement, data, setTriggerValue } = component;
@@ -69,6 +71,14 @@ export default function (component) {
     host.appendChild(root);
     host.__pending = [];
     host.__seq = 0;
+    host.__pressedAt = 0;
+    const release = () => setTimeout(() => {
+      host.__pressedAt = 0;
+      if (host.__repaint) { host.__repaint = false; host.__paint(); }
+    }, 0);
+    root.addEventListener('pointerdown', () => { host.__pressedAt = Date.now(); });
+    root.addEventListener('pointerup', release);
+    root.addEventListener('pointercancel', release);
     root.addEventListener('click', (event) => {
       const button = event.target.closest('button[data-i]');
       if (!button) return;
@@ -88,16 +98,22 @@ export default function (component) {
   }
   const done = new Set(data.done || []);
   host.__pending = host.__pending.filter((t) => !done.has(t.id) && t.mode === data.mode && samePeriod(t));
-  if (root.__html !== data.html) {
-    root.innerHTML = data.html;
-    root.__html = data.html;
-  }
-  for (const t of host.__pending) {
-    const i = data.people.indexOf(t.p);
-    const j = data.cols.indexOf(t.c);
-    const button = root.querySelector('button[data-i="' + i + '"][data-j="' + j + '"]');
-    if (button) button.classList.add('grid-bekliyor');
-  }
+  host.__paint = () => {
+    const cur = host.__nobet.data;
+    if (root.__html !== cur.html) {
+      root.innerHTML = cur.html;
+      root.__html = cur.html;
+    }
+    for (const t of host.__pending) {
+      const i = cur.people.indexOf(t.p);
+      const j = cur.cols.indexOf(t.c);
+      const button = root.querySelector('button[data-i="' + i + '"][data-j="' + j + '"]');
+      if (button) button.classList.add('grid-bekliyor');
+    }
+  };
+  // Bırakılmayan basış (parmak pencere dışında kalmış olabilir) çizimi 1,5 sn'den fazla tutmaz.
+  if (Date.now() - host.__pressedAt < 1500) host.__repaint = true;
+  else host.__paint();
   if (!host.__pending.length) clearTimeout(host.__timer);
 }
 """
