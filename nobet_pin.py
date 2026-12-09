@@ -9,6 +9,7 @@ import hashlib
 import hmac
 import re
 import secrets
+import threading
 
 import streamlit as st
 
@@ -55,15 +56,17 @@ class PinSiniri:
 
     ``bekleme`` tek süre ya da süreler dizisidir (saniye): her yeni kilit sıradaki
     süreyi kullanır, dizi bitince son süre tekrarlar. Doğru giriş başa döndürür.
+    Deneme doğrulanmadan ÖNCE ``dene`` ile sayılır: aynı anda gelen denemeler
+    doğrulamayı beklemeden sayılır, kilit sınırı aşılmaz.
     """
 
     def __init__(self, limit=5, bekleme=300):
         self.limit = limit
         self.beklemeler = tuple(bekleme) if isinstance(bekleme, (tuple, list)) else (bekleme,)
         self._durum = {}
+        self._kilit = threading.Lock()
 
-    def kalan(self, anahtar, simdi):
-        """Kilit varsa kalan saniye, yoksa 0."""
+    def _kalan(self, anahtar, simdi):
         yanlis, kilit_bitis, kilit_sayisi = self._durum.get(anahtar, (0, 0, 0))
         if kilit_bitis and simdi >= kilit_bitis:
             # Kilit bitti: deneme hakları yenilenir, kaçıncı kilit olduğu unutulmaz.
@@ -71,18 +74,29 @@ class PinSiniri:
             return 0
         return max(0, int(kilit_bitis - simdi + 0.999)) if kilit_bitis else 0
 
-    def basarisiz(self, anahtar, simdi):
-        self.kalan(anahtar, simdi)  # süresi dolmuş kilit önce kapanır
-        yanlis, _, kilit_sayisi = self._durum.get(anahtar, (0, 0, 0))
-        yanlis += 1
-        if yanlis >= self.limit:
-            sure = self.beklemeler[min(kilit_sayisi, len(self.beklemeler) - 1)]
-            self._durum[anahtar] = (yanlis, simdi + sure, kilit_sayisi + 1)
-        else:
-            self._durum[anahtar] = (yanlis, 0, kilit_sayisi)
+    def kalan(self, anahtar, simdi):
+        """Kilit varsa kalan saniye, yoksa 0."""
+        with self._kilit:
+            return self._kalan(anahtar, simdi)
+
+    def dene(self, anahtar, simdi):
+        """Kilitliyse kalan saniyeyi verir (deneme sayılmaz). Değilse denemeyi sayar ve 0 verir;
+        doğruysa ``basarili`` çağrılır, değilse sayılmış kalır."""
+        with self._kilit:
+            if bekle := self._kalan(anahtar, simdi):
+                return bekle
+            yanlis, _, kilit_sayisi = self._durum.get(anahtar, (0, 0, 0))
+            yanlis += 1
+            if yanlis >= self.limit:
+                sure = self.beklemeler[min(kilit_sayisi, len(self.beklemeler) - 1)]
+                self._durum[anahtar] = (yanlis, simdi + sure, kilit_sayisi + 1)
+            else:
+                self._durum[anahtar] = (yanlis, 0, kilit_sayisi)
+            return 0
 
     def basarili(self, anahtar):
-        self._durum.pop(anahtar, None)
+        with self._kilit:
+            self._durum.pop(anahtar, None)
 
 
 def render_pin_yonetimi(isimler):

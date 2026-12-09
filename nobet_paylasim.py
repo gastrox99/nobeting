@@ -156,9 +156,19 @@ def _ucret_kilidi_acik(_owner, _person, _digest):
         _hatirlanan = st.context.cookies.get(_cookie)
     except Exception:
         _hatirlanan = None
-    if _token and (_acik.get(_person) == _token or (_hatirlanan and hmac.compare_digest(_hatirlanan, _token))):
+    # "Bu cihazda kilitle" sonrası çerez (bağlantı açılışında okunmuş) bu oturumda geçmez.
+    _kilitli = st.session_state.setdefault("paylasim_pin_kilitli", set())
+    if _person not in _kilitli and _token and (
+        _acik.get(_person) == _token or (_hatirlanan and hmac.compare_digest(_hatirlanan, _token))
+    ):
         _acik[_person] = _token
         return True
+    if _person in _kilitli:
+        st.html(
+            "<script>document.cookie = " + json.dumps(_cookie + "=")
+            + " + '; path=/; max-age=0; SameSite=Lax';</script>",
+            unsafe_allow_javascript=True,
+        )
     _yer = st.empty()
     with _yer.expander("🔒 Ücretim ve yıllık özetim", expanded=False):
         if not _digest:
@@ -176,8 +186,11 @@ def _ucret_kilidi_acik(_owner, _person, _digest):
             _gonder = st.form_submit_button("Aç", width="stretch")
         if not _gonder:
             return False
+        # Deneme doğrulamadan ÖNCE sayılır: aynı anda gelen denemeler kilidi aşamaz.
+        if _bekle := _siniri.dene(_anahtar, time.time()):
+            st.warning(_kilit_mesaji(_bekle))
+            return False
         if not pin_dogru(_pin, _digest):
-            _siniri.basarisiz(_anahtar, time.time())
             if _kalan := _siniri.kalan(_anahtar, time.time()):
                 st.warning(_kilit_mesaji(_kalan))
             else:
@@ -185,6 +198,7 @@ def _ucret_kilidi_acik(_owner, _person, _digest):
             return False
         _siniri.basarili(_anahtar)
         _acik[_person] = _token
+        _kilitli.discard(_person)
     # PIN kutusu doğru girişten hemen sonra kaybolur; çerez betiği ayrıca yazılır.
     _yer.empty()
     st.html(
@@ -193,6 +207,16 @@ def _ucret_kilidi_acik(_owner, _person, _digest):
         unsafe_allow_javascript=True,
     )
     return True
+
+
+def _cihazda_kilitle(_person):
+    """Ortak telefon/bilgisayarda ücret bir yıl açık kalmasın: bu oturumda ve çerezde kilitler."""
+    with st.form("pin_cihazda_kilitle", border=False):
+        _kilitle = st.form_submit_button("🔒 Ücreti bu cihazda kilitle", width="stretch")
+    if _kilitle:
+        st.session_state.paylasim_pin_acik.pop(_person, None)
+        st.session_state.paylasim_pin_kilitli.add(_person)
+        st.rerun()
 
 
 def render_shared_view(token, db_ready):
@@ -378,6 +402,7 @@ def _render_list(_owner, _year, _month, _person, _pin_digest=None):
     if _person and _ucret_kilidi_acik(_owner, _person, _pin_digest):
         _render_pay(_owner, _year, _month, _person, _rows, _roles)
         _render_my_year(_owner, _person, tuple(sorted(_updated)))
+        _cihazda_kilitle(_person)
     st.caption("Liste, liste sahibi değişiklik yaptıkça güncellenir.")
 
 
