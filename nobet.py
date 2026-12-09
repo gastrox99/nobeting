@@ -148,6 +148,7 @@ for _attempt in range(2):
             settings_difference_labels,
             writer_tag,
             conflict_writer_text,
+            md_kacis,
             persistence_fingerprint,
             build_schedule_analysis,
             changed_schedule_columns,
@@ -701,7 +702,7 @@ with (_settings_panel.container(key="ayarlar-icerik") if settings_expanded else 
         isimler = list(dict.fromkeys(_raw_isimler))
         if settings_expanded and len(isimler) < len(_raw_isimler):
             _dupes = sorted({x for x in _raw_isimler if _raw_isimler.count(x) > 1})
-            st.warning(f"⚠️ Birden fazla yazılan isim(ler) bir kez kullanıldı: **{', '.join(_dupes)}**")
+            st.warning(f"⚠️ Birden fazla yazılan isim(ler) bir kez kullanıldı: **{', '.join(md_kacis(_n) for _n in _dupes)}**")
         # Bir ismin yazımı düzeltilince o kişinin nöbetleri/tercihleri silinmesin.
         _seen_names = st.session_state.setdefault("seen_team_names", set(prev_isimler))
         _renames = detect_renames(
@@ -730,9 +731,9 @@ with (_settings_panel.container(key="ayarlar-icerik") if settings_expanded else 
             # Ekip başka yoldan değişti (yükleme, geri yükleme): soru geçersiz.
             st.session_state.pop("pending_rename", None)
         elif _pending_rename:
-            _pairs = ", ".join(f"**{_old}** yerine **{_new}**" for _old, _new in _pending_rename["renames"].items())
-            _olds = ", ".join(_pending_rename["renames"])
-            _news = ", ".join(_pending_rename["renames"].values())
+            _pairs = ", ".join(f"**{md_kacis(_old)}** yerine **{md_kacis(_new)}**" for _old, _new in _pending_rename["renames"].items())
+            _olds = ", ".join(md_kacis(_n) for _n in _pending_rename["renames"])
+            _news = ", ".join(md_kacis(_n) for _n in _pending_rename["renames"].values())
             with st.container(border=True, key="ad-degisikligi-sorusu"):
                 st.warning(f"✏️ Ekip tablosunda {_pairs} yazdınız. Aynı kişi mi?")
                 _q1, _q2, _q3 = st.columns(3)
@@ -976,7 +977,7 @@ with (_settings_panel.container(key="ayarlar-icerik") if settings_expanded else 
     st.session_state.forbidden_pairs = forbidden_pairs
     st.session_state.fp_unknown_names = _fp_unknown
     if settings_expanded and _fp_unknown:
-        st.warning(f"⚠️ Yasak çiftte ekip listesinde olmayan isim(ler): **{', '.join(_fp_unknown)}** — kısıtlama uygulanmayacak.")
+        st.warning(f"⚠️ Yasak çiftte ekip listesinde olmayan isim(ler): **{', '.join(md_kacis(_n) for _n in _fp_unknown)}** — kısıtlama uygulanmayacak.")
     # Birlikte nöbet isteyenler; aynı ikili yasaksa yasak geçerlidir.
     st.session_state.together_pairs = {
         _pair for _pair in parse_together_pairs(
@@ -999,7 +1000,7 @@ with (_settings_panel.container(key="ayarlar-icerik") if settings_expanded else 
     if settings_expanded and _lim_invalid_lines:
         st.warning(f"⚠️ {len(_lim_invalid_lines)} satır geçersiz format (doğru format: `İsim:min-max`) — atlandı.")
     if settings_expanded and _lim_unknown:
-        st.warning(f"⚠️ Kişisel limitte ekip listesinde olmayan isim(ler): **{', '.join(_lim_unknown)}** — limit uygulanmayacak.")
+        st.warning(f"⚠️ Kişisel limitte ekip listesinde olmayan isim(ler): **{', '.join(md_kacis(_n) for _n in _lim_unknown)}** — limit uygulanmayacak.")
     # Hata metinleri başka kullanıcıların adını içerebilir: yalnız yöneticiye.
     if settings_expanded and _db_ready and (
         not AUTH_ENABLED or current_owner == normalize_owner_email(os.getenv("ADMIN_EMAIL", ""))

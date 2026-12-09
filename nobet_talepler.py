@@ -4,7 +4,6 @@
 Link girişsiz olduğu için talepler çizelgeye doğrudan yazılmaz; liste sahibi
 burada onaylar (tercihlere işlenir) ya da reddeder; sonuç talep sahibine paylaşım linkinde görünür.
 """
-import re
 import time
 
 import streamlit as st
@@ -14,6 +13,7 @@ from nobet_core import (
     TR_AY_ADLARI,
     apply_team_request,
     escape_html,
+    md_kacis,
     resolve_alias,
     team_request_summary,
 )
@@ -30,11 +30,6 @@ _OPEN_KEY = "team_requests_open"
 def _requests(owner):
     """Bekleyen talepler; tüm taleplerle aynı okumadan süzülür (açılışta bir bağlantı az)."""
     return [_r for _r in _all_requests(owner) if _r["status"] == "pending"]
-
-
-def md_kacis(metin):
-    """Kişi adındaki Markdown işaretleri (**, [..](..), $..$ vb.) düz yazı kalsın."""
-    return re.sub(r"([\\`*_{}\[\]()#+!|~<>$&])", r"\\\1", str(metin))
 
 
 def talep_durumu(isimler, requests, yil, ay, aliases=None):

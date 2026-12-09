@@ -221,3 +221,16 @@ def test_excel_okuma_motoru_sabit_pandas_uyarisi_yok():
     with warnings.catch_warnings():
         warnings.simplefilter("error", pd.errors.Pandas4Warning)
         assert read_uzman_excel(_uzman_excel(["01.08.2026"]), 2026, 8)[0] == {1: ("A1", "B1")}
+
+
+def test_excel_uyarisinda_ad_duz_yazi_kalir(monkeypatch):
+    """Excel'den gelen ad **kalın**, [bağlantı](..) ya da $formül$ olarak yorumlanmamalı."""
+    import nobet_disa_aktar
+    from streamlit.testing.v1 import AppTest
+    monkeypatch.setattr(nobet_disa_aktar, "load_uzman_list",
+                        lambda owner, yil, ay: ("u.xlsx", {1: ("Zeynep **kalın** $5", "Kemal $3")}))
+    at = AppTest.from_function(_kayitli_liste_uygulamasi, default_timeout=60)
+    at.session_state["personel_text"] = "Ayşe Yılmaz;Burak Demir"
+    at.run()
+    uyari = [w.value for w in at.warning if "Personel listesinde bulunamadı" in w.value]
+    assert uyari and r"Zeynep \*\*kalın\*\* \$5" in uyari[0] and r"Kemal \$3" in uyari[0]

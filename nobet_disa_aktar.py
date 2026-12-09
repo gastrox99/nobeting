@@ -37,9 +37,13 @@ from nobet_core import (
     build_share_text,
     csv_safe_frame,
     import_schedule_table,
+    md_kacis,
     parse_schedule_import_date,
     preference_overview,
 )
+
+# Adlardaki "$" matplotlib'te formül sayılıp resmi bozuyordu / düşürüyordu: resimlerde formül yorumu kapalı.
+plt.rcParams["text.parse_math"] = False
 
 # Excel export
 EXCEL_AVAILABLE = importlib.util.find_spec("xlsxwriter") is not None
@@ -614,7 +618,7 @@ def render_uzman_birlestirme(liste_rows, liste_roles, yil, ay, gun_detaylari, ow
         _kisa = kisa_adlar(_personel, _adlar)
         _bulunamayan = [_ad for _ad in _adlar if _kisa[_ad] == _ad]
         if _bulunamayan and st.session_state.get("personel_text"):
-            st.warning("⚠️ Personel listesinde bulunamadı ya da başka bir adla karıştı: " + ", ".join(_bulunamayan))
+            st.warning("⚠️ Personel listesinde bulunamadı ya da başka bir adla karıştı: " + ", ".join(md_kacis(_ad) for _ad in _bulunamayan))
         st.caption("Listede görünecek adları düzeltebilirsiniz (ör. MURAT OZGUMUS → MURAT Ö.).")
         _duzenlenen = st.data_editor(
             pd.DataFrame({"Dosyadaki ad": _adlar, "Listede görünecek ad": [_kisa[_ad] for _ad in _adlar]}),

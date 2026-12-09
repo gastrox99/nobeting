@@ -74,6 +74,11 @@ def escape_html(value):
     return _escape_html(str(value), quote=True)
 
 
+def md_kacis(metin):
+    """Kişi adındaki Markdown işaretleri (**, [..](..), $..$ vb.) düz yazı kalsın."""
+    return re.sub(r"([\\`*_{}\[\]()#+!|~<>$&])", r"\\\1", str(metin))
+
+
 def tr_sayi(value, decimals=2):
     """Türkçe sayı biçimi: binlik nokta, ondalık virgül (5985.36 -> "5.985,36")."""
     text = f"{float(value):,.{decimals}f}"
