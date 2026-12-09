@@ -386,7 +386,7 @@ GLOBAL_CSS = """
         display: none !important;
     }
     .st-key-month-bar button, .st-key-kayit-notu { display: none !important; }
-    [data-testid="stMainBlockContainer"] { padding-top: 0 !important; }
+    [data-testid="stMainBlockContainer"] { padding-top: 0 !important; padding-left: 0 !important; padding-right: 0 !important; }
     [data-testid="stMainBlockContainer"] > [data-testid="stVerticalBlock"] { gap: 0 !important; }
     .st-key-cal-head { break-before: auto; }
     .st-key-cal-grid { break-inside: avoid; }
@@ -403,8 +403,8 @@ def contrast_css(dark_theme):
     Açık temada gri açıklama yazıları 3,7:1 idi: bir ton koyulaştırılır.
     """
     if dark_theme:
-        return '<style>[data-testid="stBaseButton-primary"], [data-testid="stBaseButton-primaryFormSubmit"] { color: #042f2e !important; }</style>'
-    return '<style>[data-testid="stCaptionContainer"] { color: #5c5f67; opacity: 1; }</style>'
+        return '<style>[data-testid="stBaseButton-primary"], [data-testid="stBaseButton-primaryFormSubmit"], [data-testid="stBaseLinkButton-primary"] { color: #042f2e !important; }</style>'
+    return '<style>[data-testid="stCaptionContainer"] { color: #5c5f67; opacity: 1; } .surum-etiketi { color: #6b7280 !important; }</style>'
 
 
 def ui_colors(_dark_theme):

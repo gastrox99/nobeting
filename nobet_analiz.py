@@ -5,7 +5,7 @@ import streamlit as st
 
 from nobet_core import (
     ELLE_UNVAN, TR_AY_ADLARI, active_fixed_roles, build_person_ics, distribute_roles, escape_html,
-    katsayi_uyarisi, most_paired, preference_summary, tr_sayi,
+    katsayi_uyarisi, most_paired, place_of_role, preference_summary, tr_sayi,
 )
 from nobet_durum import save_undo_state
 from nobet_gunler import ARIFE_MESAI_SAATI
@@ -91,7 +91,9 @@ def render_analysis_tab(isimler, role_names, prev_ctx, history_special, history_
                     [[row.get(rn, "-") for rn in role_names if row.get(rn, "-") in isimler]
                      for row in rows_liste_to_redist],
                     role_names,
-                    active_fixed_roles(st.session_state.get("fixed_roles"), isimler, role_names),
+                    active_fixed_roles(st.session_state.get("fixed_roles"), isimler, role_names,
+                                       st.session_state.get("rol_gruplari")),
+                    groups=st.session_state.get("rol_gruplari"),
                 )
                 st.session_state.cached_rows_liste = new_rows_liste
                 # Nöbetçiler değişmez; çizelge yeniden kurulmaz (görev sayısından
@@ -106,8 +108,9 @@ def render_analysis_tab(isimler, role_names, prev_ctx, history_special, history_
         kisi_sec = st.selectbox("Kişi:", isimler, label_visibility="collapsed")
         st.download_button(
             f"📅 {kisi_sec} — takvime ekle (.ics)",
-            lambda _p=kisi_sec, _rows=list(liste_rows), _roles=list(liste_roles), _y=yil, _m=ay:
-                build_person_ics(_p, _rows, _roles, _y, _m).encode("utf-8"),
+            lambda _p=kisi_sec, _rows=list(liste_rows), _roles=list(liste_roles), _y=yil, _m=ay,
+                _g=st.session_state.get("rol_gruplari"):
+                build_person_ics(_p, _rows, _roles, _y, _m, gruplar=_g).encode("utf-8"),
             f"nobet_{yil}_{ay:02d}.ics", "text/calendar",
             on_click="ignore", width="stretch",
             help="Telefonda açınca nöbetler takvime eklenir; başlıkta görev yeri (birim) yazar.",
@@ -124,7 +127,9 @@ def render_analysis_tab(isimler, role_names, prev_ctx, history_special, history_
                             partners_set.add(row[other_role])
             if roller:
                 partner_str = ', '.join(sorted(partners_set)) if partners_set else 'Tek'
-                kisi_rows.append({"Tarih": row['Tarih'], "Partner": partner_str, "Rol": ', '.join(roller)})
+                _yer_gruplari = st.session_state.get("rol_gruplari")
+                _kisi_yerleri = dict.fromkeys(place_of_role(r, _yer_gruplari) for r in roller)
+                kisi_rows.append({"Tarih": row['Tarih'], "Partner": partner_str, "Rol": ', '.join(_kisi_yerleri)})
         df_kisi = pd.DataFrame(kisi_rows)
         if not df_kisi.empty:
             h_kisi = min(len(df_kisi) * 35 + 38, 400)

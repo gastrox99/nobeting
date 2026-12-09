@@ -4,7 +4,7 @@ from datetime import date
 
 import streamlit as st
 
-from nobet_core import TR_GUN_KISA, escape_html, find_person_role, haftalik_ucret_saatleri, tr_sayi
+from nobet_core import TR_GUN_KISA, escape_html, find_person_role, haftalik_ucret_saatleri, place_of_role, tr_sayi
 from nobet_durum import rotate_roles_for_day
 
 
@@ -13,6 +13,9 @@ def render_calendar_tab(isimler, sutunlar, gun_detaylari, yil, ay, gun_sayisi, t
     tr_gunler = TR_GUN_KISA
     # Rol isimleri (Görev1, Görev2 vb.)
     _cal_role_names = st.session_state.get('rol_isimleri', [f"Görev{i+1}" for i in range(kişi_sayısı)])
+    # Çok kişilik yerde "AYB 1…AYB 5" yuva numarası gösterilmez, yer adı yazılır; tek yer varsa hiç yazılmaz.
+    _cal_gruplar = st.session_state.get('rol_gruplari')
+    _cal_tek_yer = bool(_cal_gruplar) and len(_cal_gruplar) == 1 and len(_cal_gruplar[0][1]) > 1
 
     # ── Takvimden gelen görev yeri değişim isteği ────────
     _swap_dn = st.session_state.pop('cal_swap_day', None)
@@ -130,7 +133,8 @@ def render_calendar_tab(isimler, sutunlar, gun_detaylari, yil, ay, gun_sayisi, t
                 dn2 = inf['day_num']
                 dn2_name = tr_gunler[date(yil, ay, dn2).weekday()]
                 dp_role = find_person_role(_dp_rows, _dp_role_names, sutunlar.index(c), dp)
-                dp_role_label = f" · {escape_html(dp_role)}" if dp_role else ""
+                dp_role_label = (f" · {escape_html(place_of_role(dp_role, _cal_gruplar))}"
+                                 if dp_role and not _cal_tek_yer else "")
                 if inf['holiday']:
                     pill_bg = "#fee2e2"; pill_tc = "#dc2626"
                 elif inf['weekend']:
@@ -227,6 +231,7 @@ def render_calendar_tab(isimler, sutunlar, gun_detaylari, yil, ay, gun_sayisi, t
                         rl = find_person_role(_cal_rows, _cal_crnames, dn - 1, p)
                         if rl is None:
                             rl = _cal_role_names[role_idx] if role_idx < len(_cal_role_names) else f"G{role_idx+1}"
+                        rl = "" if _cal_tek_yer else place_of_role(rl, _cal_gruplar)
                         # Müsaitlik rengi kenarlık olarak
                         pv = int(st.session_state.pref_df.at[p, ck]) if (
                             p in st.session_state.pref_df.index and ck in st.session_state.pref_df.columns
@@ -260,7 +265,7 @@ def render_calendar_tab(isimler, sutunlar, gun_detaylari, yil, ay, gun_sayisi, t
                     )
                     if st.button("👥", key=f"cal_uygun_{dn}", help="Bu gün kim uygun?"):
                         st.session_state["uygun_gun"] = dn
-                    if len(all_nobetciler) >= 2:
+                    if len(all_nobetciler) >= 2 and not _cal_tek_yer:
                         if st.button("🔄", key=f"cal_swap_{dn}", help="Görev yerlerini değiştir",
                                      disabled=bool(st.session_state.get("ay_kilitli"))):
                             st.session_state['cal_swap_day'] = dn

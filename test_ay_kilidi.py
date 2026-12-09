@@ -116,3 +116,76 @@ def test_geri_yukleme_acik_aylar_listesini_degistirmez(owner, monkeypatch):
     assert db.load_app_settings(owner=owner)["open_months"] == ["2026-10"]
     # Ayarların geri kalanı yedekten gelir.
     assert db.load_app_settings(owner=owner)["team"] == "Ali"
+
+
+@needs_db
+def test_geri_yukleme_pin_ozetlerini_degistirmez(owner):
+    # K3b: yedekten dönmek ekibe verilmiş güncel PIN'leri eskiye çevirmemeli.
+    from nobet_core import backup_to_bytes, build_backup, parse_backup
+    from nobet_pin import pin_dogru, pin_ozeti
+    assert db.save_app_settings({"team": "Ali", "share_pins": {"Ali": pin_ozeti("1111")}},
+                                owner=owner, expected_version=db.FORCE)
+    backup, errors = parse_backup(backup_to_bytes(build_backup(*db.export_owner_data(owner=owner))))
+    assert errors == []
+    # Sonra Ali'nin PIN'i yenilendi, Ayşe'ye ilk PIN verildi.
+    yeni = {"Ali": pin_ozeti("2222"), "Ayşe": pin_ozeti("3333")}
+    assert db.save_app_settings({"team": "Ali\nAyşe", "share_pins": yeni}, owner=owner, expected_version=db.FORCE)
+    assert db.restore_owner_data(backup, owner=owner, skipped_out=[])
+    settings = db.load_app_settings(owner=owner)
+    assert settings["share_pins"] == yeni
+    assert pin_dogru("2222", settings["share_pins"]["Ali"]) and not pin_dogru("1111", settings["share_pins"]["Ali"])
+    assert settings["team"] == "Ali"   # ayarların geri kalanı yedekten gelir
+
+
+@needs_db
+def test_geri_yukleme_pin_silindiyse_eskisini_geri_getirmez(owner):
+    from nobet_core import backup_to_bytes, build_backup, parse_backup
+    from nobet_pin import pin_ozeti
+    assert db.save_app_settings({"team": "Ali", "share_pins": {"Ali": pin_ozeti("1111")}},
+                                owner=owner, expected_version=db.FORCE)
+    backup, _ = parse_backup(backup_to_bytes(build_backup(*db.export_owner_data(owner=owner))))
+    assert db.save_app_settings({"team": "Ali"}, owner=owner, expected_version=db.FORCE)
+    assert db.restore_owner_data(backup, owner=owner, skipped_out=[])
+    assert not db.load_app_settings(owner=owner).get("share_pins")
+
+
+@needs_db
+def test_bos_veritabanina_geri_yukleme_pinleri_yedekten_alir(owner):
+    # Ayar kaydı hiç yoksa (yeni veritabanı) PIN'ler yedekten gelir; ekibin elindeki PIN'ler çalışır.
+    from nobet_core import backup_to_bytes, build_backup, parse_backup
+    from nobet_pin import pin_ozeti
+    pins = {"Ali": pin_ozeti("1111")}
+    assert db.save_app_settings({"team": "Ali", "share_pins": pins}, owner=owner, expected_version=db.FORCE)
+    backup, _ = parse_backup(backup_to_bytes(build_backup(*db.export_owner_data(owner=owner))))
+    conn = db._connect()
+    with conn, conn.cursor() as cur:
+        cur.execute("DELETE FROM app_settings WHERE key = %s", (db.settings_key(owner),))
+    conn.close()
+    assert db.restore_owner_data(backup, owner=owner, skipped_out=[])
+    assert db.load_app_settings(owner=owner)["share_pins"] == pins
+
+
+@needs_db
+def test_geri_yukleme_istenirse_kilitli_aylari_da_yazar_kilidi_acmaz(owner, monkeypatch):
+    # K3a: boş veritabanına geçmiş aylar tek seferde geri yüklenebilsin (kutu işaretliyse).
+    from nobet_core import backup_to_bytes, build_backup, parse_backup
+    monkeypatch.setattr(db, "_today", lambda: date(2026, 10, 2))
+    assert _save(owner, 2026, 9) is True
+    backup, errors = parse_backup(backup_to_bytes(build_backup(*db.export_owner_data(owner=owner))))
+    assert errors == []
+    frame = pd.DataFrame(False, index=["Ali", "Ayşe"], columns=["1 Per"])
+    frame.at["Ayşe", "1 Per"] = True
+    assert db.save_schedule("Otomatik_2026_09", 2026, 9, ["Ali", "Ayşe"], frame, owner=owner, expected_version=db.FORCE)
+    monkeypatch.setattr(db, "_today", lambda: date(2026, 11, 20))  # Eylül kilitli
+    skipped = []
+    assert db.restore_owner_data(backup, owner=owner, skipped_out=skipped, include_locked=True)
+    assert skipped == [] and _assigned(owner, 2026, 9) == ["Ali"]
+    assert db.month_is_locked(2026, 9, (db.load_app_settings(owner=owner) or {}).get("open_months"))  # kilit yerinde
+
+
+def test_geri_yukleme_ekraninda_kilitli_aylar_kutusu_var_varsayilan_isaretsiz():
+    import inspect
+    import nobet_yedek
+    source = inspect.getsource(nobet_yedek)
+    assert source.count('"🔓 Kilitli geçmiş ayları da geri yükle"') == 2
+    assert "value=True" not in source

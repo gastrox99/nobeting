@@ -551,16 +551,55 @@ def changed_schedule_columns(previous_schedule, current_schedule):
     ]
 
 
-def active_fixed_roles(fixed_roles, people, role_names):
-    """Sabit görev yerlerinden ekipte olan kişileri ve var olan görevleri bırakır."""
+def active_fixed_roles(fixed_roles, people, role_names, groups=None):
+    """Sabit görev yerlerinden ekipte olan kişileri ve var olan görevleri bırakır.
+
+    ``groups`` ([(yer, [yuvalar])]) verilirse sabit görev yer adıdır ("AYB"); eski kayıtlardaki
+    yuva adı ("AYB 2") yere çevrilir. Tek yer varsa sabitlemenin anlamı yoktur: boş döner.
+    """
     people = set(people or [])
     roles = list(role_names or [])
     if len(roles) < 2:
         return {}
+    if groups:
+        if len(groups) < 2:
+            return {}
+        places = {place for place, _ in groups}
+        mapped = {p: place_of_role(r, groups) for p, r in (fixed_roles or {}).items() if p in people}
+        return {p: r for p, r in mapped.items() if r in places}
     return {p: r for p, r in (fixed_roles or {}).items() if p in people and r in roles}
 
 
-def apply_fixed_roles(row, role_names, fixed_roles):
+def _expand_fixed(people, fixed_roles, groups, row=None):
+    """Bir günün nöbetçileri için sabit yerleri yuvaya çevirir: {kişi: yuva}.
+
+    Kişi sabit olduğu yerin yuvasındaysa (``row``) orada kalır; diğerleri yerin boş yuvalarına
+    sırayla yerleşir. Yer kapasitesinden fazla sabit kişi yuvasız kalır (başka yerde nöbet tutar).
+    """
+    slots_of = dict(groups)
+    result, by_place = {}, {}
+    for person in people:
+        target = fixed_roles.get(person)
+        if target in slots_of:
+            by_place.setdefault(target, []).append(person)
+        elif target is not None:
+            result[person] = target
+    for place, members in by_place.items():
+        slots = slots_of[place]
+        taken = set()
+        for person in members:
+            held = next((slot for slot in slots if row and row.get(slot) == person), None)
+            if held:
+                result[person] = held
+                taken.add(held)
+        free = [slot for slot in slots if slot not in taken]
+        for person in members:
+            if person not in result and free:
+                result[person] = free.pop(0)
+    return result
+
+
+def apply_fixed_roles(row, role_names, fixed_roles, groups=None):
     """Bir günün görev satırında sabit görevli kişileri kendi görevlerine taşır.
 
     Kişi başka bir görevdeyse, sabit görevindeki kişiyle yer değiştirir. Aynı
@@ -570,6 +609,11 @@ def apply_fixed_roles(row, role_names, fixed_roles):
     new_row = dict(row)
     if not fixed_roles:
         return new_row
+    if groups:
+        fixed_roles = _expand_fixed(
+            [new_row.get(role) for role in role_names if new_row.get(role) not in (None, "", "-")],
+            fixed_roles, groups, new_row,
+        )
     # Yer değiştiren kişi de başka bir göreve sabit olabilir; değişiklik kalmayana dek tekrarla.
     for _ in range(len(role_names)):
         moved = False
@@ -588,7 +632,7 @@ def apply_fixed_roles(row, role_names, fixed_roles):
     return new_row
 
 
-def distribute_roles(dates, day_people, role_names, fixed_roles=None, rng=random):
+def distribute_roles(dates, day_people, role_names, fixed_roles=None, rng=random, groups=None):
     """Nöbetçileri görev yerlerine dağıtır; her kişinin görevleri kendi nöbet sayısına göre eşitlenir.
 
     ``day_people``: her gün o gün nöbetçi olanların listesi. Sabit görevi
@@ -608,8 +652,9 @@ def distribute_roles(dates, day_people, role_names, fixed_roles=None, rng=random
         row = {"Tarih": day_date}
         row.update({role: "-" for role in role_names})
         rest = []
+        day_fixed = _expand_fixed(people, fixed_roles, groups) if groups else fixed_roles
         for person in people:
-            target = fixed_roles.get(person)
+            target = day_fixed.get(person)
             if target in row and target != "Tarih" and row[target] == "-":
                 row[target] = person
             else:
@@ -718,21 +763,22 @@ def _improve_role_balance(rows, day_open_roles, counts, expected, role_names, ma
             break
 
 
-def fixed_role_conflicts(schedule, day_columns, fixed_roles):
-    """Aynı göreve sabit iki ya da daha çok kişinin birlikte nöbetçi olduğu günler.
+def fixed_role_conflicts(schedule, day_columns, fixed_roles, groups=None):
+    """Aynı göreve sabit, yerin kapasitesinden (yuva sayısından; yoksa 1) fazla kişinin birlikte nöbetçi olduğu günler.
 
     Dönüş: [(sütun, görev, [kişiler]), ...].
     """
     conflicts = []
     if not fixed_roles:
         return conflicts
+    capacity = {place: len(slots) for place, slots in groups or []}
     for column in day_columns:
         by_role = {}
         for person in schedule.index[schedule[column]]:
             if person in fixed_roles:
                 by_role.setdefault(fixed_roles[person], []).append(person)
         for role, people in by_role.items():
-            if len(people) > 1:
+            if len(people) > capacity.get(role, 1):
                 conflicts.append((column, role, people))
     return conflicts
 
@@ -745,6 +791,7 @@ def synchronize_changed_role_rows(
     day_columns,
     day_details,
     fixed_roles=None,
+    groups=None,
 ):
     """Keep role rows aligned with changed schedule columns.
 
@@ -776,7 +823,7 @@ def synchronize_changed_role_rows(
                     if new_row[role_name] == "-":
                         new_row[role_name] = person
                         break
-        new_row = apply_fixed_roles(new_row, role_names, fixed_roles)
+        new_row = apply_fixed_roles(new_row, role_names, fixed_roles, groups)
         if row_index < len(synchronized_rows):
             synchronized_rows[row_index] = new_row
         else:
@@ -874,7 +921,8 @@ def assignment_warnings(
     return warnings
 
 
-RESERVED_ROLE_NAMES = ("Tarih",)
+# "Tarih" liste sütunu; diğerleri Nöbet Yükü tablosunun sütunları (ad çakışınca hesap hata veriyordu).
+RESERVED_ROLE_NAMES = ("Tarih", "Toplam", "Hafta sonu", "Cuma", "Tatil", "Limit", "Uygun")
 
 
 def normalize_role_names(text, count):
@@ -930,13 +978,15 @@ def normalize_role_places(text):
         return None
     notes = []
     places = []
-    for part in text.split(","):
+    for part in re.split(r"[,;\n]", text):
         name, _, number = part.partition(":")
         name, number = name.strip(), number.strip()
         if not name:
             continue
         try:
             count = max(1, int(number)) if number else 1
+            if number and int(number) < 1:
+                notes.append(f"{name}: {number} kişi olamaz, 1 kişi alındı.")
         except ValueError:
             count = 1
             notes.append(f"{name}: '{number}' sayı değil, 1 kişi alındı.")
@@ -968,7 +1018,8 @@ def normalize_role_places(text):
     place_used = set()
     for name, count in kept:
         place, number = name, 2
-        while place.casefold() in place_used or (count == 1 and place.casefold() in used):
+        while (place.casefold() in place_used or (count == 1 and place.casefold() in used)
+               or place.casefold() in {r.casefold() for r in RESERVED_ROLE_NAMES}):
             place = f"{name} {number}"
             number += 1
         place_used.add(place.casefold())
@@ -981,6 +1032,56 @@ def normalize_role_places(text):
             groups.append((place, [_unique(f"{place} {i}") for i in range(1, count + 1)]))
     names = [slot for _, slots in groups for slot in slots]
     return {"names": names, "groups": groups, "total": len(names), "notes": notes}
+
+
+def place_of_role(role, groups):
+    """Yuvanın ("AYB 2") görev yerini ("AYB") verir; yuvası olmayan ad aynen döner."""
+    for place, slots in groups or []:
+        if role in slots:
+            return place
+    return role
+
+
+def place_values(row, groups):
+    """Satırdaki kişileri yer yer toplar: [("AYB", ["Ali", "Can"]), ("GYB", ["Su"])]. Boş yuvalar atlanır."""
+    out = []
+    for place, slots in groups:
+        people = [row.get(slot) for slot in slots if row.get(slot) not in (None, "", "-")]
+        if people:
+            out.append((place, people))
+    return out
+
+
+def place_table_row(row, groups):
+    """Paylaşım tablosu satırı: yuvalar yerde birleşir {"AYB": "Ali, Can", "GYB": "Su"}; boş yer "-"."""
+    out = {}
+    for place, slots in groups:
+        people = [row.get(slot) for slot in slots if row.get(slot) not in (None, "", "-")]
+        out[place] = ", ".join(people) if people else row.get(slots[0], "-") if len(slots) == 1 else "-"
+    return out
+
+
+def infer_place_groups(role_names):
+    """Yer bilgisi saklanmadığı için ("AYB 1", "AYB 2" …) ardışık numaralı yuvaları yere toplar.
+
+    Kayıtlı çizelgede yalnız sütun adları var; "X 1, X 2, …" diye 1'den ardışık giden iki ya da
+    daha çok sütun tek yer ("X") sayılır. Diğer adlar kendi başına bir yerdir.
+    """
+    roles = list(role_names)
+    groups, i = [], 0
+    while i < len(roles):
+        base, _, number = roles[i].rpartition(" ")
+        if base and number == "1":
+            run = [roles[i]]
+            while i + len(run) < len(roles) and roles[i + len(run)] == f"{base} {len(run) + 1}":
+                run.append(roles[i + len(run)])
+            if len(run) > 1:
+                groups.append((base, run))
+                i += len(run)
+                continue
+        groups.append((roles[i], [roles[i]]))
+        i += 1
+    return groups
 
 
 def collapse_place_columns(df, groups):
@@ -1800,8 +1901,14 @@ def merge_app_settings(base, mine, theirs):
         if key in source:
             merged[key] = source[key]
     merged.update(period_merged)
+    # Aylık kayıtları ve üst düzey kopyalarını oturuma adopt_period_records alır; bunlar
+    # ayrıca bildirilmez (yoksa yalnız başka aya bakan cihaz öbürünün kaydını durdururdu).
+    periodic = {
+        key for top, by_key in PERIODIC_SETTINGS.items() if isinstance(merged.get(by_key), dict)
+        for key in (top, by_key)
+    }
     adopt = {
-        key: merged[key] for key in theirs_changed - mine_changed - set(SETTINGS_VIEW_KEYS)
+        key: merged[key] for key in theirs_changed - mine_changed - set(SETTINGS_VIEW_KEYS) - periodic
         if key in merged
     }
     return merged, adopt
@@ -2141,7 +2248,7 @@ def validate_inputs(isimler, yil, ay, gun_sayisi, tatil_gunleri, nobet_ucreti, m
         warnings.append(
             f"⚠️ {min_bosluk} gün dinlenme kuralıyla {team_size} kişi bu ay en fazla "
             f"{capacity} nöbet tutabilir, ama {total_positions_needed} nöbet gerekiyor — "
-            "bazı günler eksik kalacak. Dinlenmeyi azaltın veya ekibe kişi ekleyin."
+            "bazı günler eksik kalacak. Ekibe kişi ekleyin ya da günlük kişi sayısını azaltın."
         )
     elif team_size > 0 and total_positions_needed < team_size:
         warnings.append(f"⚠️ Nöbetleri dağıtmak için çok fazla kişi var ({team_size} kişi, {total_positions_needed} pozisyon)")
@@ -2489,7 +2596,7 @@ def _row_day_and_weekday(row):
     return (parsed["day"] if parsed else None), weekday
 
 
-def build_share_text(rows, role_names, yil, ay, special_days=()):
+def build_share_text(rows, role_names, yil, ay, special_days=(), gruplar=None):
     """WhatsApp'a yapıştırmaya hazır günlük liste."""
     special = set(special_days)
     lines = [f"📅 {TR_AY_ADLARI[ay]} {yil} Nöbet Listesi", ""]
@@ -2498,10 +2605,16 @@ def build_share_text(rows, role_names, yil, ay, special_days=()):
         label = f"{day} {TR_AY_ADLARI[ay]} {weekday}".strip() if day else str(row.get("Tarih", ""))
         if day in special:
             label = f"*{label}*"
-        parts = [
-            f"{role}: {row.get(role)}" for role in role_names
-            if row.get(role) not in (None, "", "-")
-        ]
+        if gruplar:
+            # Yuvası olmayan sütunlar ("Ek 1": görev sayısından fazla nöbetçi) kendi adıyla yazılır.
+            covered = {slot for _, slots in gruplar for slot in slots}
+            full = list(gruplar) + [(role, [role]) for role in role_names if role not in covered]
+            parts = [f"{place}: {', '.join(people)}" for place, people in place_values(row, full)]
+        else:
+            parts = [
+                f"{role}: {row.get(role)}" for role in role_names
+                if row.get(role) not in (None, "", "-")
+            ]
         lines.append(f"{label} — {' · '.join(parts) if parts else 'boş'}")
     return "\n".join(lines)
 
@@ -2715,7 +2828,7 @@ def shared_day_states(rows, yil, ay, today):
     return states
 
 
-def on_duty_summary(rows, role_names, yil, ay, today):
+def on_duty_summary(rows, role_names, yil, ay, today, gruplar=None):
     """Bugün ve yarın nöbetçi olanlar: [("Bugün", "Ali (AYB) · Ayşe (GYB)"), ...].
 
     Yalnızca bu ayın satırlarındaki günler yazılır; nöbetçisi olmayan gün "boş".
@@ -2735,7 +2848,7 @@ def on_duty_summary(rows, role_names, yil, ay, today):
             value = row.get(role)
             if value in (None, "", "-"):
                 continue
-            parts.append(str(value) if role == "Nöbetçiler" else f"{value} ({role})")
+            parts.append(str(value) if role == "Nöbetçiler" else f"{value} ({place_of_role(role, gruplar)})")
         found[row_date] = " · ".join(parts) or "boş"
     return [(wanted[d], found[d]) for d in sorted(found)]
 
@@ -2802,7 +2915,7 @@ def next_shift(periods, person, today):
                 continue
             found = {
                 "date": row_date,
-                "roles": mine,
+                "roles": list(dict.fromkeys(place_of_role(r, infer_place_groups(roles)) for r in mine)),
                 "partners": [n for n in together if n != person],
             }
     return found
@@ -2917,7 +3030,7 @@ def _ics_fold(line):
     return "\r\n ".join(out)
 
 
-def build_person_ics(person, rows, role_names, yil, ay):
+def build_person_ics(person, rows, role_names, yil, ay, gruplar=None):
     """Kişinin nöbetlerini telefon takvimine eklenecek .ics olarak üretir.
 
     Her nöbet tüm gün etkinliğidir; başlıkta ve açıklamada görev yeri (birim)
@@ -2945,9 +3058,9 @@ def build_person_ics(person, rows, role_names, yil, ay):
         except ValueError:
             continue
         end = date.fromordinal(start.toordinal() + 1)
-        unit = ", ".join(roles)
+        unit = ", ".join(dict.fromkeys(place_of_role(role, gruplar) for role in roles))
         partners = [
-            f"{row.get(role)} ({role})" for role in role_names
+            f"{row.get(role)} ({place_of_role(role, gruplar)})" for role in role_names
             if role not in roles and row.get(role) not in (None, "", "-")
         ]
         description = f"Görev yeri: {unit}"
@@ -3051,7 +3164,7 @@ def build_backup(settings, schedules, created_at=None):
         # hücreleri görünmez, yedeğe de girmez (yoksa geri yükleme reddederdi).
         members = set(str(member) for member in team)
         cells = [cell for cell in (row.get("cells") or []) if str(cell[0]) in members]
-        items.append({
+        item = {
             "name": row["name"],
             "year": int(row["year"]),
             "month": int(row["month"]),
@@ -3061,7 +3174,12 @@ def build_backup(settings, schedules, created_at=None):
             "preferences": _parse_json_text(row.get("pref_json")),
             "settings": _parse_json_text(row.get("settings_json")),
             "rows": _parse_json_text(row.get("rows_liste_json")),
-        })
+        }
+        # Yayın durumu ve uzman listesi (db.export_owner_data verir).
+        for key in ("published", "uzman"):
+            if key in row:
+                item[key] = row[key]
+        items.append(item)
     items.sort(key=lambda item: (item["year"], item["month"], item["name"]))
     return {
         "format": BACKUP_FORMAT,
@@ -3162,12 +3280,22 @@ def parse_backup(raw):
         if rows is not None and not _valid_backup_rows(rows):
             errors.append(f"{label} ({name} {month}/{year}): görev listesi geçersiz.")
             continue
-        clean.append({
+        if "published" in item and not isinstance(item["published"], bool):
+            errors.append(f"{label} ({name} {month}/{year}): yayın bilgisi geçersiz.")
+            continue
+        if "uzman" in item and item["uzman"] is not None and not _valid_backup_uzman(item["uzman"]):
+            errors.append(f"{label} ({name} {month}/{year}): uzman listesi geçersiz.")
+            continue
+        entry = {
             "name": name, "year": year, "month": month,
             "team": list(dict.fromkeys(team)), "days": list(dict.fromkeys(days)),
             "assigned": [tuple(cell) for cell in assigned],
             "preferences": preferences, "settings": sched_settings, "rows": rows,
-        })
+        }
+        for key in ("published", "uzman"):
+            if key in item:
+                entry[key] = item[key]
+        clean.append(entry)
     if not errors and sum(len(item["team"]) * len(item["days"]) for item in clean) > _BACKUP_MAX_CELLS:
         errors.append("Yedek çok büyük (çok fazla kişi/gün).")
     if errors:
@@ -3178,6 +3306,21 @@ def parse_backup(raw):
         "schedules": clean,
         "skipped": skipped,
     }, []
+
+
+def _valid_backup_uzman(uzman):
+    """Uzman listesi {"file_name": ad, "days": {"1": [ad1, ad2], ...}} biçiminde olmalı."""
+    if not isinstance(uzman, dict) or not _short_text(uzman.get("file_name")):
+        return False
+    days = uzman.get("days")
+    if not isinstance(days, dict) or len(days) > 31:
+        return False
+    return all(
+        isinstance(day, str) and day.isdigit() and 1 <= int(day) <= 31
+        and isinstance(names, list) and len(names) <= MAX_PEOPLE_PER_SHIFT
+        and all(isinstance(n, str) and len(n) <= _BACKUP_MAX_TEXT for n in names)
+        for day, names in days.items()
+    )
 
 
 def _valid_backup_preferences(preferences):

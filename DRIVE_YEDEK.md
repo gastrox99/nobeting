@@ -11,5 +11,6 @@ Dosyalar uygulamanın "Yedek → yükle" bölümüyle geri yüklenebilir.
 4. Dağıt → Yeni dağıtım → Web uygulaması → Yürüten: Ben; Erişim: Herkes → Dağıt. İzinleri onaylayın. Çıkan `.../exec` adresini kopyalayın.
 5. GitHub → depo → Settings → Secrets and variables → Actions → New repository secret: `DATABASE_URL` (Neon bağlantı adresi, Streamlit Secrets'takiyle aynı), `DRIVE_YEDEK_URL` (4. adım adresi), `DRIVE_YEDEK_ANAHTAR` (3. adımdaki parola).
 6. Actions → "Drive yedeği" → Run workflow. Yeşil olunca klasörde `nobet-yedek-...json` görünür.
+7. Her gece çalışması için `.github/workflows/drive-yedek.yml` içindeki `schedule` ve `cron` satırlarının başındaki `#` kaldırılır (kurulum bitene kadar kapalı tutuluyor; Claude'a "Drive yedeğini aç" demeniz yeterli).
 
 Yedek bulunamazsa ya da Drive reddederse iş kırmızı olur, GitHub e-posta atar.

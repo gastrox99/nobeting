@@ -4,6 +4,7 @@
 Uygulamadaki yedekler her ay için tektir; geri yüklemeden önce mevcut hâlin
 kopyası alınır. Ayrıca günün ilk açılışında tüm verinin kopyası alınır (son 7 gün).
 """
+import threading
 from functools import partial
 
 import streamlit as st
@@ -35,6 +36,12 @@ from nobet_core import (
 )
 
 
+_LOCKED_HELP = (
+    "İşaretsizken biten (kilitli) aylar atlanır. Her şeyi kaybettiyseniz ve yedekten "
+    "tamamen kurmak istiyorsanız işaretleyin; aylar yüklendikten sonra kilitli kalır."
+)
+
+
 def _snapshot_bytes(snapshot_id, owner):
     """Uygulamadaki yedeğin dosyası; okunamazsa hata (indirme tuşu kendi uyarısını gösterir).
 
@@ -50,13 +57,8 @@ def mark_backup_downloaded():
     st.session_state.pop("backup_bytes", None)
 
 
-def take_snapshot(reason, current_owner, period=None, slot=(0, 0)):
-    """Veritabanındaki veriyi uygulamada saklar; özet döner, veri yoksa None.
-
-    ``period`` (yıl, ay) verilirse yalnızca o ayın çizelgesi o ayın tek
-    yedeği olarak saklanır; verilmezse tüm veri ``slot`` (yıl, ay) yerine
-    saklanır (geri yükleme öncesi kopya, günlük kopya).
-    """
+def _save_snapshot(reason, current_owner, period, slot):
+    """take_snapshot'ın veritabanı kısmı (session_state'e dokunmaz; arka planda da çalışır)."""
     _settings_sn, _schedules_sn = export_owner_data(owner=current_owner)
     _bk = build_backup(_settings_sn, _schedules_sn)
     if period is not None:
@@ -69,6 +71,19 @@ def take_snapshot(reason, current_owner, period=None, slot=(0, 0)):
         current_owner, _year_sn, _month_sn, now_tr().strftime("%Y-%m-%d %H:%M"), reason,
         _summary_sn, backup_to_bytes(_bk).decode("utf-8"),
     )
+    return _summary_sn
+
+
+def take_snapshot(reason, current_owner, period=None, slot=(0, 0)):
+    """Veritabanındaki veriyi uygulamada saklar; özet döner, veri yoksa None.
+
+    ``period`` (yıl, ay) verilirse yalnızca o ayın çizelgesi o ayın tek
+    yedeği olarak saklanır; verilmezse tüm veri ``slot`` (yıl, ay) yerine
+    saklanır (geri yükleme öncesi kopya, günlük kopya).
+    """
+    _summary_sn = _save_snapshot(reason, current_owner, period, slot)
+    if _summary_sn is None:
+        return None
     # Günlük kopya bir tıklamayla aynı çalışmada alınabilir: seçili yedek
     # sıfırlanıp "Bu yedeğe dön" başka bir yedeği yüklemesin.
     _stale = ("backup_snapshots",) if reason == SNAPSHOT_DAILY else (
@@ -80,28 +95,46 @@ def take_snapshot(reason, current_owner, period=None, slot=(0, 0)):
 
 
 def take_daily_snapshot(current_owner):
-    """Günün ilk açılışında tüm verinin kopyasını alır; haftanın her günü için
-    tek kopya olduğundan son 7 gün saklanır.
+    """Günün ilk açılışında tüm verinin kopyasını arka planda alır; haftanın her
+    günü için tek kopya olduğundan son 7 gün saklanır.
 
-    Alınamazsa kullanıcıyı rahatsız etmez (hata kaydına yazılır), sonraki
-    açılışta yeniden dener. Okunamayan kayıt yalnızca ekrandaki ay ve ayarlar
-    için bilinir; başka bir aydaki bozuk alan kopyada boş görünür.
+    Sayfa kopyayı beklemez; sayfada sonradan hata çıksa da kopya alınır.
+    Başlayan iş parçacığını döner (yoksa None); sayfa sonunda
+    finish_daily_snapshot'a verilir. Alınamazsa kullanıcıyı rahatsız etmez
+    (hata kaydına yazılır), sonraki açılışta yeniden dener. Okunamayan kayıt
+    yalnızca ekrandaki ay ve ayarlar için bilinir; başka bir aydaki bozuk alan
+    kopyada boş görünür.
     """
     _today = now_tr().date()
     if st.session_state.get("daily_snapshot_checked") == _today:
-        return
+        return None
     if st.session_state.get("schedule_corrupt") or st.session_state.get("settings_corrupt"):
         # Okunamayan kayıt düzeltilmeden sağlam bir günün kopyasının yerine geçmesin.
-        return
+        return None
     st.session_state.daily_snapshot_checked = _today
-    try:
-        _snaps = st.session_state.get("backup_snapshots")
-        if _snaps is None:
-            _snaps = st.session_state.backup_snapshots = list_backup_snapshots(owner=current_owner)
-        if daily_snapshot_due(_snaps, _today):
-            take_snapshot(SNAPSHOT_DAILY, current_owner, slot=(0, _today.isoweekday()))
-    except Exception as _error:
-        log_unexpected("Günlük yedek", _error)
+    _snaps = st.session_state.get("backup_snapshots")
+
+    def _work():
+        try:
+            _list = _snaps if _snaps is not None else list_backup_snapshots(owner=current_owner)
+            if daily_snapshot_due(_list, _today):
+                _thread.saved = _save_snapshot(SNAPSHOT_DAILY, current_owner, None, (0, _today.isoweekday())) is not None
+        except Exception as _error:
+            log_unexpected("Günlük yedek", _error)
+
+    _thread = threading.Thread(target=_work, name="gunluk-yedek", daemon=True)
+    _thread.saved = False
+    _thread.start()
+    return _thread
+
+
+def finish_daily_snapshot(thread):
+    """Sayfa sonu: kopya alındıysa yedek listesi sonraki çalışmada yeniden okunur."""
+    if thread is None:
+        return
+    thread.join(timeout=30)
+    if thread.saved:
+        st.session_state.pop("backup_snapshots", None)
 
 
 def run_requested_snapshot(current_owner, yil, ay):
@@ -137,8 +170,10 @@ def run_requested_snapshot(current_owner, yil, ay):
     st.rerun()
 
 
-def restore_backup(parsed, summary, current_owner):
-    """Geri yüklemeden önce mevcut hâlin kopyasını alır, sonra yedeği yükler."""
+def restore_backup(parsed, summary, current_owner, include_locked=False):
+    """Geri yüklemeden önce mevcut hâlin kopyasını alır, sonra yedeği yükler.
+
+    ``include_locked``: kilitli geçmiş aylar da yazılır (kilitleri açılmaz)."""
     try:
         take_snapshot(SNAPSHOT_BEFORE_RESTORE, current_owner)
     except Exception as _error:
@@ -147,7 +182,7 @@ def restore_backup(parsed, summary, current_owner):
         return
     _skipped = []
     try:
-        restore_owner_data(parsed, owner=current_owner, skipped_out=_skipped)
+        restore_owner_data(parsed, owner=current_owner, skipped_out=_skipped, include_locked=include_locked)
     except Exception as _error:
         log_unexpected("Geri yükleme", _error)
         st.error("❌ Geri yükleme başarısız oldu; hiçbir kayıt değişmedi. Tekrar deneyin.")
@@ -186,6 +221,8 @@ def render_backup_section(current_owner, yil, ay, isimler, db_ready=True, excel_
             # Onay kutuları işaretli kalmasın; ikinci bir geri yükleme kazara yapılmasın.
             st.session_state.snapshot_restore_confirm = False
             st.session_state.backup_restore_confirm = False
+            st.session_state.snapshot_restore_locked = False
+            st.session_state.backup_restore_locked = False
             st.success(
                 f"✅ Yedek geri yüklendi: {_restored_notice}. "
                 "Önceki hâl Yedek bölümünde \"Son geri yüklemeden önceki hâl\" olarak saklandı."
@@ -194,7 +231,7 @@ def render_backup_section(current_owner, yil, ay, isimler, db_ready=True, excel_
                 st.warning(
                     "🔒 Kilitli olduğu için geri yüklenmeyen aylar: "
                     + ", ".join(f"{TR_AY_ADLARI[_m]} {_y}" for _y, _m in _restored_skipped)
-                    + ". Bunları da yüklemek için o aya geçip üstteki 🔓 Kilidi aç düğmesine basın, sonra yedeği yeniden yükleyin."
+                    + ". Bunları da yüklemek için yedeği «🔓 Kilitli geçmiş ayları da geri yükle» kutusu işaretliyken yeniden yükleyin."
                 )
         _snapshot_notice = st.session_state.pop("snapshot_notice", None)
         if _snapshot_notice:
@@ -272,6 +309,10 @@ def render_backup_section(current_owner, yil, ay, isimler, db_ready=True, excel_
                 _snap_confirm = st.checkbox(
                     "Mevcut kayıtların üzerine yazılsın", key="snapshot_restore_confirm",
                 )
+                _snap_locked = st.checkbox(
+                    "🔓 Kilitli geçmiş ayları da geri yükle", key="snapshot_restore_locked",
+                    help=_LOCKED_HELP,
+                )
                 if st.button(
                     "♻️ Bu yedeğe dön", disabled=not _snap_confirm,
                     key="snapshot_restore_btn", width="stretch",
@@ -287,7 +328,7 @@ def render_backup_section(current_owner, yil, ay, isimler, db_ready=True, excel_
                         if _snap_errors:
                             st.error("❌ Bu yedek geri yüklenemedi:\n" + "\n".join(f"- {_e}" for _e in _snap_errors))
                         else:
-                            restore_backup(_parsed_snap, backup_summary(_parsed_snap), current_owner)
+                            restore_backup(_parsed_snap, backup_summary(_parsed_snap), current_owner, _snap_locked)
             if _undo_snap:
                 st.caption(
                     "Geri yüklemeden önce mevcut hâlin kopyası otomatik alınır "
@@ -350,8 +391,11 @@ def render_backup_section(current_owner, yil, ay, isimler, db_ready=True, excel_
                             "geri yüklenmeyecek."
                         )
                     _confirm = st.checkbox("Mevcut kayıtların üzerine yazılsın", key="backup_restore_confirm")
+                    _restore_locked = st.checkbox(
+                        "🔓 Kilitli geçmiş ayları da geri yükle", key="backup_restore_locked", help=_LOCKED_HELP,
+                    )
                     if st.button("♻️ Geri yükle", type="primary", disabled=not _confirm, width="stretch"):
-                        restore_backup(_parsed_backup, _summary, current_owner)
+                        restore_backup(_parsed_backup, _summary, current_owner, _restore_locked)
 
         if excel_import is not None:
             st.divider()

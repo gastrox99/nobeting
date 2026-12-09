@@ -574,3 +574,47 @@ def test_kurala_uymayan_listede_kurala_uyan_cozum_puandan_bagimsiz_kabul_edilir(
     assert improved is not None
     assert rule_breaking_shifts(improved, names, cols, unwanted, gd, 0) == 0
     assert "kural dışı nöbet 1 → 0" in improvement_lines(before, after)
+
+
+def test_limitli_kisi_bos_gunu_doldurur_ama_fazlasi_ona_yuklenmez():
+    # R11: K0'ın sınırı 4, şu an 1 nöbeti var; 6. günü yalnız K0 tutabilir.
+    # Eskiden limitli kişinin sayısı dondurulduğu için gün boş kalıyordu.
+    gd, cols, names = _month(team=3)
+    cols = cols[:6]
+    unwanted = pd.DataFrame(False, index=names, columns=cols)
+    for c in cols[:4] + cols[5:]:
+        unwanted.at["K2", c] = True
+    unwanted.at["K1", cols[5]] = True
+    current = pd.DataFrame(False, index=names, columns=cols)
+    for person, c in (("K0", cols[0]), ("K1", cols[1]), ("K1", cols[2]), ("K1", cols[3]), ("K2", cols[4])):
+        current.at[person, c] = True
+    limits = {"K0": {"min": 0, "max": 4}}
+    improved, before, after = improve_schedule(current, names, cols, unwanted, gd, 0, 1,
+                                               person_limits=limits, time_limit=3)
+    assert before["unfilled"] == 1
+    assert improved is not None and after["unfilled"] == 0
+    assert improved.at["K0", cols[5]]
+    # K1'in fazlası (toplam farkını küçültmek için) K0'a aktarılmaz: K0 yalnız boş günü alır.
+    assert improved.loc["K0"].sum() == 2
+
+
+def test_hafta_ici_bos_gun_hafta_sonu_sinirliya_hafta_sonu_yuklemez():
+    # Tek boş gün hafta içi (6 Kasım Cuma, yalnız K0 tutabilir). K2'nin hafta sonu sınırı var;
+    # boşu doldururken K0'ın hafta sonu nöbeti K2'ye aktarılmamalı.
+    gd, cols, names = _month(team=3)
+    cols = cols[:7]
+    assert gd[cols[0]]["weekend"] and gd[cols[6]]["weekend"]
+    unwanted = pd.DataFrame(False, index=names, columns=cols)
+    for c in (cols[0], cols[5], cols[6]):
+        unwanted.at["K1", c] = True
+    unwanted.at["K2", cols[5]] = True
+    current = pd.DataFrame(False, index=names, columns=cols)
+    for person, c in (("K0", cols[0]), ("K0", cols[6]), ("K2", cols[1]), ("K1", cols[2]),
+                      ("K2", cols[3]), ("K1", cols[4])):
+        current.at[person, c] = True
+    limits = {"K2": {"min": 0, "max": 999, "max_special": 2}}
+    improved, before, after = improve_schedule(current, names, cols, unwanted, gd, 0, 1,
+                                               person_limits=limits, time_limit=3)
+    assert before["unfilled"] == 1
+    assert improved is not None and after["unfilled"] == 0
+    assert _special_count(improved, "K2", cols, gd) == 0

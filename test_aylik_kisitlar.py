@@ -188,6 +188,37 @@ def test_baska_aya_bakmak_diger_cihazdaki_duzenlemeyle_cakismaz():
     assert birlesik["limits_by_period"] == {"0000-00": "Ali:0-5", "2026-11": "Ali:0-3", "2026-12": "Ali:0-5"}
 
 
+def test_baska_aya_bakmak_dort_aylik_kayitla_da_kaydi_durdurmaz():
+    # Gerçekte ay değişince dört aylık kayıt birden yazılır (sınır, yasak, birlikte,
+    # sabit görev). Yalnız sınırı değiştiren cihaz öbür üçünü de oturuma alıp kaydetmeli.
+    from nobet_core import merge_app_settings
+    from nobet_ekip import adopt_period_records
+    ss0 = {"isimler_text": "Ali, Can, Ece", "limits_text": "Ali: max 5", "yil_val": 2026, "ay_val": 11}
+    constraints_for_period(ss0, "2026-11")
+    base = collect_app_settings(ss0)
+
+    telefon = {}
+    apply_app_settings(telefon, base)
+    constraints_for_period(telefon, "2026-11")
+    telefon["ay_val"] = 12
+    constraints_for_period(telefon, "2026-12")  # yalnız Aralık'a bakar
+
+    pc = {}
+    apply_app_settings(pc, base)
+    constraints_for_period(pc, "2026-11")
+    pc["limits_text"] = "Ali: max 4"
+    constraints_for_period(pc, "2026-11")
+
+    birlesik, adopt = merge_app_settings(base, collect_app_settings(pc), collect_app_settings(telefon))
+    assert adopt == {}  # nobet.py yalnız adopt boşsa birleşik kaydı yazar
+    assert birlesik["limits_by_period"]["2026-11"] == "Ali: max 4"
+    for by_key in ("limits_by_period", "forbidden_by_period", "together_by_period", "fixed_roles_by_period"):
+        assert "2026-12" in birlesik[by_key]  # telefonun baktığı ay silinmez
+    adopt_period_records(pc, birlesik)
+    assert pc["limits_text"] == "Ali: max 4"
+    assert "2026-12" in pc["forbidden_by_period"]
+
+
 def test_ayni_ay_iki_cihazda_farkli_degisirse_cakisma_kalir():
     from nobet_core import merge_app_settings
     base = _iki_cihaz_kaydi()

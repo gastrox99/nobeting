@@ -128,3 +128,24 @@ def test_png_yer_basligi_ile_uretilir_ve_basliksiz_olandan_uzundur():
     duz = Image.open(io.BytesIO(convert_df_to_png(_liste())))
     yerli = Image.open(io.BytesIO(convert_df_to_png(_liste(), gruplar=GRUPLAR)))
     assert yerli.size[1] > duz.size[1]
+
+
+def test_nobet_yuku_sutun_adlariyla_cakisan_yer_adi_degisir():
+    for ad in ("Cuma", "Toplam", "Hafta sonu", "Tatil", "Limit", "Uygun"):
+        r = normalize_role_places(f"{ad}:2, GYB:1")
+        assert r["groups"][0][0] == f"{ad} 2", ad
+        assert any("benzersiz" in n for n in r["notes"])
+        tek = normalize_role_places(f"{ad}, GYB:1")
+        assert tek["groups"][0][0] == f"{ad} 2", ad
+
+
+def test_noktali_virgul_ve_satir_sonu_virgul_gibi_ayirir():
+    for metin in ("AYB:2; GYB:3", "AYB:2\nGYB:3"):
+        assert normalize_role_places(metin)["total"] == 5, metin
+
+
+def test_sifir_ya_da_eksi_kisi_uyari_notu_verir():
+    for sayi in ("0", "-3"):
+        r = normalize_role_places(f"AYB:{sayi}, GYB:2")
+        assert r["total"] == 3
+        assert any("kişi olamaz" in n for n in r["notes"])

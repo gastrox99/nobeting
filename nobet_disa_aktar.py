@@ -98,7 +98,10 @@ def convert_df_to_png(df, baslik=None, gruplar=None):
     fig, ax = plt.subplots(figsize=(max(8, 1.45 * len(df.columns)), len(df) * 0.4 + (1.4 if _yerli else 1)))
     try:
         ax.axis('off')
-        table = ax.table(cellText=df.values, colLabels=df.columns, loc='upper center', cellLoc='center')
+        # Çok kişilik yerde yer adı üstteki satırda yazar; "AYB 1…AYB 5" yuva numaraları gösterilmez.
+        _yuvalar = {s for _, slots in (gruplar or []) if len(slots) > 1 for s in slots}
+        _etiketler = ["" if c in _yuvalar else c for c in df.columns] if _yerli else list(df.columns)
+        table = ax.table(cellText=df.values, colLabels=_etiketler, loc='upper center', cellLoc='center')
         table.auto_set_font_size(False); table.set_fontsize(10); table.scale(1.2, 1.2)
         if baslik:
             ax.set_title(baslik, fontsize=14, fontweight='bold', pad=32 if _yerli else 8)
@@ -171,6 +174,9 @@ def convert_df_to_excel(df_liste, df_stats_load, df_stats_finance, yil=None, gru
     import can reject a schedule from the same month in the wrong year.
     """
     output = BytesIO()
+    # Tek görev yerinde yerin sütunu "Toplam"ın aynısıdır; Excel'de tekrarlanmaz (ekrandaki tablo gibi).
+    if gruplar and len(gruplar) == 1:
+        df_stats_load = df_stats_load.drop(columns=[gruplar[0][0]], errors="ignore")
     _excel_list = df_liste.copy()
     if yil is not None and "Tarih" in _excel_list.columns:
         def _add_year_to_date_label(value):
@@ -459,7 +465,7 @@ def ortak_liste_html(liste_rows, liste_roles, uzman_adlari, gun_detaylari):
         for _s in _satirlar
     )
     return (
-        "<style>@page{size:A4 landscape;margin:10mm}body{font-family:sans-serif;font-size:12px}"
+        "<style>@media (prefers-color-scheme: dark){button{color:#fafafa}}@page{size:A4 landscape;margin:10mm}body{font-family:sans-serif;font-size:12px}"
         "table{border-collapse:collapse;width:100%}td,th{border:1px solid #444;padding:2px 6px;text-align:center}"
         ".g td{background:#bfbfbf}@media screen{table{display:none}}@media print{button{display:none}}</style>"
         "<button onclick=\"window.print()\" style=\"width:100%;padding:8px;border-radius:8px;"
@@ -680,12 +686,14 @@ def render_toolbar(df_liste, df_stats_load, df_stats_finance, liste_rows, liste_
             _wa_text = build_share_text(
                 liste_rows, liste_roles, yil, ay,
                 special_days=[d["day_num"] for d in gun_detaylari.values() if d["weekend"] or d["holiday"]],
+                gruplar=gruplar,
             )
             render_share_check(share_check)
             # Telefonda WhatsApp'ı metin yazılı açar; kişi ya da grup orada seçilir.
             st.link_button("💬 WhatsApp'ta gönder", whatsapp_url(_wa_text), type="primary", width="stretch")
             # Sayfanın kendi yazdırma penceresi (A4 yatay, yalnız tablo ve takvim; nobet_stil.py).
             st.iframe(
+                "<style>@media (prefers-color-scheme: dark){button{color:#fafafa}}</style>"
                 "<button onclick=\"window.parent.print()\" style=\"width:100%;padding:8px;border-radius:8px;"
                 "border:1px solid rgba(128,128,128,.4);background:transparent;color:inherit;font-size:14px;"
                 "cursor:pointer;\">🖨️ Yazdır (A4)</button>",

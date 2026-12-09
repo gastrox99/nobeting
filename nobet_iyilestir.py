@@ -10,7 +10,8 @@ nöbet dolarsa toplam farkı 1'e çıkabilir ve hafta sonu/tatil, tatil, Cuma ve
 geçmiş farkları kesin sınır yerine yalnız ağırlıkla korunur (boş günü
 doldurmak öncelikli; kullanıcı kararı, Aralık 2026). Kişisel limiti
 olanların nöbet sayısı değişmez. Hafta sonu sınırı olanın hafta sonu sayısı,
-sınırın içindeyse, değişmez. Çözücü bunların
+sınırın içindeyse, değişmez. Boş nöbet varsa bu ikisi sınırın içinde yalnız
+dolan boş kadar artabilir. Çözücü bunların
 içinde tercihleri, art arda hafta sonlarını ve nöbet aralıklarını da
 iyileştirir. ortools yalnızca düğmeye basılınca yüklenir.
 """
@@ -270,6 +271,8 @@ def improve_schedule(current, people, columns, df_unwanted_bool, gun_detaylari, 
     days = {c: gun_detaylari[c]["day_num"] for c in columns}
 
     model = cp_model.CpModel()
+    # Boş nöbet varken dondurulan sayıların artışı (aşağıda dolan boş sayısıyla sınırlanır).
+    grow_total, grow_special = [], []
     x = {(p, c): model.NewBoolVar(f"x_{i}_{j}") for i, p in enumerate(people) for j, c in enumerate(columns)}
 
     # Kurallar: simülasyonla aynı. Kilitli nöbet her zaman kalır.
@@ -300,7 +303,11 @@ def improve_schedule(current, people, columns, df_unwanted_bool, gun_detaylari, 
                 and _is_special(gun_detaylari[c])
             )
             if locked_sp <= current_sp <= sp_cap:
-                model.Add(sum(special_vars) == current_sp)
+                if before["unfilled"]:
+                    model.Add(sum(special_vars) >= current_sp)
+                    grow_special.append(sum(special_vars) - current_sp)
+                else:
+                    model.Add(sum(special_vars) == current_sp)
         if has_total_limit(person_limits.get(p, {})):
             locked = sum(1 for c in columns if (p, c) in fixed)
             cap = max(person_limits[p].get("max", 999), locked)
@@ -312,7 +319,11 @@ def improve_schedule(current, people, columns, df_unwanted_bool, gun_detaylari, 
             )
             if current_total <= cap:
                 if current_total >= person_limits[p].get("min", 0):
-                    model.Add(sum(x[p, c] for c in columns) == current_total)
+                    if before["unfilled"]:
+                        model.Add(sum(x[p, c] for c in columns) >= current_total)
+                        grow_total.append(sum(x[p, c] for c in columns) - current_total)
+                    else:
+                        model.Add(sum(x[p, c] for c in columns) == current_total)
                 else:
                     # Alt sınırın altındaki kişinin nöbeti azalmaz; çözücü eksiği kapatabilir.
                     model.Add(sum(x[p, c] for c in columns) >= current_total)
@@ -339,6 +350,17 @@ def improve_schedule(current, people, columns, df_unwanted_bool, gun_detaylari, 
         model.Add(sum(x[p, c] for p in people) + gap >= kisi_sayisi)
         unfilled.append(gap)
     expr["unfilled"] = sum(unfilled)
+    # Sınırlı kişiye yalnız boş günleri doldurmak için nöbet eklenir; başkasının fazlası ona aktarılmaz.
+    if grow_total:
+        model.Add(sum(grow_total) <= before["unfilled"] - expr["unfilled"])
+    if grow_special:
+        special_gaps = [gap for c, gap in zip(columns, unfilled) if _is_special(gun_detaylari[c])]
+        special_before = sum(
+            max(0, kisi_sayisi - sum(1 for p in people if p in current.index and c in current.columns
+                                     and bool(current.at[p, c])))
+            for c in columns if _is_special(gun_detaylari[c])
+        )
+        model.Add(sum(grow_special) <= special_before - sum(special_gaps))
     totals = {p: sum(x[p, c] for c in columns) for p in people}
     shorts = []
     for p, limits in person_limits.items():

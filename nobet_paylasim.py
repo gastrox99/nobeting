@@ -35,8 +35,11 @@ from nobet_core import (
     TR_AY_ADLARI,
     TR_GUN_KISA,
     add_overflow_roles,
+    _alias_map,
     as_bool_frame,
     build_person_ics,
+    infer_place_groups,
+    place_table_row,
     escape_html,
     now_tr,
     on_duty_summary,
@@ -49,6 +52,7 @@ from nobet_core import (
     kisi_ucret_dokumu,
     parse_schedule_import_date,
     parse_team_request,
+    rename_people_in_rows,
     tr_sayi,
     request_open_months,
     shared_day_states,
@@ -165,6 +169,8 @@ def _ucret_kilidi_acik(_owner, _person, _digest):
         if _bekle:
             st.warning(_kilit_mesaji(_bekle))
             return False
+        # Kutudaki İngilizce "Press Enter to submit form" ipucu gizlenir.
+        st.html('<style>[data-testid="InputInstructions"]{display:none}</style>')
         with st.form(f"pin_{_person}", border=False):
             _pin = st.text_input("PIN (4 hane):", type="password", max_chars=4, key=f"pin_giris_{_person}")
             _gonder = st.form_submit_button("Aç", width="stretch")
@@ -175,7 +181,7 @@ def _ucret_kilidi_acik(_owner, _person, _digest):
             if _kalan := _siniri.kalan(_anahtar, time.time()):
                 st.warning(_kilit_mesaji(_kalan))
             else:
-                st.error("PIN yanlış.")
+                st.error("PIN yanlış. 4 rakamı yeniden yazın; PIN'inizi bilmiyorsanız listeyi hazırlayandan isteyin.")
             return False
         _siniri.basarili(_anahtar)
         _acik[_person] = _token
@@ -296,7 +302,8 @@ def _render_list(_owner, _year, _month, _person, _pin_digest=None):
     _updated_text = shared_updated_text(_updated.get((_year, _month)))
     if _updated_text:
         st.caption(f"Son güncelleme: {_updated_text}")
-    _on_duty = on_duty_summary(_rows, _roles, _year, _month, _today)
+    _groups = infer_place_groups(_roles)  # "AYB 1…AYB 5" yuvaları tek yer "AYB" olarak gösterilir
+    _on_duty = on_duty_summary(_rows, _roles, _year, _month, _today, gruplar=_groups)
     _tomorrow = _today + timedelta(days=1)
     if (
         (_today.year, _today.month) == (_year, _month)
@@ -306,7 +313,8 @@ def _render_list(_owner, _year, _month, _person, _pin_digest=None):
         # Ayın son günü: yarının nöbetçisi sonraki ayın listesinde.
         _next_rows, _next_roles = _cached_shared_rows(_owner, _tomorrow.year, _tomorrow.month)
         if _next_rows:
-            _on_duty += on_duty_summary(_next_rows, _next_roles, _tomorrow.year, _tomorrow.month, _today)
+            _on_duty += on_duty_summary(_next_rows, _next_roles, _tomorrow.year, _tomorrow.month, _today,
+                                        gruplar=infer_place_groups(_next_roles))
     if _on_duty:
         for _col, (_label, _text) in zip(st.columns(len(_on_duty)), _on_duty):
             with _col:
@@ -333,9 +341,9 @@ def _render_list(_owner, _year, _month, _person, _pin_digest=None):
     if not _shown:
         st.info(f"{TR_AY_ADLARI[_month]} {_year} listesinde nöbetin yok.")
     _table = pd.DataFrame(
-        [{"Tarih": shared_date_label(_row, _year, _month), **{_k: _row.get(_k, "-") for _k in _roles}}
+        [{"Tarih": shared_date_label(_row, _year, _month), **place_table_row(_row, _groups)}
          for _row, _ in _shown],
-        columns=["Tarih"] + _roles,
+        columns=["Tarih"] + [_place for _place, _ in _groups],
     )
     # Geçmiş günler soluk, bugün vurgulu; hafta sonu mavi, resmi tatil kırmızı zeminli.
     _row_styles = {
@@ -363,7 +371,7 @@ def _render_list(_owner, _year, _month, _person, _pin_digest=None):
     if _selected != "Tümü":
         st.download_button(
             "📅 Nöbetlerimi takvime ekle",
-            build_person_ics(_selected, _rows, _roles, _year, _month).encode("utf-8"),
+            build_person_ics(_selected, _rows, _roles, _year, _month, gruplar=_groups).encode("utf-8"),
             f"nobet_{_year}_{_month:02d}.ics", "text/calendar",
             on_click="ignore", width="stretch",
         )
@@ -616,6 +624,25 @@ def _shared_rows(_owner, year, month):
     _schedule = _loaded[1] if _loaded else None
     if _schedule is not None:
         _schedule = as_bool_frame(_schedule)
+    # Eski adla kaydedilmiş ay: adı değişen kişi güncel adıyla görünsün.
+    _settings = _cached_settings(_owner)
+    _team = [_n.strip() for _n in str(_settings.get("team") or "").split(",") if _n.strip()]
+    _aliases = _settings.get("name_aliases")
+    if _aliases:
+        _names = []
+        for _row in _rows or []:
+            _names += [_v for _k, _v in _row.items() if _k != "Tarih"]
+        if _schedule is not None:
+            _names += list(_schedule.index)
+        if _prefs is not None:
+            _names += list(_prefs.index)
+        _renames = _alias_map(dict.fromkeys(_names), _aliases, _team)
+        if _renames:
+            _rows = rename_people_in_rows(_rows, _renames)
+            if _schedule is not None:
+                _schedule = _schedule.rename(index=_renames)
+            if _prefs is not None:
+                _prefs = _prefs.rename(index=_renames)
     if _rows:
         _roles = []
         for _row in _rows:

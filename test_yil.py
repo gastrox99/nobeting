@@ -81,3 +81,18 @@ def test_ocak_katsayi_notu_yalniz_katsayisiz_ayda_ve_ayar_varken():
     assert nobet_paylasim._katsayi_notu({"title": "Tabip"}, 2026, 10) is None
     assert nobet_paylasim._katsayi_notu({"title": "Elle gir"}, 2035, 1) is None
     assert nobet_paylasim._katsayi_notu({}, 2035, 1) is None
+
+def test_paylasim_ay_satirlari_ad_degisikligini_uygular(monkeypatch):
+    """K2: eski adla kayıtlı ayda, adı değişen kişinin nöbeti paylaşım listesinde güncel adla görünür."""
+    import nobet_paylasim
+    sema = pd.DataFrame({"1 Pzt": [True, False], "2 Sal": [False, True]}, index=["Eski", "Veli"])
+    tercih = pd.DataFrame({"1": ["", ""]}, index=["Eski", "Veli"])
+    satirlar = [{"Tarih": "1 Pzt", "AYB": "Eski"}, {"Tarih": "2 Sal", "AYB": "Veli"}]
+    monkeypatch.setattr(nobet_paylasim, "load_schedule",
+                        lambda *a, **k: (None, sema, tercih, None, satirlar))
+    monkeypatch.setattr(nobet_paylasim, "_cached_settings",
+                        lambda owner: {"team": "Yeni, Veli", "name_aliases": {"Eski": "Yeni"}})
+    rows, roles, schedule, prefs = nobet_paylasim._shared_rows("sahip", 2026, 6)
+    assert rows[0]["AYB"] == "Yeni" and rows[1]["AYB"] == "Veli"
+    assert "Yeni" in schedule.index and "Eski" not in schedule.index
+    assert "Yeni" in prefs.index

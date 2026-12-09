@@ -17,7 +17,7 @@ import db
 from nobet_core import (
     NOBET_UNVANLARI,
     alternate_day_chains,
-    katsayi_donemi, katsayi_uyarisi,
+    katsayi_donemi, MEMUR_AYLIK_KATSAYI, katsayi_uyarisi,
     saat_ucretleri,
     unvan_saat_ucreti,
     parse_holiday_days,
@@ -1879,7 +1879,7 @@ class TestBackup(unittest.TestCase):
         self.assertIn("export_owner_data(owner=current_owner)", source)
         # Veritabanı hatası kullanıcıya ham mesajla gösterilmez.
         self.assertIn("Yedek hazırlanamadı", source)
-        self.assertIn("restore_owner_data(parsed, owner=current_owner, skipped_out=_skipped)", source)
+        self.assertIn("restore_owner_data(parsed, owner=current_owner, skipped_out=_skipped, include_locked=include_locked)", source)
         # Geri yüklemeden sonra eski ekran durumu yedeğin üzerine yazılmasın.
         self.assertIn("st.session_state.clear()", source)
 
@@ -2924,7 +2924,8 @@ class TestUnvanSaatUcreti(unittest.TestCase):
     def test_bilinmeyen_donem_son_katsayiyi_kullanir(self):
         self.assertEqual(katsayi_donemi(2026, 7), ((2026, 2), True))
         # Uzak bir yıl: gerçek katsayı eklenince bu test kırılmasın.
-        self.assertEqual(katsayi_donemi(2035, 1), ((2026, 2), False))
+        son = max(MEMUR_AYLIK_KATSAYI)
+        self.assertEqual(katsayi_donemi(2035, 1), (son, False))
         self.assertEqual(katsayi_donemi(2025, 12), ((2026, 1), False))
         self.assertIsNone(unvan_saat_ucreti("Profesör", 2026, 10))
         # Tablo yalnız kendi döneminde; katsayısı olmayan dönemde tam=False.
@@ -3060,7 +3061,8 @@ class TestUnvanSaatUcreti(unittest.TestCase):
         self.assertIsNone(kisi_ucret_dokumu([1, 2], 2035, 3, ayar))
         # Kullanıcı gündüz ücretini kendisi girdiyse ona saygı gösterilir.
         elle = ayarlardaki_saat_ucretleri(
-            {"title": "Tabip", "hourly_rate": 200.0, "hourly_rate_source": "Tabip|2026-2|0|g"}, 2035, 3)
+            {"title": "Tabip", "hourly_rate": 200.0,
+             "hourly_rate_source": "Tabip|%d-%d|0|g" % max(MEMUR_AYLIK_KATSAYI)}, 2035, 3)
         self.assertTrue(elle["elle"])
         # Katsayısı olan ay etkilenmez.
         self.assertIsNotNone(ayarlardaki_saat_ucretleri(ayar, 2026, 10))
@@ -4318,6 +4320,15 @@ class TestYazdirmaDuzeni(unittest.TestCase):
         # Ayarlar paneli ve sekmelerin altındaki öğeler boş kutu / boş 2. sayfa bırakmasın.
         self.assertIn(".st-key-ayarlar-panel", print_css)
         self.assertIn('[data-testid="stTabs"] ~ *', print_css)
+
+    def test_yazdirmada_sayfa_yan_boslugu_sifirlanir(self):
+        # Ekrandaki 80+80 px yan boşluk kâğıtta durursa tablonun son gün sütunları kesilir (31. gün yok).
+        from nobet_stil import GLOBAL_CSS
+
+        print_css = GLOBAL_CSS[GLOBAL_CSS.index("@media print"):]
+        kural = next(k for k in print_css.split("\n") if 'stMainBlockContainer"] {' in k and "padding-top" in k)
+        self.assertIn("padding-left: 0 !important", kural)
+        self.assertIn("padding-right: 0 !important", kural)
 
 
 class TestGoogleGirisPaketleri(unittest.TestCase):

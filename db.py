@@ -70,7 +70,9 @@ def _open(**kwargs):
 # çalışması begin_run_connection() ile başlarsa o iş parçacığındaki okumalar aynı
 # bağlantıyı kullanır; end_run_connection() ya da RUN_CONNECTION_IDLE_SECONDS boşta
 # kalınca kapanır. Çalışmalar arasında açık bağlantı kalmaz (Neon uyuyunca açık
-# kalan bağlantı bozuluyordu). Hata veren bağlantı atılır, sonraki okuma yenisini açar.
+# kalan bağlantı bozuluyordu); tek istisna, yarıda kesilen çalışmanın boştaki
+# bağlantısının hemen ardından aynı iş parçacığında başlayan çalışmaya geçmesi.
+# Hata veren bağlantı atılır, sonraki okuma yenisini açar.
 RUN_CONNECTION_IDLE_SECONDS = 5
 _run_lock = threading.Lock()
 _run_conns = {}  # iş parçacığı -> {"conn", "in_use", "last_used"}
@@ -157,8 +159,14 @@ def begin_run_connection():
     global _run_closer
     with _run_lock:
         old = _run_conns.pop(threading.get_ident(), None)
+        # Yarıda kesilen çalışmanın (açılışta tarayıcı deposu yanıtı) boştaki bağlantısı
+        # yeni çalışmaya geçer; yeniden açmak canlıda ~1 sn. Boşta kalma kuralı aynen geçerli.
+        keep, last_used = None, time.monotonic()
+        if (old and not old["in_use"] and old["conn"] is not None and not old["conn"].closed
+                and old["conn"].info.transaction_status == psycopg2.extensions.TRANSACTION_STATUS_IDLE):
+            keep, last_used, old = old["conn"], old["last_used"], None
         _run_conns[threading.get_ident()] = {
-            "conn": None, "in_use": False, "last_used": time.monotonic(),
+            "conn": keep, "in_use": False, "last_used": last_used,
             # Ölçüm (uygulama kayıtlarına yazılır): çalışma başı, veritabanında geçen süre, okuma sayısı, bağlantı açma süreleri.
             "started": time.monotonic(), "since": 0.0, "db_seconds": 0.0, "uses": 0, "connect_ms": [],
             "name": "", "reads": [],  # okuma başına (fonksiyon adı, ms)
@@ -1519,8 +1527,9 @@ def load_uzman_list(owner, year, month):
 def export_owner_data(owner=""):
     """Kullanıcının tüm çizelgelerini ve ayarlarını okur (yedek için).
 
-    Dönen değer (ayarlar, çizelgeler). Paylaşım bağlantıları yedeğe
-    girmez. Hata olursa yukarı iletilir.
+    Dönen değer (ayarlar, çizelgeler). Her çizelgede ayın yayın durumu
+    (``published``) ve uzman listesi (``uzman``) de vardır. Paylaşım bağlantıları
+    ve talepler yedeğe girmez. Hata olursa yukarı iletilir.
     """
     conn = None
     try:
@@ -1539,10 +1548,20 @@ def export_owner_data(owner=""):
                 WHERE s.owner = %s ORDER BY d.schedule_id, d.id
             ''', (owner,))
             cell_rows = cur.fetchall()
+            cur.execute('SELECT year, month FROM published_months WHERE owner = %s', (owner,))
+            published = {(row['year'], row['month']) for row in cur.fetchall()}
+            cur.execute('SELECT year, month, file_name, days_json FROM uzman_lists WHERE owner = %s', (owner,))
+            uzman_rows = cur.fetchall()
     finally:
         if conn is not None:
             conn.close()
 
+    uzman = {}
+    for row in uzman_rows:
+        try:
+            uzman[(row['year'], row['month'])] = {"file_name": row['file_name'], "days": json.loads(row['days_json'])}
+        except (TypeError, ValueError):
+            pass  # okunamayan uzman listesi yedeğe boş girer
     settings = None
     if settings_row:
         try:
@@ -1554,16 +1573,21 @@ def export_owner_data(owner=""):
         cells.setdefault(row['schedule_id'], []).append((row['person'], row['day_col'], bool(row['assigned'])))
     for schedule in schedules:
         schedule['cells'] = cells.get(schedule.pop('id'), [])
+        _period = (schedule['year'], schedule['month'])
+        schedule['published'] = _period in published
+        schedule['uzman'] = uzman.get(_period)
     return (settings if isinstance(settings, dict) else None), schedules
 
 
-def restore_owner_data(backup, owner="", skipped_out=None):
+def restore_owner_data(backup, owner="", skipped_out=None, include_locked=False):
     """Doğrulanmış yedeği (nobet_core.parse_backup) kullanıcının verisine yazar.
 
     Yedekteki aylar mevcut kayıtların üzerine yazılır, yedekte olmayan aylara
     dokunulmaz. Kilitli geçmiş aylar (``month_is_locked``) yazılmaz; ``skipped_out``
-    listesine (yıl, ay) olarak eklenir. Ayarlardaki açık aylar listesi yedekten
-    alınmaz (kilit durumu değişmesin). Hepsi tek işlemde yazılır: bir hata olursa
+    listesine (yıl, ay) olarak eklenir; ``include_locked`` verilirse onlar da
+    yazılır (kilit durumu değişmez). Ayarlardaki açık aylar listesi yedekten
+    alınmaz (kilit durumu değişmesin). Yedekteki ayların yayın durumu ve uzman
+    listesi de yedekteki hâline döner. Hepsi tek işlemde yazılır: bir hata olursa
     hiçbir şey değişmez. Hata olursa yukarı iletilir.
     """
     conn = None
@@ -1573,7 +1597,7 @@ def restore_owner_data(backup, owner="", skipped_out=None):
             with conn.cursor() as cur:
                 _open = _open_months(cur, owner)
                 for item in backup.get("schedules") or []:
-                    if month_is_locked(item["year"], item["month"], _open):
+                    if not include_locked and month_is_locked(item["year"], item["month"], _open):
                         if skipped_out is not None:
                             skipped_out.append((item["year"], item["month"]))
                         continue
@@ -1607,11 +1631,47 @@ def restore_owner_data(backup, owner="", skipped_out=None):
                             INSERT INTO schedule_data (schedule_id, person, day_col, assigned)
                             VALUES %s
                         ''', rows, page_size=len(rows))
+                    # Yayın durumu ve uzman listesi de yedekteki hâline döner (eski yedekte yoksa dokunulmaz).
+                    _key = (owner, item["year"], item["month"])
+                    if "published" in item:
+                        if item["published"]:
+                            cur.execute('''
+                                INSERT INTO published_months (owner, year, month) VALUES (%s, %s, %s)
+                                ON CONFLICT (owner, year, month) DO NOTHING
+                            ''', _key)
+                        else:
+                            cur.execute(
+                                'DELETE FROM published_months WHERE owner = %s AND year = %s AND month = %s', _key)
+                    if "uzman" in item:
+                        if item["uzman"]:
+                            cur.execute('''
+                                INSERT INTO uzman_lists (owner, year, month, file_name, days_json, updated_at)
+                                VALUES (%s, %s, %s, %s, %s, CURRENT_TIMESTAMP)
+                                ON CONFLICT (owner, year, month) DO UPDATE
+                                    SET file_name = EXCLUDED.file_name, days_json = EXCLUDED.days_json,
+                                        updated_at = CURRENT_TIMESTAMP
+                            ''', (*_key, item["uzman"]["file_name"],
+                                  json.dumps(item["uzman"]["days"], ensure_ascii=False)))
+                        else:
+                            cur.execute(
+                                'DELETE FROM uzman_lists WHERE owner = %s AND year = %s AND month = %s', _key)
                 if backup.get("settings") is not None:
                     # Açık aylar (kilit durumu) yedeğin zamanına dönmez; bugünkü hâli kalır.
                     settings = {key: value for key, value in backup["settings"].items() if key != "open_months"}
                     if _open:
                         settings["open_months"] = _open
+                    # Ücret PIN'leri de bugünkü hâliyle kalır (ekibe verilen PIN eskiye dönmez).
+                    # Ayar kaydı hiç yoksa (yeni veritabanı) yedektekiler kullanılır.
+                    cur.execute("SELECT value FROM app_settings WHERE key = %s", (settings_key(owner),))
+                    _row = cur.fetchone()
+                    if _row is not None:
+                        settings.pop("share_pins", None)
+                        try:
+                            _pins = json.loads(_row[0]).get("share_pins")
+                        except (TypeError, ValueError, AttributeError):
+                            _pins = None
+                        if _pins:
+                            settings["share_pins"] = _pins
                     cur.execute('''
                         INSERT INTO app_settings (key, value, updated_at)
                         VALUES (%s, %s, CURRENT_TIMESTAMP)
