@@ -24,7 +24,7 @@ gözlemlerinden uyarlanmıştır (kaynak: github.com/multica-ai/andrej-karpathy-
   bozulmamalı; 8 kişi/2 birim varsayımıyla kod yazılmaz.
 - Nöbetler arası en az aralık "aradaki nöbetsiz gün" sayısı olarak yorumlanır;
   bu yorum değiştirilmez.
-- Algoritma (`nobet_core.py`, `nobet_iyilestir.py`) ve veri kaydetme (`db.py`)
+- Algoritma (`nobet_algoritma.py`, `nobet_iyilestir.py`; `nobet_core.py` yeniden dışa aktarır) ve veri kaydetme (`db.py`)
   en hassas yerlerdir; buradaki değişiklikler en küçük hâliyle yapılır.
 - Ücret, fazla mesai, gece ve bayram saatleri `UCRET_KURALLARI.md`'ye göre hesaplanır
   (haftalık Pzt–Paz, bayram saat saat, genel tatillerde %25 yok). Bu kurallar kullanıcı
