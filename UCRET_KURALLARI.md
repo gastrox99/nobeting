@@ -67,6 +67,7 @@ riskli_birim: bool            # yoğun bakım, acil, 112, diyaliz, ameliyathane 
 | 2027 | 01-01, 03-09, 03-10, 03-11, 04-23, 05-01, 05-16, 05-17, 05-18, 05-19, 07-15, 08-30, 10-29 | 03-08, 05-15, 10-28 |
 
 Genel tatil (bayram sayılmaz): **01-01, 05-01, 07-15**. Bir yılın dini bayramları girilmemişse hesap **durur**.
+nobeting'de (kullanıcı kararı, 09.12.2026): takvimi girilmemiş yılda (kodda 2024–2029 var) uygulama uyarı gösterir ve hesabı yine yapar; yalnız dini bayramlar bayram sayılmaz.
 
 Dini bayram günleri (genel tatille çakışma kontrolü için): 2026 → 03-20, 03-21, 03-22, 05-27, 05-28, 05-29, 05-30;
 2027 → 03-09, 03-10, 03-11, 05-16, 05-17, 05-18, 05-19. Genel tatil bir dini bayram gününe denk gelirse o gün **bayram** sayılır
@@ -99,7 +100,12 @@ sınıflandırana kadar dur. (İpucu: hangi sınıflandırmada hastane TCGS'si t
 | Gece artırımı (8. Dönem TS) | %10, **artırımlı (riskli/bayram) ücretin üzerine** |
 | Damga vergisi | binde 7,59 |
 
-Katsayı her Ocak ve Temmuz değişir. Dönemin katsayısı yoksa hesap durur (tahmin edilmez).
+Katsayı her Ocak ve Temmuz değişir. Dönemin katsayısı yoksa hesap durur (tahmin edilmez). nobeting'de kullanıcı
+saat ücretini kendisi girerse tutarlar o ücretle hesaplanır (kullanıcı kararı, 09.12.2026).
+
+**nobeting ünvan listesi (kullanıcı onayı, 09.12.2026):** kullanıcının 2026 tablosundan gelen ünvanlar da geçerlidir: Eğitim Görevlisi,
+"Tıpta uzmanlık tüzüğüne göre", 4/B Sağlık Personeli (Lisans-Önlisans), 4/B Sağlık Personeli (Lise), 4/B Diğer Personel
+(4/B tutarları memur tutarının %85,89'u).
 
 ## 4. Algoritma (adım adım)
 
@@ -213,6 +219,10 @@ Tam ücret de aynı kovalarla ödenir: kova saatleri Bölüm 4 (Adım 4–5) ile
     takvimi, arife saati, vardiya süresi.
 11. **Gece farkının hastane GECE FMS'iyle ilişkisi:** hastane GECE FMS sütunu genelde FMS'ye eşittir (gece/gündüz
     ayırmaz); bu kurallar ise FMS'yi 4 kovaya böler. Toplam FMS aynıdır.
+12. **nobeting'de "Elle gir" ünvanı (kullanıcı kararı, 09.12.2026):** her saat aynı ücretle çarpılır; gece %10 ve bayram %25 uygulanmaz.
+13. **nobeting'de tatil kutusundan silinen resmî tatil (kullanıcı kararı, 09.12.2026):** o gün iş günü sayılır (8 saat zorunlu, %25 yok).
+14. **Kuruş yuvarlaması (kullanıcı kararı, 09.12.2026):** nobeting saat ücretini kuruşa yuvarlayıp saatle çarpar ya da yayımlanmış tabloyu kullanır;
+    "brüt × (1 − 0,00759)" ile en çok 1,93 TL/ay fark olabilir, bu kabul edilmiştir.
 
 ## 7. Çözülmüş örnekler (gerçek veri, v1.2 çıktısıyla doğrulanmış)
 
