@@ -1519,8 +1519,9 @@ def load_uzman_list(owner, year, month):
 def export_owner_data(owner=""):
     """Kullanıcının tüm çizelgelerini ve ayarlarını okur (yedek için).
 
-    Dönen değer (ayarlar, çizelgeler). Paylaşım bağlantıları yedeğe
-    girmez. Hata olursa yukarı iletilir.
+    Dönen değer (ayarlar, çizelgeler). Her çizelgede ayın yayın durumu
+    (``published``) ve uzman listesi (``uzman``) de vardır. Paylaşım bağlantıları
+    ve talepler yedeğe girmez. Hata olursa yukarı iletilir.
     """
     conn = None
     try:
@@ -1539,10 +1540,20 @@ def export_owner_data(owner=""):
                 WHERE s.owner = %s ORDER BY d.schedule_id, d.id
             ''', (owner,))
             cell_rows = cur.fetchall()
+            cur.execute('SELECT year, month FROM published_months WHERE owner = %s', (owner,))
+            published = {(row['year'], row['month']) for row in cur.fetchall()}
+            cur.execute('SELECT year, month, file_name, days_json FROM uzman_lists WHERE owner = %s', (owner,))
+            uzman_rows = cur.fetchall()
     finally:
         if conn is not None:
             conn.close()
 
+    uzman = {}
+    for row in uzman_rows:
+        try:
+            uzman[(row['year'], row['month'])] = {"file_name": row['file_name'], "days": json.loads(row['days_json'])}
+        except (TypeError, ValueError):
+            pass  # okunamayan uzman listesi yedeğe boş girer
     settings = None
     if settings_row:
         try:
@@ -1554,6 +1565,9 @@ def export_owner_data(owner=""):
         cells.setdefault(row['schedule_id'], []).append((row['person'], row['day_col'], bool(row['assigned'])))
     for schedule in schedules:
         schedule['cells'] = cells.get(schedule.pop('id'), [])
+        _period = (schedule['year'], schedule['month'])
+        schedule['published'] = _period in published
+        schedule['uzman'] = uzman.get(_period)
     return (settings if isinstance(settings, dict) else None), schedules
 
 
@@ -1563,7 +1577,8 @@ def restore_owner_data(backup, owner="", skipped_out=None):
     Yedekteki aylar mevcut kayıtların üzerine yazılır, yedekte olmayan aylara
     dokunulmaz. Kilitli geçmiş aylar (``month_is_locked``) yazılmaz; ``skipped_out``
     listesine (yıl, ay) olarak eklenir. Ayarlardaki açık aylar listesi yedekten
-    alınmaz (kilit durumu değişmesin). Hepsi tek işlemde yazılır: bir hata olursa
+    alınmaz (kilit durumu değişmesin). Yedekteki ayların yayın durumu ve uzman
+    listesi de yedekteki hâline döner. Hepsi tek işlemde yazılır: bir hata olursa
     hiçbir şey değişmez. Hata olursa yukarı iletilir.
     """
     conn = None
@@ -1607,6 +1622,30 @@ def restore_owner_data(backup, owner="", skipped_out=None):
                             INSERT INTO schedule_data (schedule_id, person, day_col, assigned)
                             VALUES %s
                         ''', rows, page_size=len(rows))
+                    # Yayın durumu ve uzman listesi de yedekteki hâline döner (eski yedekte yoksa dokunulmaz).
+                    _key = (owner, item["year"], item["month"])
+                    if "published" in item:
+                        if item["published"]:
+                            cur.execute('''
+                                INSERT INTO published_months (owner, year, month) VALUES (%s, %s, %s)
+                                ON CONFLICT (owner, year, month) DO NOTHING
+                            ''', _key)
+                        else:
+                            cur.execute(
+                                'DELETE FROM published_months WHERE owner = %s AND year = %s AND month = %s', _key)
+                    if "uzman" in item:
+                        if item["uzman"]:
+                            cur.execute('''
+                                INSERT INTO uzman_lists (owner, year, month, file_name, days_json, updated_at)
+                                VALUES (%s, %s, %s, %s, %s, CURRENT_TIMESTAMP)
+                                ON CONFLICT (owner, year, month) DO UPDATE
+                                    SET file_name = EXCLUDED.file_name, days_json = EXCLUDED.days_json,
+                                        updated_at = CURRENT_TIMESTAMP
+                            ''', (*_key, item["uzman"]["file_name"],
+                                  json.dumps(item["uzman"]["days"], ensure_ascii=False)))
+                        else:
+                            cur.execute(
+                                'DELETE FROM uzman_lists WHERE owner = %s AND year = %s AND month = %s', _key)
                 if backup.get("settings") is not None:
                     # Açık aylar (kilit durumu) yedeğin zamanına dönmez; bugünkü hâli kalır.
                     settings = {key: value for key, value in backup["settings"].items() if key != "open_months"}
