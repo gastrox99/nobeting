@@ -2141,7 +2141,7 @@ def validate_inputs(isimler, yil, ay, gun_sayisi, tatil_gunleri, nobet_ucreti, m
         warnings.append(
             f"⚠️ {min_bosluk} gün dinlenme kuralıyla {team_size} kişi bu ay en fazla "
             f"{capacity} nöbet tutabilir, ama {total_positions_needed} nöbet gerekiyor — "
-            "bazı günler eksik kalacak. Dinlenmeyi azaltın veya ekibe kişi ekleyin."
+            "bazı günler eksik kalacak. Ekibe kişi ekleyin ya da günlük kişi sayısını azaltın."
         )
     elif team_size > 0 and total_positions_needed < team_size:
         warnings.append(f"⚠️ Nöbetleri dağıtmak için çok fazla kişi var ({team_size} kişi, {total_positions_needed} pozisyon)")

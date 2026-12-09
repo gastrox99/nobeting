@@ -256,7 +256,8 @@ def render_fixed_roles(isimler, role_names, draw=True):
     göreve sabitlenebilir; başka bir görevde seçilince oraya taşınır.
     """
     state = st.session_state
-    if len(role_names) < 2:
+    # Tek görev yerinde (ör. AYB:5) yere sabitlemenin anlamı yok; kutu gösterilmez.
+    if len(role_names) < 2 or len(state.get("rol_gruplari") or ()) == 1:
         return
     fixed = dict(state.get("fixed_roles") or {})
     shown = state.get("_sabit_shown") or {}
