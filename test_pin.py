@@ -40,16 +40,16 @@ def test_yanlis_giris_sinirlanir_ve_sure_dolunca_acilir():
     s = PinSiniri(limit=3, bekleme=300)
     anahtar = ("sahip", "Ali")
     assert s.kalan(anahtar, 1000) == 0
-    s.basarisiz(anahtar, 1000)
-    s.basarisiz(anahtar, 1001)
+    s.dene(anahtar, 1000)
+    s.dene(anahtar, 1001)
     assert s.kalan(anahtar, 1002) == 0
-    s.basarisiz(anahtar, 1002)
+    s.dene(anahtar, 1002)
     assert s.kalan(anahtar, 1003) > 0
     # Başka kişi etkilenmez.
     assert s.kalan(("sahip", "Ayşe"), 1003) == 0
     assert s.kalan(anahtar, 1002 + 301) == 0
     # Süre dolunca sayaç sıfırlanır: yine 3 hak var.
-    s.basarisiz(anahtar, 1400)
+    s.dene(anahtar, 1400)
     assert s.kalan(anahtar, 1401) == 0
 
 
@@ -59,8 +59,8 @@ def test_her_kilitte_bekleme_uzar_dogru_giriste_basa_doner():
     a = ("o", "Ali")
 
     def kilitle(t):
-        s.basarisiz(a, t)
-        s.basarisiz(a, t)
+        s.dene(a, t)
+        s.dene(a, t)
         return s.kalan(a, t)
 
     assert kilitle(0) == 300
@@ -71,14 +71,32 @@ def test_her_kilitte_bekleme_uzar_dogru_giriste_basa_doner():
     assert kilitle(20000) == 300
 
 
+def test_eszamanli_denemeler_kilidi_ilk_surede_tutar():
+    # K14: doğrulama yavaşken aynı anda gelen denemeler sayılmadan geçip kilidi 2 saate çıkarıyordu.
+    import threading
+    s = PinSiniri(limit=5, bekleme=(300, 1800, 7200))
+    a = ("o", "Ali")
+    gecen = []
+
+    def dene():
+        if not s.dene(a, 100):
+            gecen.append(1)  # doğrulamaya geçti
+
+    ts = [threading.Thread(target=dene) for _ in range(24)]
+    [t.start() for t in ts]
+    [t.join() for t in ts]
+    assert len(gecen) == 5  # ilk 5 deneme doğrulanır, kalanı doğrulanmadan reddedilir
+    assert s.kalan(a, 100) == 300  # ikinci kilit (30 dk/2 sa) değil
+
+
 def test_dogru_giris_sayaci_sifirlar():
     s = PinSiniri(limit=3, bekleme=300)
     a = ("o", "Ali")
-    s.basarisiz(a, 1)
-    s.basarisiz(a, 2)
+    s.dene(a, 1)
+    s.dene(a, 2)
     s.basarili(a)
-    s.basarisiz(a, 3)
-    s.basarisiz(a, 4)
+    s.dene(a, 3)
+    s.dene(a, 4)
     assert s.kalan(a, 5) == 0
 
 
