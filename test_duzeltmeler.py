@@ -48,6 +48,15 @@ def test_excel_gorev_sutunlari_basliga_gore_eslesir():
     assert result["rows"][0]["AYB"] == "Ali" and result["rows"][0]["GYB"] == "Ayşe"
 
 
+def test_excel_ayni_kisi_ayni_gunde_iki_goreve_yazilirsa_bildirilir():
+    # K15: aynı kişi aynı gün iki görevde olunca sessizce tek nöbet sayılıyordu.
+    table = pd.DataFrame({"Tarih": ["01.10.2026 Per", "02.10.2026 Cum"], "AYB": ["Ali", "Ali"], "GYB": ["Ali", "Ayşe"]})
+    result = _import(table, ["AYB", "GYB"])
+    assert result["double_booked"] == ["Ali (1. gün)"]
+    clean = _import(table.assign(GYB=["Ayşe", "Ayşe"]), ["AYB", "GYB"])
+    assert clean["double_booked"] == []
+
+
 def test_excel_ek_sutunlari_cizelgeye_eklenir():
     table = pd.DataFrame({
         "Tarih": ["01.10.2026 Per"], "AYB": ["Ali"], "GYB": ["Ayşe"], "Ek 1": ["Can"],
