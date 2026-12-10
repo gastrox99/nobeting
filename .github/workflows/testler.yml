@@ -20,8 +20,18 @@ permissions:
 
 jobs:
   test:
+    name: test (${{ matrix.ad }})
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {ad: tarayici-1, tarayici: true,  dosyalar: "test_browser_nobet.py"}
+          - {ad: tarayici-2, tarayici: true,  dosyalar: "test_browser_hizli_kayit.py test_browser_iki_cihaz.py test_browser_kayma.py test_browser_pin.py"}
+          - {ad: tarayici-3, tarayici: true,  dosyalar: "test_browser_paylasim.py test_browser_yedek.py test_browser_talepler.py"}
+          - {ad: diger-1,    tarayici: false, dosyalar: "test_[a-m]*.py"}
+          - {ad: diger-2,    tarayici: false, dosyalar: "test_[n-z]*.py"}
     # Yedek testleri (test_yedek_db.py, test_browser_yedek.py) için geçici veritabanı.
     services:
       postgres:
@@ -63,17 +73,24 @@ jobs:
       - name: Paketleri kur
         run: pip install -r requirements.txt -r requirements-test.txt
       - name: Chromium kur
-        if: steps.tarayici.outputs.gerekli == 'true'
+        if: steps.tarayici.outputs.gerekli == 'true' && matrix.tarayici
         run: python -m playwright install --with-deps chromium
       - name: Testleri çalıştır
         shell: bash
         run: |
           set +e
-          ek=()
-          if [ "${{ steps.tarayici.outputs.gerekli }}" != "true" ]; then
-            for f in test_browser_*.py; do ek+=(--ignore="$f"); done
+          dosyalar=()
+          for f in ${{ matrix.dosyalar }}; do
+            case "$f" in test_browser_*) [ "${{ matrix.tarayici }}" = "true" ] || continue ;; esac
+            dosyalar+=("$f")
+          done
+          if [ "${{ matrix.tarayici }}" = "true" ]; then
+            if [ "${{ steps.tarayici.outputs.gerekli }}" != "true" ]; then echo "Tarayıcı testleri atlandı"; exit 0; fi
+          else
+            # Tarayıcı dışı grupta tarayıcı testlerini dışarıda bırak.
+            dosyalar=($(ls ${{ matrix.dosyalar }} | grep -v '^test_browser_'))
           fi
-          python -m pytest -v -p no:cacheprovider --tb=short "${ek[@]}" 2>&1 | tee pytest.log
+          python -m pytest -v -p no:cacheprovider --tb=short "${dosyalar[@]}" 2>&1 | tee pytest.log
           status=${PIPESTATUS[0]}
           # Hataları GitHub'da "annotation" olarak da göster.
           python - <<'PY'
