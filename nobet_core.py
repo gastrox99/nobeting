@@ -74,6 +74,11 @@ def escape_html(value):
     return _escape_html(str(value), quote=True)
 
 
+def md_kacis(metin):
+    """Kişi adındaki Markdown işaretleri (**, [..](..), $..$ vb.) düz yazı kalsın."""
+    return re.sub(r"([\\`*_{}\[\]()#+!|~<>$&])", r"\\\1", str(metin))
+
+
 def tr_sayi(value, decimals=2):
     """Türkçe sayı biçimi: binlik nokta, ondalık virgül (5985.36 -> "5.985,36")."""
     text = f"{float(value):,.{decimals}f}"
@@ -341,7 +346,7 @@ PREFERENCE_GRID_STATES = (
         "symbol": "!",
         "color": "#92400e",
         "css_class": "preference-state-2",
-        "description": "Atandı + Kaçınma",
+        "description": "Atandı + Kaçın",
     },
     {
         "key": "assigned_unavailable",
@@ -386,7 +391,7 @@ PREFERENCE_GRID_STATES = (
         "symbol": "K",
         "color": "#92400e",
         "css_class": "preference-free-2",
-        "description": "Kaçınma",
+        "description": "Kaçın",
     },
     {
         "key": "unavailable",
@@ -1771,7 +1776,7 @@ SETTINGS_FIELD_LABELS = {
     "team": "ekip", "year": "yıl", "month": "ay", "people_per_shift": "nöbet başına kişi",
     "rest_days": "dinlenme", "holidays_by_period": "tatiller", "hourly_rate": "saat ücreti",
     "title": "ünvan", "risky_unit": "riskli birim", "hourly_rate_source": "ücret kaynağı",
-    "role_names": "görev isimleri", "forbidden_pairs": "birlikte çalışamayan",
+    "role_names": "görev yerleri", "forbidden_pairs": "birlikte çalışamayan",
     "fixed_roles": "sabit görev yeri", "together_pairs": "birlikte çalışmak isteyen",
     "limits": "nöbet sınırları", "limits_by_period": "aylık nöbet sınırları",
     "forbidden_by_period": "aylık yasak çiftler", "together_by_period": "aylık birlikte çalışacaklar",

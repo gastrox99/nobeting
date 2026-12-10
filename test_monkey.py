@@ -442,7 +442,7 @@ def run_round(page, rnd, seed, plan=None):
         act_text("🎉 Tatiller (bu ay):", ["", "1", "5-7", "29", "1, 15, 31", "abc", "10-3"], "tatil")
 
     def act_roles():
-        act_text("🏷️ Görev İsimleri:", ["", "AYB, GYB", "AYB, AYB", "Tarih", "A, B, C"], "görev")
+        act_text("🏷️ Görev yerleri:", ["", "AYB, GYB", "AYB, AYB", "Tarih", "A, B, C"], "görev")
 
     def act_limits():
         names = [n for n in team if n]

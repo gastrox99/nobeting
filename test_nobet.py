@@ -3924,7 +3924,7 @@ class TestSecurityHardening(unittest.TestCase):
         self.assertEqual(len(at.button), 0)
 
     def test_veritabani_hata_nedeni_giristen_sonra_gosterilir(self):
-        reason = self.source.index('_db_reason = f" Sebep:')
+        reason = self.source.index('_db_reason = f" Teknik ayrıntı')
         self.assertLess(self.source.index("_share_token = st.query_params"), reason)
         self.assertLess(self.source.index("current_owner = _current_user_email()"), reason)
 

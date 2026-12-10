@@ -3,7 +3,7 @@
 import streamlit as st
 
 from nobet_algoritma import _is_special_day, is_friday_column
-from nobet_core import MISSING_DAY_FREE_LABEL, explain_missing_day
+from nobet_core import MISSING_DAY_FREE_LABEL, explain_missing_day, md_kacis
 from nobet_gunler import _column_day
 
 _EN_FAZLA_GUN = 8
@@ -117,7 +117,7 @@ def render_day_availability(gun, sutun, gun_adi, schedule, gun_detaylari, df_unw
         else:
             st.markdown("**Yazılabilir:** kimse yok")
         for label, names in nedenler:
-            st.markdown(f"- {label}: {', '.join(names)}")
+            st.markdown(f"- {label}: {', '.join(md_kacis(_n) for _n in names)}")
         st.caption("Şu anki listeye ve ayarlara göre; yalnız gösterir, hiçbir şeyi değiştirmez. "
                    "Birini yazmak için tabloyu kullanın.")
     _pencere()

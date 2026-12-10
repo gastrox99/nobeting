@@ -64,3 +64,14 @@ def test_takvim_renk_seridi_son_adin_ustune_binmez():
     kaynak = Path(__file__).with_name("nobet_takvim.py").read_text(encoding="utf-8")
     assert "margin:-7px -7px 0 -7px" not in kaynak
     assert "margin:4px -7px -7px -7px" in kaynak
+
+
+def test_terimler_tutarli_kacin_ve_gorev_yerleri():
+    """Aynı şeye tek ad: "Kaçın" (Kaçınma değil), "Görev yerleri" (Görev İsimleri değil); eksik simülasyon metni çelişmez."""
+    from pathlib import Path
+    from nobet_core import PREFERENCE_GRID_STATES, SETTINGS_FIELD_LABELS
+    assert not any("Kaçınma" in s["description"] for s in PREFERENCE_GRID_STATES)
+    assert SETTINGS_FIELD_LABELS["role_names"] == "görev yerleri"
+    kaynak = Path(__file__).with_name("nobet.py").read_text(encoding="utf-8")
+    assert "🏷️ Görev yerleri:" in kaynak and "Görev İsimleri" not in kaynak
+    assert "kullanıma hazır değil" not in kaynak

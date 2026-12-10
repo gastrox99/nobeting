@@ -148,6 +148,7 @@ for _attempt in range(2):
             settings_difference_labels,
             writer_tag,
             conflict_writer_text,
+            md_kacis,
             persistence_fingerprint,
             build_schedule_analysis,
             changed_schedule_columns,
@@ -349,7 +350,7 @@ if not _db_ready and st.session_state.get("_db_unreachable"):
     )
     st.button("🔄 Yeniden dene", key="db_yeniden_dene", on_click=_db_yeniden_dene)
 elif not _db_ready:
-    _db_reason = f" Sebep: {_db_state['error']}" if _db_state.get("error") else ""
+    _db_reason = f" Teknik ayrıntı (veritabanından gelir, İngilizce olabilir): {_db_state['error']}" if _db_state.get("error") else ""
     st.warning(
         "⚠️ Veritabanına bağlanılamadı. Kaydet/Yükle ve otomatik kayıt "
         f"özellikleri şu an çalışmayabilir.{_db_reason}"
@@ -701,7 +702,7 @@ with (_settings_panel.container(key="ayarlar-icerik") if settings_expanded else 
         isimler = list(dict.fromkeys(_raw_isimler))
         if settings_expanded and len(isimler) < len(_raw_isimler):
             _dupes = sorted({x for x in _raw_isimler if _raw_isimler.count(x) > 1})
-            st.warning(f"⚠️ Birden fazla yazılan isim(ler) bir kez kullanıldı: **{', '.join(_dupes)}**")
+            st.warning(f"⚠️ Birden fazla yazılan isim(ler) bir kez kullanıldı: **{', '.join(md_kacis(_n) for _n in _dupes)}**")
         # Bir ismin yazımı düzeltilince o kişinin nöbetleri/tercihleri silinmesin.
         _seen_names = st.session_state.setdefault("seen_team_names", set(prev_isimler))
         _renames = detect_renames(
@@ -730,9 +731,9 @@ with (_settings_panel.container(key="ayarlar-icerik") if settings_expanded else 
             # Ekip başka yoldan değişti (yükleme, geri yükleme): soru geçersiz.
             st.session_state.pop("pending_rename", None)
         elif _pending_rename:
-            _pairs = ", ".join(f"**{_old}** yerine **{_new}**" for _old, _new in _pending_rename["renames"].items())
-            _olds = ", ".join(_pending_rename["renames"])
-            _news = ", ".join(_pending_rename["renames"].values())
+            _pairs = ", ".join(f"**{md_kacis(_old)}** yerine **{md_kacis(_new)}**" for _old, _new in _pending_rename["renames"].items())
+            _olds = ", ".join(md_kacis(_n) for _n in _pending_rename["renames"])
+            _news = ", ".join(md_kacis(_n) for _n in _pending_rename["renames"].values())
             with st.container(border=True, key="ad-degisikligi-sorusu"):
                 st.warning(f"✏️ Ekip tablosunda {_pairs} yazdınız. Aynı kişi mi?")
                 _q1, _q2, _q3 = st.columns(3)
@@ -922,7 +923,7 @@ with (_settings_panel.container(key="ayarlar-icerik") if settings_expanded else 
     
         role_names_input = _ayar_kutusu(
             st.text_input, "w_role_names_text", st.session_state.get("role_names_text", ""),
-            "🏷️ Görev İsimleri:",
+            "🏷️ Görev yerleri:",
             value=st.session_state.get("role_names_text", ""),
             placeholder="Örn: AYB, GYB  veya  AYB:5, GYB:2",
             help="Her yerin kişi sayısını yazmak için ad:sayı kullanın (AYB:5, GYB:2). Günlük kişi sayısı toplamdır.",
@@ -976,7 +977,7 @@ with (_settings_panel.container(key="ayarlar-icerik") if settings_expanded else 
     st.session_state.forbidden_pairs = forbidden_pairs
     st.session_state.fp_unknown_names = _fp_unknown
     if settings_expanded and _fp_unknown:
-        st.warning(f"⚠️ Yasak çiftte ekip listesinde olmayan isim(ler): **{', '.join(_fp_unknown)}** — kısıtlama uygulanmayacak.")
+        st.warning(f"⚠️ Yasak çiftte ekip listesinde olmayan isim(ler): **{', '.join(md_kacis(_n) for _n in _fp_unknown)}** — kısıtlama uygulanmayacak.")
     # Birlikte nöbet isteyenler; aynı ikili yasaksa yasak geçerlidir.
     st.session_state.together_pairs = {
         _pair for _pair in parse_together_pairs(
@@ -999,7 +1000,7 @@ with (_settings_panel.container(key="ayarlar-icerik") if settings_expanded else 
     if settings_expanded and _lim_invalid_lines:
         st.warning(f"⚠️ {len(_lim_invalid_lines)} satır geçersiz format (doğru format: `İsim:min-max`) — atlandı.")
     if settings_expanded and _lim_unknown:
-        st.warning(f"⚠️ Kişisel limitte ekip listesinde olmayan isim(ler): **{', '.join(_lim_unknown)}** — limit uygulanmayacak.")
+        st.warning(f"⚠️ Kişisel limitte ekip listesinde olmayan isim(ler): **{', '.join(md_kacis(_n) for _n in _lim_unknown)}** — limit uygulanmayacak.")
     # Hata metinleri başka kullanıcıların adını içerebilir: yalnız yöneticiye.
     if settings_expanded and _db_ready and (
         not AUTH_ENABLED or current_owner == normalize_owner_email(os.getenv("ADMIN_EMAIL", ""))
@@ -1912,8 +1913,9 @@ if _incomplete is not None:
         _days = ", ".join(str(gun_detaylari[col]["day_num"]) for col, _ in _missing)
         st.warning(
             f"⚠️ Simülasyon tamamlandı ancak {_days}. gün(ler) için toplam {_slots} nöbetçi eksik "
-            f"({len(_missing)} gün). Sonuç kullanıma hazır değil; mevcut çizelge korunuyor. "
-            "Müsaitlik, dinlenme aralığı, yasak çift ve kişi limitlerini gözden geçirip yeniden deneyin."
+            f"({len(_missing)} gün). Çizelge henüz değişmedi, mevcut hâli duruyor. "
+            "İsterseniz \"Eksik sonuçla devam et\" ile eksik günler boş kalacak şekilde kullanabilirsiniz; "
+            "ya da müsaitlik, dinlenme aralığı, yasak çift ve kişi limitlerini gözden geçirip yeniden deneyin."
             + "".join(
                 f"\n\nOlası neden: {_w}" for _w in onkontrol_uyarilari(
                     df_unwanted, sutunlar, kişi_sayısı, min_bosluk, st.session_state.get('person_limits', {}),
@@ -2051,7 +2053,7 @@ _cache_key = (yil, ay, tuple(isimler), tuple(sutunlar), tuple(role_names))
 if (st.session_state.should_regenerate_assignments
         or st.session_state.cached_rows_liste is None
         or st.session_state.get('cached_key') != _cache_key):
-    # Sabit görev yeri olan kişi kendi görevine yerleşir (Ayarlar > Görev İsimleri).
+    # Sabit görev yeri olan kişi kendi görevine yerleşir (Ayarlar > Görev yerleri).
     rows_liste, _ = distribute_roles(
         [gun_detaylari[col]['full_date'] for col in sutunlar],
         [edited_df.index[edited_df[col]].tolist() for col in sutunlar],
