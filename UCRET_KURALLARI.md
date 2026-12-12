@@ -103,6 +103,8 @@ sınıflandırana kadar dur. (İpucu: hangi sınıflandırmada hastane TCGS'si t
 Katsayı her Ocak ve Temmuz değişir. Dönemin katsayısı yoksa hesap durur (tahmin edilmez). nobeting'de kullanıcı
 saat ücretini kendisi girerse tutarlar o ücretle hesaplanır (kullanıcı kararı, 09.12.2026).
 
+Ünvan seçiliyken elle düzeltilen ücret yalnız seçili takvim yarıyılına aittir. Yeni dönemde yeniden girilir. Bağımsız “Elle gir” modu değişmez.
+
 **nobeting ünvan listesi (kullanıcı onayı, 09.12.2026):** kullanıcının 2026 tablosundan gelen ünvanlar da geçerlidir: Eğitim Görevlisi,
 "Tıpta uzmanlık tüzüğüne göre", 4/B Sağlık Personeli (Lisans-Önlisans), 4/B Sağlık Personeli (Lise), 4/B Diğer Personel
 (4/B tutarları memur tutarının %85,89'u).

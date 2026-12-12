@@ -1858,10 +1858,11 @@ class TestBackup(unittest.TestCase):
         cursor = _FakeDbCursor(data_rows=[])
         with patch.object(db.psycopg2, "connect", return_value=_FakeDbConnection(cursor)):
             settings, schedules = db.export_owner_data("ali@gmail.com")
-        self.assertEqual(cursor.executed[0][1], ("user:ali@gmail.com",))
-        self.assertEqual(cursor.executed[1][1], ("ali@gmail.com",))
-        self.assertIn("s.owner = %s", cursor.executed[2][0])
+        self.assertIn("REPEATABLE READ", cursor.executed[0][0])
+        self.assertEqual(cursor.executed[1][1], ("user:ali@gmail.com",))
         self.assertEqual(cursor.executed[2][1], ("ali@gmail.com",))
+        self.assertIn("s.owner = %s", cursor.executed[3][0])
+        self.assertEqual(cursor.executed[3][1], ("ali@gmail.com",))
         self.assertEqual(schedules, [])
 
     def test_geri_yukleme_kullanicinin_verisine_tek_islemde_yazar(self):
@@ -3089,8 +3090,10 @@ class TestUnvanSaatUcreti(unittest.TestCase):
         # Kullanıcı gündüz ücretini kendisi girdiyse ona saygı gösterilir.
         elle = ayarlardaki_saat_ucretleri(
             {"title": "Tabip", "hourly_rate": 200.0,
-             "hourly_rate_source": "Tabip|%d-%d|0|g" % max(MEMUR_AYLIK_KATSAYI)}, 2035, 3)
+             "hourly_rate_source": "Tabip|2035-1|0|g"}, 2035, 3)
         self.assertTrue(elle["elle"])
+        self.assertIsNone(ayarlardaki_saat_ucretleri(
+            {"title": "Tabip", "hourly_rate": 200.0, "hourly_rate_source": "Tabip|2035-1|0|g"}, 2035, 7))
         # Katsayısı olan ay etkilenmez.
         self.assertIsNotNone(ayarlardaki_saat_ucretleri(ayar, 2026, 10))
 

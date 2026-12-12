@@ -105,23 +105,15 @@ def _approve(owner, request, person, save_undo_state):
     st.session_state[_OPEN_KEY] = True
     if _changed_since_shown(owner, request):
         return
+    st.session_state["before_approval"] = st.session_state.pref_df.copy()
     save_undo_state()
     st.session_state.pref_df, _changed = apply_team_request(
         st.session_state.pref_df, person, request["days"]
     )
-    if _changed:
-        # Tercih Belirle modunda da bekletmeden kaydedilsin. Talep, ay gerçekten
-        # kaydedilince onaylandı olarak işaretlenir (finish_approved_requests); kayıt başka yerdeki
-        # bir değişiklik yüzünden durursa talep kaybolmaz, yeniden onaylanabilir.
-        st.session_state.save_preferences_now = True
-        st.session_state.setdefault(_APPROVED_KEY, []).append(
-            (request["id"], request["year"], request["month"], request["days"])
-        )
-    else:
-        # Tercihler zaten talep gibiymiş; kaydedilecek bir şey yok.
-        decide_team_request(owner, request["id"], "approved", days=request["days"])
-        st.session_state.pop(_ALL_CACHE_KEY, None)
-    st.toast(f"{person} talebi onaylandı ({_changed} gün işlendi).", icon="✅")
+    st.session_state.save_preferences_now = True
+    st.session_state.setdefault(_APPROVED_KEY, []).append(
+        (request["id"], request["year"], request["month"], request["days"])
+    )
 
 
 def _approve_all(owner, items, save_undo_state):
@@ -136,18 +128,13 @@ def _approve_all(owner, items, save_undo_state):
         st.toast("Bazı talepler az önce değişti; listedeki yeni hâllerine bakın.", icon="⚠️")
     if not _fresh:
         return
+    st.session_state["before_approval"] = st.session_state.pref_df.copy()
     save_undo_state()
-    _applied = 0
     for _r, _p in _fresh:
-        st.session_state.pref_df, _changed = apply_team_request(st.session_state.pref_df, _p, _r["days"])
-        if _changed:
-            _applied += _changed
-            st.session_state.save_preferences_now = True
-            st.session_state.setdefault(_APPROVED_KEY, []).append((_r["id"], _r["year"], _r["month"], _r["days"]))
-        else:
-            decide_team_request(owner, _r["id"], "approved", days=_r["days"])
+        st.session_state.pref_df, _ = apply_team_request(st.session_state.pref_df, _p, _r["days"])
+        st.session_state.setdefault(_APPROVED_KEY, []).append((_r["id"], _r["year"], _r["month"], _r["days"]))
+    st.session_state.save_preferences_now = True
     st.session_state.pop(_ALL_CACHE_KEY, None)
-    st.toast(f"{len(_fresh)} talep onaylandı ({_applied} gün işlendi).", icon="✅")
 
 
 def _reject(owner, request):
@@ -160,19 +147,12 @@ def _reject(owner, request):
 
 
 def finish_approved_requests(owner, yil, ay, saved):
-    """Kayıt denendikten sonra çağrılır: kaydedildiyse onaylanan talepleri işaretler,
-    kaydedilemediyse talepler listede yeniden görünür."""
-    _approved = st.session_state.pop(_APPROVED_KEY, None)
-    if not _approved:
-        return
-    st.session_state.pop(_ALL_CACHE_KEY, None)
-    if saved:
-        for _id, _y, _m, _days in _approved:
-            if (_y, _m) == (yil, ay) and not decide_team_request(owner, _id, "approved", days=_days):
-                # Üye tam bu arada talebini değiştirdi: yeni hâli listede yeniden onaya düşer.
-                st.toast("Bir talep onaylanırken güncellendi; listedeki yeni hâline bakın.", icon="⚠️")
-    else:
-        # Liste bu çalışmada talep gizlenerek çizildi; yeniden çiz ki görünsün.
+    """İşlem tamamlanmadıysa ekrandaki geçici tercihleri geri al."""
+    previous = st.session_state.pop("before_approval", None)
+    if st.session_state.pop(_APPROVED_KEY, None):
+        st.session_state.pop(_ALL_CACHE_KEY, None)
+        if previous is not None:
+            st.session_state.pref_df = previous
         st.rerun()
 
 

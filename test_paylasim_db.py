@@ -274,7 +274,9 @@ def test_yayin_baska_kullanici_ve_baska_ay_icin_gecerli_degil(owner):
 
 def test_baglanti_okumasi_yayinlanan_ayları_birlikte_getirir(owner):
     token = db.create_share_link(owner, 0, 0)
-    db.set_month_published(owner, 2026, 11, True)
+    assert not db.set_month_published(owner, 2026, 11, True)
+    _save(owner, 2026, 11)
+    assert db.set_month_published(owner, 2026, 11, True)
     out = set()
     assert db.get_share_link(owner, 0, 0, out) == token
     assert out == {(2026, 11)}
@@ -313,3 +315,68 @@ def test_reddedilen_guncellemeden_sonra_eski_onayli_gunler_hayalet_kalmaz(owner)
     assert db.submit_team_request(owner, 2026, 12, "Ali", {"izin": [20]}) == "ok"
     pref, _ = apply_team_request(pref, "Ali", mine()["days"])
     assert [i + 1 for i, v in enumerate(pref.loc["Ali"]) if v] == [20]
+
+
+def test_taslak_yayini_degistirmez_ve_gecmis_geri_alinir(owner):
+    name = "Otomatik_2026_11"
+    _save(owner, 2026, 11)
+    first = db.month_history(owner, 2026, 11)[0][0]
+    version = db.get_schedule_version(name, 2026, 11, owner)
+    assert db.set_month_published(owner, 2026, 11, True, expected_version=version)
+    _save(owner, 2026, 11, assigned=False)
+    assert not db.set_month_published(owner, 2026, 11, True, expected_version=version)
+    assert db.load_schedule(name, 2026, 11, owner=owner, published_only=True, raise_on_error=True)[1].at["Ali", "1 Per"]
+    assert not db.load_schedule(name, 2026, 11, owner=owner)[1].at["Ali", "1 Per"]
+    frames, _ = db.load_auto_saved_assignments([(2026, 11)], owner, True)
+    attrs = frames[2026, 11].attrs
+    shared = db.load_auto_saved_assignments([(2026, 11), (2026, 12)], owner, published_only=True)
+    assert set(shared) == {(2026, 11)} and shared[2026, 11].at["Ali", "1 Per"]
+    assert attrs["published_cells"] == [("Ali", "1 Per")]
+    assert not db.month_history(owner+"x", 2026, 11, first)
+    assert db.restore_revision(owner, 2026, 11, first, attrs["version"], "deneme")
+    assert db.load_schedule(name, 2026, 11, owner=owner)[1].at["Ali", "1 Per"]
+    assert len(db.month_history(owner, 2026, 11)) == 3
+
+
+def test_komsu_ayin_yayini_degisti(owner):
+    _save(owner, 2026, 11)
+    _save(owner, 2026, 12)
+    frames, _ = db.load_auto_saved_assignments([(2026, 11), (2026, 12)], owner, True)
+    neighbors = {(2026, 12): (frames[2026, 12].attrs["version"], None)}
+    assert db.set_month_published(owner, 2026, 12, True)
+    assert not db.set_month_published(owner, 2026, 11, True, frames[2026, 11].attrs["version"], neighbors)
+
+
+def test_talep_degistiginde_tum_onaylar_geri_alinir(owner):
+    for person in ("Ali", "Ayşe"):
+        assert db.submit_team_request(owner, 2026, 11, person, {"izin": [2]}) == "ok"
+    reqs = db.list_team_requests(owner)
+    approvals = [(r["id"], 2026, 11, r["days"]) for r in reqs]
+    assert db.submit_team_request(owner, 2026, 11, reqs[-1]["person"], {"izin": [3]}) == "ok"
+    frame = pd.DataFrame(False, index=["Ali", "Ayşe"], columns=["2 Pzt"])
+    with pytest.raises(db.SaveConflict):
+        db.save_schedule("Otomatik_2026_11", 2026, 11, list(frame.index), frame,
+                         owner=owner, expected_version="", approvals=approvals)
+    assert len(db.list_team_requests(owner)) == 2
+    assert not db.month_history(owner, 2026, 11)
+
+
+def test_yayini_yenileme_ve_geri_alma_tercih_kilit_ve_gorevleri_ayirir(owner):
+    name = "Otomatik_2026_12"
+    team, col = ["Ali", "Ece"], "1 Sal"
+    box = {"version": ""}
+    for person in team:
+        frame = pd.DataFrame(False, index=team, columns=[col])
+        frame.at[person, col] = True
+        prefs = frame.astype(int)
+        rows = [{"Tarih": "01.12.2026 Sal", "AYB": person}]
+        assert db.save_schedule(name, 2026, 12, team, frame, prefs,
+                                {"locked": [[person, col]]}, rows, owner, box["version"], box, "Deneme")
+        assert db.set_month_published(owner, 2026, 12, True, box["version"])
+    history = db.month_history(owner, 2026, 12)
+    assert len(history) == 2 and history[0][2] == "Deneme"
+    assert db.restore_revision(owner, 2026, 12, history[-1][0], box["version"], "Deneme")
+    for published, person in [(False, "Ali"), (True, "Ece")]:
+        _, shift, pref, settings, rows = db.load_schedule(name, 2026, 12, owner=owner, published_only=published)
+        assert shift.at[person, col] and pref.at[person, col] == 1
+        assert settings["locked"] == [[person, col]] and rows[0]["AYB"] == person

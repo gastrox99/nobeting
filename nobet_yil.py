@@ -42,7 +42,7 @@ def yil_ozeti(schedules, prefs, year, aliases, team, holidays_by_period):
     totals = {}
     months = 0
     for (y, m), frame in sorted(schedules.items()):
-        if y != year or frame is None or frame.empty:
+        if y != year or frame is None or (frame.empty and not _tercihler(prefs.get((y, m)))):
             continue
         months += 1
         frame = as_bool_frame(frame)
@@ -54,6 +54,8 @@ def yil_ozeti(schedules, prefs, year, aliases, team, holidays_by_period):
         wanted = {(c, resolve_alias(p, aliases, team)): v for (c, p), v in _tercihler(prefs.get((y, m))).items()}
         for person in frame.index:
             row = totals.setdefault(person, dict.fromkeys(SUTUNLAR[:-1], 0) | {"istenen": 0, "karsilanan": 0})
+            # Boş kalan günlerin tercihleri de paydaya dahil.
+            row["istenen"] += sum(v == 1 for (_, p), v in wanted.items() if p == person)
             for column in frame.columns:
                 day = _column_day(column)
                 worked = bool(frame.at[person, column])
@@ -68,7 +70,6 @@ def yil_ozeti(schedules, prefs, year, aliases, team, holidays_by_period):
                     row["Cuma"] += weekday == 4
                     row["Tatil"] += day in holidays
                 if wanted.get((str(column), person)) == 1:
-                    row["istenen"] += 1
                     row["karsilanan"] += worked
     ordered = [p for p in team if p in totals] + [p for p in totals if p not in team]
     rows = []
@@ -110,6 +111,6 @@ def render_year_summary(owner, yil, isimler, holidays_by_period):
     if table.empty:
         st.info(f"{yil} için kayıtlı ay yok.")
         return
-    st.caption(f"{months} kayıtlı ay: {yil}. Tercih karşılandı = yeşil (tercih) günlerin kaçında nöbet yazıldı.")
+    st.caption(f"{months} kayıtlı ay: {yil}. Tercih oranında atamasız günler de istenen günlere dahildir.")
     st.dataframe(table, hide_index=True, width="stretch")
 

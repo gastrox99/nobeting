@@ -3,7 +3,7 @@
 GitHub Actions'ta (drive-yedek.yml) çalışır; uygulamanın açılışına karışmaz.
 Ortam değişkenleri: DATABASE_URL (Neon), DRIVE_YEDEK_URL (Apps Script web uygulaması
 adresi), DRIVE_YEDEK_ANAHTAR (Apps Script'teki gizli anahtar).
-Veritabanına yalnız okuma sorgusu atar.
+Başarılı gönderimin saatini ve kaynak kopyanın tarihini kaydeder.
 """
 import hashlib
 import json
@@ -77,8 +77,16 @@ def main():
     if not rows:
         print("Günlük otomatik yedek bulunamadı.", file=sys.stderr)
         return 1
-    for payload in build_payloads(rows, os.environ["DRIVE_YEDEK_ANAHTAR"]):
+    for (owner, created, _), payload in zip(rows, build_payloads(rows, os.environ["DRIVE_YEDEK_ANAHTAR"])):
         send(os.environ["DRIVE_YEDEK_URL"], payload)
+        conn = psycopg2.connect(os.environ["DATABASE_URL"])
+        try:
+            with conn, conn.cursor() as cur:
+                cur.execute("""INSERT INTO drive_health(owner,sent_at,source_tr) VALUES (%s,now(),%s)
+                               ON CONFLICT(owner) DO UPDATE SET sent_at=now(),source_tr=excluded.source_tr""",
+                            (owner, created))
+        finally:
+            conn.close()
         print("Gönderildi:", payload["name"], f"({len(payload['data'])} bayt)")
     return 0
 

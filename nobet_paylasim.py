@@ -315,7 +315,7 @@ def _render_list(_owner, _year, _month, _person, _pin_digest=None):
         )
     else:
         st.subheader(f"{TR_AY_ADLARI[_month]} {_year}")
-        if (_year, _month) in _hidden:
+        if (_year, _month) not in _updated:
             if not _notice:
                 st.info("Bu ayın listesi henüz yayınlanmadı.")
             return
@@ -403,7 +403,7 @@ def _render_list(_owner, _year, _month, _person, _pin_digest=None):
         _render_pay(_owner, _year, _month, _person, _rows, _roles)
         _render_my_year(_owner, _person, tuple(sorted(_updated)))
         _cihazda_kilitle(_person)
-    st.caption("Liste, liste sahibi değişiklik yaptıkça güncellenir.")
+    st.caption("Son yayımlanan liste gösteriliyor.")
 
 
 def _render_next_shift(_owner, _person, _updated, _today):
@@ -495,7 +495,7 @@ def _my_year(_owner, year, person, published=None):
 
     ``published`` verilirse yalnız o aylar sayılır (yayınlanmamış ay özete sızmasın)."""
     _periods = [(year, _m) for _m in range(1, 13) if published is None or (year, _m) in published]
-    _schedules, _prefs = load_auto_saved_assignments(_periods, owner=_owner, include_preferences=True)
+    _schedules, _prefs = load_auto_saved_assignments(_periods, owner=_owner, include_preferences=True, published_only=True)
     _settings = load_app_settings(owner=_owner) or {}
     _team = _team_of(_owner)
     _table, _months = yil_ozeti(_schedules, _prefs, year, _settings.get("name_aliases"), _team, _settings.get("holidays_by_period"))
@@ -643,7 +643,7 @@ def _shared_rows(_owner, year, month):
     """Paylaşım sayfası için ayın tek okumasından: (satırlar, görevler, çizelge, tercihler); yoksa dördü de None.
 
     Çizelge ve tercihler yalnızca kişinin ücret hesabı içindir; sayfaya başkasının satırı gelmez."""
-    _loaded = load_schedule(otomatik_kayit_adi(year, month), year, month, owner=_owner)
+    _loaded = load_schedule(otomatik_kayit_adi(year, month), year, month, owner=_owner, published_only=True)
     _prefs = _loaded[2] if _loaded else None
     _rows = _loaded[4] if _loaded and len(_loaded) > 4 and _loaded[4] else None
     _schedule = _loaded[1] if _loaded else None

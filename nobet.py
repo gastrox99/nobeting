@@ -867,7 +867,7 @@ with (_settings_panel.container(key="ayarlar-icerik") if settings_expanded else 
             st.session_state.riskli_birim_val = riskli
             _rate_info = unvan_saat_ucreti(unvan, yil, ay, riskli)
             # "|g": ücret artık gündüz ücreti; eski kayıtlardaki ortalama yenilenir.
-            _rate_source = f"{unvan}|{_rate_info['donem'][0]}-{_rate_info['donem'][1]}|{int(riskli)}|g"
+            _rate_source = f"{unvan}|{yil}-{1 if ay <= 6 else 2}|{int(riskli)}|g"
             if st.session_state.get("nobet_ucreti_kaynak") != _rate_source:
                 st.session_state.nobet_ucreti_kaynak = _rate_source
                 st.session_state.nobet_ucreti_val = _rate_info["gunduz"]
@@ -1169,7 +1169,12 @@ def _save_period(period, team, schedule, preferences, rows, locks, hidden, error
             pref_df=preferences, rows_liste=rows, owner=current_owner,
             settings_dict={"locked": locks_to_json(locks), "hidden": hidden},
             expected_version=_box.get("version"), version_out=_box, writer=_writer,
+            **({"approvals": st.session_state["team_requests_approved"]}
+               if st.session_state.get("team_requests_approved") else {}),
         )
+        if _ok and st.session_state.pop("team_requests_approved", None):
+            st.session_state.pop("team_requests_all_cache", None)
+            st.toast("Talep ve tercihler birlikte kaydedildi.", icon="✅")
     except MonthLocked as _error:
         return "kilitli", _error
     except SaveConflict as _error:
@@ -1508,10 +1513,31 @@ def _load_previous_context(year, month):
         # Bir dakika sonra yeniden denenir; o zamana kadar uyarı gösterilir.
         _ctx["failed_at"] = time.monotonic()
         return _ctx
-    _ctx["next_frame"] = _loaded_all.get(_next)
+    def boundary(period):
+        # Taslak ve ekibin hâlâ gördüğü liste birlikte dinlenme sınırı koyar.
+        frame = _loaded_all.get(period)
+        if frame is None or not frame.attrs.get("published_cells"):
+            return frame
+        combined = frame.copy()
+        for person, col in frame.attrs["published_cells"]:
+            if col not in combined:
+                combined[col] = False
+            if person not in combined.index:
+                combined.loc[person] = False
+            combined.at[person, col] = True
+        return combined
+
+    _ctx["neighbors"] = {k: (_loaded_all[k].attrs.get("version"), _loaded_all[k].attrs.get("public_digest"))
+                         if k in _loaded_all else ("", None) for k in (_periods[0], _next)}
+    _ctx["next_frame"] = boundary(_next)
     _aliases = st.session_state.get("name_aliases")
     for _back, (_py, _pm) in enumerate(_periods, start=1):
         _prev = _loaded_all.get((_py, _pm))
+        if _back == 1:
+            _edge = boundary((_py, _pm))
+            if _edge is not None and not _edge.empty:
+                _edge = _edge.rename(index={p: resolve_alias(p, _aliases, isimler) for p in _edge.index})
+                _ctx["last_shift"] = last_shift_offsets(_edge.groupby(level=0).any(), calendar.monthrange(_py, _pm)[1])
         if _prev is None or _prev.empty:
             continue
         _prev = as_bool_frame(_prev)
@@ -1532,7 +1558,10 @@ def _load_previous_context(year, month):
         if _back > 3:
             continue
         if _back == 1:
-            _ctx["last_shift"] = last_shift_offsets(_prev, _days_in_prev)
+            _weekends = [c for c in _prev if str(c).split()[0].isdigit()
+                         and 1 <= int(str(c).split()[0]) <= _days_in_prev
+                         and calendar.weekday(_py, _pm, int(str(c).split()[0])) >= 5]
+            _ctx["weekends"] = last_shift_offsets(_prev[_weekends], _days_in_prev)
         for _person, _count in special_shift_counts(_prev, _py, _pm, _prev_holidays).items():
             _ctx["history_counts"][_person] = _ctx["history_counts"].get(_person, 0) + _count
         _ctx["monthly_totals"].append(schedule_totals(_prev))
@@ -1550,18 +1579,28 @@ def _load_previous_context(year, month):
 _prev_ctx = st.session_state.get("prev_month_context")
 if (
     not _prev_ctx
+    or any(st.session_state.get(k) for k in ("run_simulation", "run_improve", "listeyi_yayinla", "yeniden_yayinla"))
+    or any(st.session_state.get(f"cal_uygun_{day}") for day in range(1, gun_sayisi + 1))
+    or ("failed_at" not in _prev_ctx and time.monotonic() - _prev_ctx.get("read_at", 0) > 60)
     or _prev_ctx.get("period") != (yil, ay)
     or "monthly_available" not in _prev_ctx
     or ("failed_at" in _prev_ctx and time.monotonic() - _prev_ctx["failed_at"] > 60)
 ):
     _prev_ctx = _load_previous_context(yil, ay)
+    _prev_ctx["read_at"] = time.monotonic()
+    st.session_state.pop("next_month_first_shift_period", None)
     st.session_state.prev_month_context = _prev_ctx
 if "failed_at" in _prev_ctx:
     st.warning(
         "⚠️ Önceki aylar okunamadı: ay geçişi dinlenme kuralı ve aylar arası denge "
         "şu an uygulanmıyor. Bir dakika sonra yeniden denenecek."
     )
-prev_last_shift = {p: d for p, d in _prev_ctx["last_shift"].items() if p in isimler}
+class _LastShifts(dict):
+    """Dinlenme ve hafta sonu için ayrı geçmiş tut."""
+
+
+prev_last_shift = _LastShifts({p: d for p, d in _prev_ctx["last_shift"].items() if p in isimler})
+prev_last_shift.weekends = _prev_ctx.get("weekends", prev_last_shift)
 
 
 _NOT_LOADED = object()
@@ -1591,7 +1630,7 @@ def _load_next_first_shift(year, month, _frame=_NOT_LOADED):
     return ilk_nobet_gunleri(_frame)
 
 
-# Dönem değişince bir kez okunur (ay sonu dinlenme kontrolü için).
+# Geçmişle birlikte yenilenir (ay sonu dinlenme kontrolü için).
 if st.session_state.get("next_month_first_shift_period") != (yil, ay):
     st.session_state.next_month_first_shift = _load_next_first_shift(yil, ay, _prev_ctx.pop("next_frame", _NOT_LOADED))
     st.session_state.next_month_first_shift_period = (yil, ay)
@@ -1706,6 +1745,15 @@ for person in isimler:
         elif status == 2:
             df_preferred.at[person, col] = 2
 
+# Sonraki ayın dinlenme sınırı da tüm üretim ve öneri yollarında geçerli.
+_pref_blocked = df_unwanted.copy()
+for _p, _first in st.session_state.next_month_first_shift.items():
+    if _p in isimler:
+        for _c in sutunlar[max(0, gun_sayisi - min_bosluk):]:
+            if gun_sayisi - gun_detaylari[_c]["day_num"] + _first <= min_bosluk:
+                df_unwanted.at[_p, _c] = True
+
+
 def _missing_day_reasons(schedule, col):
     return explain_missing_day(
         schedule, col, gun_detaylari, df_unwanted, min_bosluk,
@@ -1730,7 +1778,7 @@ def _simulation_context():
         tuple(sorted((p, tuple(sorted(limits.items())))
                      for p, limits in st.session_state.get('person_limits', {}).items())),
         tuple(sorted(active_locks(st.session_state.get("locked_cells"), st.session_state.schedule_bool))),
-        tuple(sorted(prev_last_shift.items())),
+        tuple(sorted(prev_last_shift.items())), tuple(sorted(prev_last_shift.weekends.items())),
         tuple(sorted(history_special.items())),
         tuple(sorted(history_total.items())),
         tuple(sorted(history_holiday.items())),
@@ -1964,7 +2012,7 @@ for col in sutunlar:
         max_person_msg.append(f"🔴 **{gun_no}. Gün**: {len(nobetciler)} kişi atanmış! (Max {kişi_sayısı})")
         
     for k in nobetciler:
-        if df_unwanted.at[k, col]:
+        if _pref_blocked.at[k, col]:
             conflict_msg.append(f"❌ **{k}**: {gun_no}. gün izinli ya da müsait değil.")
         
         if (gun_no - last_shift_check[k]) <= min_bosluk:
@@ -2044,7 +2092,8 @@ elif _issue_count:
         for m in limit_msg: st.warning(m)
         for m in input_warn_msg: st.warning(m)
 else:
-    st.caption(f"✅ Kurallar uygun: her gün {kişi_sayısı} kişi, çakışma yok.")
+    if "failed_at" not in _prev_ctx:
+        st.caption(f"✅ Son okumada her gün {kişi_sayısı} kişi. Ay geçişi yayında yeniden denetlenir.")
 
 # --- VERİ HAZIRLIĞI ---
 # Only regenerate assignments when AI button is clicked, not on manual edits.
@@ -2132,7 +2181,7 @@ _kayit_notu.markdown(
     '<div class="kayit-tercih"></div>' if st.session_state.get("edit_mode") == "tercih" else "<div></div>",
     unsafe_allow_html=True,
 )
-if st.session_state.pop("autosave_baseline_pending", False):
+if st.session_state.pop("autosave_baseline_pending", False) and not st.session_state.get("team_requests_approved"):
     st.session_state.last_saved_fingerprint = _persist_fp
     st.session_state.last_saved_core_fingerprint = _core_fp
 elif (
@@ -2152,7 +2201,7 @@ elif (
             local_storage.setItem(PENDING_PREFS_KEY, _pending_payload, key="pending_prefs_set")
 elif (
     not kayit_durdu_mu(st.session_state, (yil, ay))
-    and _persist_fp != st.session_state.get("last_saved_fingerprint")
+    and (_persist_fp != st.session_state.get("last_saved_fingerprint") or st.session_state.get("team_requests_approved"))
 ):
     _result, _error = _save_period((yil, ay), isimler, st.session_state.schedule_bool,
                                    st.session_state.get('pref_df'), rows_liste, _active_locks,
@@ -2283,7 +2332,16 @@ _share_check = paylasim_kontrolleri(
 render_toolbar(df_liste, df_stats_load, df_stats_finance, liste_rows, liste_roles,
                yil, ay, gun_detaylari, isimler, sutunlar, role_names,
                _db_ready, current_owner, save_undo_state, share_check=_share_check,
-               gruplar=st.session_state.rol_gruplari)
+               gruplar=st.session_state.rol_gruplari,
+               publish_errors=(max_person_msg + min_person_msg + conflict_msg + forbidden_msg + violations
+                               + limit_msg + input_warn_msg
+                               + (["Liste boş."] if _schedule_empty else [])
+                               + (["Komşu aylar okunamadı."] if "failed_at" in _prev_ctx else [])
+                               + (["Taslak henüz kaydedilmedi."] if st.session_state.get("persistence_error")
+                                  or _persist_fp != st.session_state.get("last_saved_fingerprint")
+                                  or kayit_durdu_mu(st.session_state, (yil, ay)) else [])),
+               neighbors=_prev_ctx.get("neighbors"), fixed_roles=_fixed_roles)
+st.session_state.history_dirty = _persist_fp != st.session_state.get("last_saved_fingerprint")
 render_backup_section(
     current_owner, yil, ay, isimler, _db_ready,
     excel_import=lambda: render_excel_import(
@@ -2297,7 +2355,7 @@ st.divider()
 st.subheader("📊 Analiz")
 render_analysis_tab(isimler, role_names, _prev_ctx, history_special, history_total, history_holiday,
                     df_stats_load, df_stats_finance, pair_display, df_liste, liste_rows, liste_roles,
-                    yil, ay, zorunlu_saat, arife_gunleri, edited_df)
+                    yil, ay, zorunlu_saat, arife_gunleri, edited_df, reasons=_missing_day_reasons)
 
 _uygun_gun = st.session_state.pop("uygun_gun", None)
 _uygun_sutun = next((c for c in sutunlar if gun_detaylari[c]["day_num"] == _uygun_gun), None)

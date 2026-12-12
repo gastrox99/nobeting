@@ -96,3 +96,28 @@ def test_paylasim_ay_satirlari_ad_degisikligini_uygular(monkeypatch):
     assert rows[0]["AYB"] == "Yeni" and rows[1]["AYB"] == "Veli"
     assert "Yeni" in schedule.index and "Eski" not in schedule.index
     assert "Yeni" in prefs.index
+
+
+def test_bos_gunun_tercihi_ve_devir_aciklamasi():
+    from nobet_analiz import explain_load
+    frame, cols = _ay(2026, 10, {"Ali": [1, 5], "Ece": []})
+    prefs = pd.DataFrame(0, index=frame.index, columns=cols)
+    prefs.loc["Ali", cols[:2]] = 1
+    period = (2026, 10)
+    table, _ = yil_ozeti({period: frame[[cols[0], cols[4]]]}, {period: prefs.to_json()},
+                         2026, {}, ["Ali", "Ece"], {})
+    assert table.iloc[0]["Tercih karşılandı"] == "1/2"
+    lines = explain_load(frame, "Ali", {}, {("Ali", cols[0])}, prefs, {},
+                         lambda trial, c: [(nobet_core.MISSING_DAY_FREE_LABEL, ["Ece"])])
+    assert cols[4] in lines[-1] and "Ece" in lines[-1] and cols[0] not in lines[-1]
+
+
+def test_son_nobet_hafta_ici_olsa_da_hafta_sonu_hatirlanir():
+    from nobet_algoritma import prior_weekend_weeks
+
+    class Shifts(dict):
+        weekends = {"Ali": -3}  # 27 Eylül Pazar
+
+    days = nobet_core.build_gun_detaylari(2026, 10, 31, set())
+    assert prior_weekend_weeks(days, Shifts(Ali=0)) == prior_weekend_weeks(days, {"Ali": -3})
+    assert "Ali" in prior_weekend_weeks(days, Shifts(Ali=0))
