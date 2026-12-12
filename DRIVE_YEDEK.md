@@ -4,6 +4,8 @@ Her gece 05:43 (TR) GitHub Actions, veritabanındaki en son "Günlük otomatik" 
 Drive klasörüne yazar (kullanıcı başına son 30 dosya). Uygulamanın açılışına etkisi yok.
 Dosyalar uygulamanın "Yedek → yükle" bölümüyle geri yüklenebilir.
 
+Uygulamada Yedek ve Excel yükleme → Sürüm geçmişi ve Drive durumu bölümünden aktarım ve kopya tarihini ayrı ayrı kontrol edin. Başarı kaydı yalnız Drive yanıtından sonra yazılır. 48 saatten eski kopya uyarı verir. Zamanlama kapalıysa elle çalıştırmak gerekir. Önce uygulamayı açıp drive_health tablosunu oluşturun. İş akışı bu tabloya yazabilmelidir.
+
 ## Kurulum (bir kez)
 1. Drive'da bir klasör açın (ör. "Nobet yedek"). Adres çubuğundaki `folders/` sonrası uzun kodu kopyalayın = KLASOR.
 2. script.google.com → Yeni proje → `drive_yedek/Kod.gs` içeriğini yapıştırın.

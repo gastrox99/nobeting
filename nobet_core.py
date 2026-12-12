@@ -299,6 +299,8 @@ def import_schedule_table(table, isimler, sutunlar, gun_detaylari, role_names, y
                 if not schedule.at[person, column]:
                     schedule.at[person, column] = True
                     result["extra_people"] += 1
+                else:
+                    result["double_booked"].append(f"{person} ({day}. gün)")
             else:
                 skipped.add(person)
         rows_by_day[day] = row
@@ -312,6 +314,7 @@ def import_schedule_table(table, isimler, sutunlar, gun_detaylari, role_names, y
             empty = {"Tarih": gun_detaylari[column]["full_date"]}
             empty.update({role: "-" for role in role_names})
             rows.append(empty)
+    result["matched_days"] = sorted(rows_by_day)
     result["schedule"] = schedule
     result["rows"] = rows
     result["skipped_names"] = sorted(skipped)
@@ -3178,7 +3181,7 @@ def build_backup(settings, schedules, created_at=None):
             "rows": _parse_json_text(row.get("rows_liste_json")),
         }
         # Yayın durumu ve uzman listesi (db.export_owner_data verir).
-        for key in ("published", "uzman"):
+        for key in ("published", "uzman", "publication"):
             if key in row:
                 item[key] = row[key]
         items.append(item)
@@ -3198,6 +3201,50 @@ def backup_to_bytes(backup):
 
 def _short_text(value, limit=_BACKUP_MAX_TEXT):
     return isinstance(value, str) and 0 < len(value) <= limit
+
+
+def _matching_roles(rows, assigned, year, month):
+    """Tam tarihli görevleri kontrol et. Ek görevliler ayrı sütunda olmayabilir."""
+    by_day = {}
+    for person, column in assigned:
+        by_day.setdefault(_column_day(column), set()).add(person)
+    checked = set()
+    for row in rows or []:
+        when = parse_schedule_import_date(row.get("Tarih"))
+        if not when or not when.get("year"):
+            continue  # Eski serbest metinli etiket
+        day = when["day"]
+        placed = [v for k, v in row.items() if k != "Tarih" and v not in (None, "", "-")]
+        if ((when["year"], when["month"]) != (year, month) or day in checked
+                or len(set(placed)) != len(placed) or not set(placed) <= by_day.get(day, set())):
+            return False
+        checked.add(day)
+    return True
+
+
+def _valid_publication(pub, year, month):
+    if not isinstance(pub, dict):
+        return False
+    try:
+        team = json.loads(pub["team_members"])
+        if not isinstance(team, list) or len(team) > _BACKUP_MAX_PEOPLE or not all(_short_text(p) for p in team):
+            return False
+        if pub.get("pref_json") and not _valid_backup_preferences(json.loads(pub["pref_json"])):
+            return False
+        if pub.get("settings_json") and not _valid_backup_month_settings(json.loads(pub["settings_json"])):
+            return False
+        rows = json.loads(pub.get("rows_liste_json") or "[]")
+        cells = pub["data_rows"]
+        if not isinstance(cells, list) or len(cells) > len(team) * 31 or not _valid_backup_rows(rows):
+            return False
+        seen = set()
+        for p, c, assigned in cells:
+            if p not in team or not _short_text(c, 50) or not isinstance(assigned, bool) or (p, c) in seen:
+                return False
+            seen.add((p, c))
+        return _matching_roles(rows, [(p, c) for p, c, v in cells if v], year, month)
+    except (KeyError, TypeError, ValueError, RecursionError):
+        return False
 
 
 def parse_backup(raw):
@@ -3282,6 +3329,12 @@ def parse_backup(raw):
         if rows is not None and not _valid_backup_rows(rows):
             errors.append(f"{label} ({name} {month}/{year}): görev listesi geçersiz.")
             continue
+        if not _matching_roles(rows, assigned, year, month):
+            errors.append(f"{label}: görev listesi ile atamalar uyuşmuyor.")
+            continue
+        if item.get("publication") is not None and not _valid_publication(item["publication"], year, month):
+            errors.append(f"{label}: yayın kopyası geçersiz.")
+            continue
         if "published" in item and not isinstance(item["published"], bool):
             errors.append(f"{label} ({name} {month}/{year}): yayın bilgisi geçersiz.")
             continue
@@ -3294,7 +3347,7 @@ def parse_backup(raw):
             "assigned": [tuple(cell) for cell in assigned],
             "preferences": preferences, "settings": sched_settings, "rows": rows,
         }
-        for key in ("published", "uzman"):
+        for key in ("published", "uzman", "publication"):
             if key in item:
                 entry[key] = item[key]
         clean.append(entry)

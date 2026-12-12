@@ -100,3 +100,26 @@ def test_cok_derin_ic_ice_dosya_program_hatasi_vermeden_reddedilir():
     yedek, hatalar = parse_backup(b"[" * 200_000 + b"]" * 200_000)
     assert yedek is None
     assert hatalar == ["Dosya bir Nöbet yedeği değil (JSON okunamadı)."]
+
+
+def test_gorev_satiri_ile_atama_uyusmayan_yedek_reddedilir():
+    data = json.loads(_yedek({}))
+    month = data["schedules"][0]
+    month["rows"] = [{"Tarih": "01.01.2026 Per", "Görev1": "Ece"}]
+    assert parse_backup(json.dumps(data).encode())[0] is None
+    month["assigned"].append(["Ece", "1 Sal"])
+    assert parse_backup(json.dumps(data).encode())[0] is not None  # Ali ek görevli
+
+
+def test_yedegin_yayin_kopyasi_ayrica_dogrulanir():
+    data = json.loads(_yedek({}))
+    month = data["schedules"][0]
+    month["published"] = True
+    month["publication"] = {
+        "team_members": json.dumps(month["team"]),
+        "rows_liste_json": json.dumps([{"Tarih": "01.01.2026 Per", "Görev1": "Ece"}]),
+        "data_rows": [["Ali", "1 Sal", True]],
+    }
+    assert parse_backup(json.dumps(data).encode())[0] is None
+    month["publication"]["data_rows"] = [["Ece", "1 Sal", True]]
+    assert parse_backup(json.dumps(data).encode())[0] is not None

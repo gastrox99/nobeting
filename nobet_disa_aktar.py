@@ -37,7 +37,7 @@ from nobet_core import (
     build_share_text,
     csv_safe_frame,
     import_schedule_table,
-    md_kacis,
+    md_kacis, place_of_role,
     parse_schedule_import_date,
     preference_overview,
 )
@@ -679,7 +679,8 @@ def app_base_url():
 
 def render_toolbar(df_liste, df_stats_load, df_stats_finance, liste_rows, liste_roles,
                    yil, ay, gun_detaylari, isimler, sutunlar, role_names,
-                   db_ready, current_owner, save_undo_state, share_check=(), gruplar=None):
+                   db_ready, current_owner, save_undo_state, share_check=(), gruplar=None,
+                   publish_errors=(), neighbors=None, fixed_roles=None):
     """Dışa aktar / Paylaş / Yedekle düğmelerini çizer."""
     # PNG/Excel/HTML yalnızca butona tıklanınca üretilir (eskiden her nöbet
     # işaretlemesinde matplotlib ile yeniden çiziliyordu). Varsayılan argümanlar
@@ -760,8 +761,8 @@ def render_toolbar(df_liste, df_stats_load, df_stats_finance, liste_rows, liste_
                 render_share_check(share_check)
                 # Liste hazırlanırken ekip yarım nöbetleri görmesin: ay, siz yayınlayana kadar linkte gizli.
                 if (yil, ay) in _published:
-                    st.success(f"✅ {TR_AY_ADLARI[ay]} {yil} listesi yayında. Ekip linkten görür; "
-                               "sonraki değişiklikler linke canlı yansır.")
+                    st.success(f"✅ {TR_AY_ADLARI[ay]} {yil} listesi yayında. "
+                               "Taslağı yeniden yayımlayana kadar ekip son onaylı listeyi görür.")
                     if st.button("🙈 Yayından kaldır", width="stretch", key="yayindan_kaldir"):
                         if set_month_published(current_owner, yil, ay, False):
                             _published.discard((yil, ay))
@@ -770,11 +771,34 @@ def render_toolbar(df_liste, df_stats_load, df_stats_finance, liste_rows, liste_
                 else:
                     st.warning(f"{TR_AY_ADLARI[ay]} {yil} listesi henüz yayınlanmadı; "
                                "ekip linkte bu ayın listesini ve ücretini görmez (talep gönderebilir).")
-                    if st.button("📢 Listeyi yayınla", type="primary", width="stretch", key="listeyi_yayinla"):
-                        if set_month_published(current_owner, yil, ay, True):
-                            _published.add((yil, ay))
-                            st.rerun()
-                        st.error("Yayınlanamadı.")
+                errors = list(publish_errors)
+                for i, (col, row) in enumerate(zip(sutunlar, liste_rows), 1):
+                    when = parse_schedule_import_date(row.get("Tarih")) or {}
+                    if (when.get("year"), when.get("month"), when.get("day")) != (yil, ay, i):
+                        errors.append(f"{i}. gün görev tarihi yanlış.")
+                    placed = [row.get(r) for r in role_names]
+                    assigned = set(st.session_state.schedule_bool.index[st.session_state.schedule_bool[col]])
+                    if set(placed) != assigned or len(placed) != len(assigned):
+                        errors.append(f"{i}. gün görev yerleri atamalarla uyuşmuyor.")
+                    for r in role_names:
+                        p = row.get(r)
+                        if p in (fixed_roles or {}) and fixed_roles[p] != place_of_role(r, gruplar):
+                            errors.append(f"{i}. gün {p} sabit görev yerinde değil.")
+                if len(liste_rows) != len(sutunlar):
+                    errors.append("Gün sayısı uyuşmuyor.")
+                if errors:
+                    st.error("Yayın durduruldu. " + " · ".join(errors[:4]))
+                already = (yil, ay) in _published
+                if st.button("📢 Yeniden yayınla" if already else "📢 Listeyi yayınla",
+                             type="primary", width="stretch", disabled=bool(errors),
+                             key="yeniden_yayinla" if already else "listeyi_yayinla"):
+                    if not errors and set_month_published(
+                        current_owner, yil, ay, True,
+                        expected_version=st.session_state.schedule_version.get("version"), neighbors=neighbors
+                    ):
+                        _published.add((yil, ay))
+                        st.rerun()
+                    st.error("Yayınlanamadı. Ay veya komşu aylar değişmiş olabilir. Sayfayı yenileyin.")
                 st.caption(
                     "Ekip arkadaşlarınız bu tek bağlantıyla giriş yapmadan bütün ayların listesini görebilir; "
                     "her ay yeni bağlantı göndermeniz gerekmez. Kendi adlarını seçip nöbetlerini takvimlerine ekleyebilirler."
@@ -855,8 +879,7 @@ def render_excel_import(yil, ay, gun_detaylari, isimler, sutunlar, role_names, s
         getattr(_uploaded, "file_id", None) or (_uploaded.name, _uploaded.size)
         if _uploaded is not None else None
     )
-    if _uploaded is not None and _upload_id != st.session_state.get("excel_import_done"):
-        st.session_state.excel_import_done = _upload_id
+    if _uploaded is not None and not st.session_state.get("ay_kilitli") and _upload_id != st.session_state.get("excel_import_done"):
         _msgs = []
         _imp = None
         if excel_cok_buyuk(_uploaded):
@@ -897,34 +920,43 @@ def render_excel_import(yil, ay, gun_detaylari, isimler, sutunlar, role_names, s
                 if _imp["unreadable_rows"] else
                 f"Eşleşen gün bulunamadı. Excel tarihleri seçili dönemle ({ay:02d}/{yil}) "
                 "uyumlu değil; yükleme iptal edildi."))
+        elif _imp["double_booked"] or _imp["skipped_names"] or _imp["unreadable_rows"]:
+            details = _imp["double_booked"] + _imp["skipped_names"]
+            _msgs.append(("error", "Yükleme iptal edildi. Yinelenen kişi, bilinmeyen ad veya okunamayan tarih var. "
+                          + ", ".join(details[:8])))
         else:
+            current = st.session_state.schedule_bool
+            proposed = _imp["schedule"]
+            rows = _imp["rows"]
+            touched = set(_imp["matched_days"])
+            if len(touched) < len(sutunlar):
+                st.warning(f"Dosyada {len(touched)}/{len(sutunlar)} gün var. Diğer günler korunacak.")
+                for i, col in enumerate(sutunlar):
+                    if i+1 not in touched:
+                        proposed[col] = current[col]
+                        rows[i] = st.session_state.cached_rows_liste[i]
+            removed = int((current & ~proposed).to_numpy().sum())
+            added = int((~current & proposed).to_numpy().sum())
+            locked = st.session_state.get("locked_cells") or set()
+            broken = any(p in current.index and c in sutunlar and current.at[p,c] and not proposed.at[p,c]
+                         for p,c in locked)
+            st.info(f"Önizleme · {added} atama eklenecek, {removed} atama kaldırılacak. Kilitler korunur.")
+            st.dataframe(pd.DataFrame([rows[i-1] for i in sorted(touched)]), hide_index=True)
+            if broken:
+                st.error("Kilitli nöbet değişiyor. Önce ilgili kilidi kaldırın.")
+            if st.button("Vazgeç", key="excel_cancel"):
+                st.session_state.excel_import_done = _upload_id
+                st.rerun()
+            if not st.button("Taslağa uygula", key="excel_apply", disabled=broken) or broken:
+                return
             save_undo_state()
-            st.session_state.schedule_bool = _imp["schedule"]
-            st.session_state.locked_cells = set()
-            st.session_state.cached_rows_liste = _imp["rows"]
+            st.session_state.schedule_bool = proposed
+            st.session_state.cached_rows_liste = rows
             st.session_state.cached_role_names = role_names
             st.session_state.cached_key = (yil, ay, tuple(isimler), tuple(sutunlar), tuple(role_names))
-            st.session_state.cached_role_schedule = _imp["schedule"].copy(deep=True)
+            st.session_state.cached_role_schedule = proposed.copy(deep=True)
             st.session_state.should_regenerate_assignments = False
-            # Kayıt, sayfa yenilenince otomatik kayıtla yapılır (hata olursa orada görünür).
-            _msgs.append(("success", f"{_imp['matched']}/{len(sutunlar)} gün yüklendi."))
-            if _imp["skipped_names"]:
-                _msgs.append(("warning",
-                    f"⚠️ {len(_imp['skipped_names'])} isim mevcut ekipte bulunamadığı için "
-                    f"atlandı: {', '.join(_imp['skipped_names'])}"))
-            if _imp["matched"] < len(sutunlar):
-                _msgs.append(("warning",
-                    f"⚠️ Excel'de {len(sutunlar)} günden {_imp['matched']} gün eşleşti; "
-                    f"{len(sutunlar) - _imp['matched']} gün boş bırakıldı."))
-            if _imp["extra_people"]:
-                _msgs.append(("info",
-                    f"{_imp['extra_people']} nöbet görev sayısından fazla sütunlardan (Ek 1 gibi) "
-                    "okundu; listede 'Ek' sütununda görünür."))
-            if _imp["unreadable_rows"]:
-                _msgs.append(("warning", f"⚠️ {_imp['unreadable_rows']} satırın tarihi okunamadığı için atlandı."))
-            if _imp["double_booked"]:
-                _msgs.append(("warning",
-                    "⚠️ Aynı kişi aynı gün iki görevde yazılmış (tek nöbet sayılır): "
-                    + ", ".join(_imp["double_booked"])))
+            _msgs.append(("success", f"{len(touched)} gün taslağa işlendi."))
+        st.session_state.excel_import_done = _upload_id
         st.session_state.excel_import_messages = _msgs
         st.rerun()

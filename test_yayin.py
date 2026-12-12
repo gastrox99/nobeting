@@ -102,6 +102,5 @@ def test_yonetici_yayinla_dugmesi(yayinli):
             assert cagrilar == [("", 2026, 10, False)]
             assert any("henüz yayınlanmadı" in w.value for w in at.warning)
         else:
-            at.button(key="listeyi_yayinla").click().run()
-            assert cagrilar == [("", 2026, 10, True)]
-            assert any("yayında" in s.value for s in at.success)
+            assert at.button(key="listeyi_yayinla").disabled  # boş liste
+            assert not cagrilar

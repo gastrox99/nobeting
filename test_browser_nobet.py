@@ -284,7 +284,10 @@ def test_excel_yukleme_bir_kez_islenir_ve_dongu_olmaz(app_url, tmp_path):
             # Excel yükleme sayfanın altındaki Yedek bölümünde.
             page.locator("summary", has_text="💾 Yedek").click()
             page.locator("[data-testid='stFileUploader'] input[type=file]").set_input_files(str(path))
-            page.get_by_text("gün yüklendi").wait_for(timeout=20000)
+            page.get_by_text("Diğer günler korunacak").wait_for(timeout=20000)
+            assert _day_button(page, PERSON, 0).inner_text() != "✓"
+            page.get_by_role("button", name="Taslağa uygula").click()
+            page.get_by_text("gün taslağa işlendi").wait_for(timeout=20000)
             _wait_idle(page)
             assert _day_button(page, PERSON, 0).inner_text() == "✓"
             # Dosya kutuda dururken elle yapılan değişiklik Excel'le ezilmemeli.

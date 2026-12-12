@@ -50,3 +50,35 @@ def test_gizli_degerler_girilmemisse_acik_hata_verir(monkeypatch, capsys):
     for ad in ("DATABASE_URL", "DRIVE_YEDEK_URL", "DRIVE_YEDEK_ANAHTAR"):
         assert ad in hata
     assert "DRIVE_YEDEK.md" in hata
+
+
+def test_drive_basarisi_yalnizca_teyit_edilince_yazilir(monkeypatch):
+    import os
+    import uuid
+    import db
+    if not os.environ.get("TEST_DATABASE_URL"):
+        pytest.skip("Geçici PostgreSQL gerekli")
+    monkeypatch.setenv("DATABASE_URL", os.environ["TEST_DATABASE_URL"])
+    monkeypatch.setenv("DRIVE_YEDEK_URL", "https://example.invalid/")
+    monkeypatch.setenv("DRIVE_YEDEK_ANAHTAR", "test")
+    assert db.init_db()
+    owner = "drive-" + uuid.uuid4().hex
+    source = "2026-12-01 12:00"
+    monkeypatch.setattr(dy, "latest_rows", lambda conn: [(owner, source, GOOD)])
+
+    def fail(*args):
+        raise RuntimeError("Aktarım reddedildi")
+
+    monkeypatch.setattr(dy, "send", fail)
+    with pytest.raises(RuntimeError):
+        dy.main()
+    assert not db.drive_health(owner)
+    monkeypatch.setattr(dy, "send", lambda *args: {"ok": True})
+    try:
+        assert dy.main() == 0
+        assert db.drive_health(owner)[0][1] == source
+    finally:
+        conn = db._connect()
+        with conn, conn.cursor() as cur:
+            cur.execute("DELETE FROM drive_health WHERE owner=%s", (owner,))
+        conn.close()

@@ -458,6 +458,34 @@ def init_db():
                         WHERE s.name LIKE 'Otomatik\\_%'
                     ''')
 
+                cur.execute("""
+                    CREATE TABLE IF NOT EXISTS schedule_history (
+                        id BIGSERIAL PRIMARY KEY, schedule_id INT NOT NULL REFERENCES schedules(id) ON DELETE CASCADE,
+                        changed_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+                        actor TEXT NOT NULL, digest TEXT NOT NULL, payload JSONB NOT NULL
+                    );
+                    CREATE INDEX IF NOT EXISTS history_lookup ON schedule_history(schedule_id,id DESC);
+                    ALTER TABLE published_months ADD COLUMN IF NOT EXISTS snapshot JSONB;
+                    CREATE TABLE IF NOT EXISTS drive_health (
+                        owner TEXT PRIMARY KEY, sent_at TIMESTAMPTZ NOT NULL, source_tr TEXT NOT NULL
+                    )
+                """)
+                # Bir kez, taslak düzenlenmeden önce eski yayınları ve ilk sürümü dondur.
+                cur.execute(f"""
+                    INSERT INTO schedule_history(schedule_id, actor, digest, payload)
+                    SELECT s.id, 'İlk kayıt', {_SCHEDULE_CONTENT_EXPR}, {_PAYLOAD}
+                    FROM schedules s WHERE NOT EXISTS
+                      (SELECT 1 FROM schedule_history h WHERE h.schedule_id=s.id)
+                """)
+                cur.execute("""
+                    UPDATE published_months p SET snapshot=(
+                        SELECT h.payload FROM schedules s JOIN schedule_history h ON h.schedule_id=s.id
+                        WHERE s.owner=p.owner AND s.year=p.year AND s.month=p.month
+                          AND s.name='Otomatik_' || s.year || '_' || lpad(s.month::text,2,'0')
+                        ORDER BY h.id DESC LIMIT 1)
+                    WHERE p.snapshot IS NULL
+                """)
+
                 # Uygulamada saklanan yedekler: her ay için tek yedek (Yedekle
                 # tuşu) ve geri yüklemeden önceki hâlin tek kopyası (year=0).
                 cur.execute('''
@@ -741,6 +769,69 @@ _SCHEDULE_CONTENT_SQL = f'''
 '''  # nosec B608 - sabit ifade, değer parametreli
 
 
+_PAYLOAD = """jsonb_build_object('team_members',s.team_members, 'pref_json',s.pref_json,
+    'settings_json',s.settings_json, 'rows_liste_json',s.rows_liste_json,
+    'data_rows',coalesce((SELECT jsonb_agg(jsonb_build_array(d.person,d.day_col,d.assigned) ORDER BY d.id)
+                 FROM schedule_data d WHERE d.schedule_id=s.id), '[]'::jsonb))"""
+
+
+def _record_history(cur, schedule_id, writer):
+    # Aynı içerik ikinci bir sürüm oluşturmaz. Sürüm hesabıyla aynı ağ turu.
+    cur.execute(f"""
+        WITH current_row AS MATERIALIZED (
+            SELECT s.id, {_SCHEDULE_CONTENT_EXPR} digest, {_PAYLOAD} payload
+            FROM schedules s WHERE s.id=%s
+        ), recorded AS (
+            INSERT INTO schedule_history(schedule_id, actor, digest, payload)
+            SELECT id, %s, digest, payload FROM current_row r
+            WHERE digest IS DISTINCT FROM
+                (SELECT h.digest FROM schedule_history h WHERE h.schedule_id=r.id ORDER BY h.id DESC LIMIT 1)
+        ) SELECT digest FROM current_row
+    """, (schedule_id, writer or "Kayıt"))
+    return f"h:{cur.fetchone()[0]}"
+
+
+def _metadata(query, args):
+    conn = _connect()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(query, args)
+            return cur.fetchall()
+    finally:
+        conn.close()
+
+
+def drive_health(owner):
+    return _metadata("SELECT sent_at AT TIME ZONE 'Europe/Istanbul',source_tr FROM drive_health WHERE owner=%s", (owner,))
+
+
+def month_history(owner, year, month, revision=None):
+    fields = "h.payload" if revision is not None else "h.id,h.changed_at AT TIME ZONE 'Europe/Istanbul',h.actor"
+    return _metadata(f"""SELECT {fields} FROM schedule_history h JOIN schedules s ON s.id=h.schedule_id
+        WHERE s.owner=%s AND s.year=%s AND s.month=%s AND s.name=%s
+        AND (%s::bigint IS NULL OR h.id=%s) ORDER BY h.id DESC""",
+        (owner, year, month, otomatik_kayit_adi(year, month), revision, revision))
+
+
+def restore_revision(owner, year, month, revision, expected_version, writer):
+    row = month_history(owner, year, month, revision)
+    if not row:
+        return False
+    p = row[0][0]
+    try:
+        team = json.loads(p["team_members"])
+    except (TypeError, ValueError):
+        team = [v.strip() for v in p["team_members"].split(",") if v.strip()]
+    cells = p.get("data_rows") or []
+    frame = pd.DataFrame(False, index=team, columns=list(dict.fromkeys(c for _, c, _ in cells)))
+    for person, col, value in cells:
+        frame.at[person, col] = value
+    prefs = pd.DataFrame(json.loads(p["pref_json"])) if p["pref_json"] else None
+    return save_schedule(otomatik_kayit_adi(year, month), year, month, team, frame, prefs,
+                         json.loads(p["settings_json"] or "null"), json.loads(p["rows_liste_json"] or "null"),
+                         owner, expected_version=expected_version, writer=f"#{revision} geri alındı · {writer}"[:200])
+
+
 def _schedule_content_version(cur, schedule_id):
     cur.execute(_SCHEDULE_CONTENT_SQL, (schedule_id,))
     row = cur.fetchone()
@@ -796,7 +887,7 @@ def get_settings_version(owner=""):
             conn.close()
 
 
-def save_schedule(name, year, month, team_members, schedule_df, pref_df=None, settings_dict=None, rows_liste=None, owner="", expected_version=_MISSING, version_out=None, writer=None):
+def save_schedule(name, year, month, team_members, schedule_df, pref_df=None, settings_dict=None, rows_liste=None, owner="", expected_version=_MISSING, version_out=None, writer=None, approvals=()):
     """Save a schedule to database.
 
     ``expected_version`` (``get_schedule_version`` çıktısı) verilirse ve kayıt
@@ -843,6 +934,16 @@ def save_schedule(name, year, month, team_members, schedule_df, pref_df=None, se
                     if expected_version not in (current_version, _version_text(current[1] if current else None)):
                         conflict_version = current_version
                         conflict_by = (current[2], current[3]) if current else (None, None)
+                for rid, ry, rm, days in approvals:
+                    if (ry, rm) != (year, month):
+                        raise SaveConflict(name)
+                    cur.execute("""
+                        UPDATE team_requests SET status='approved', decided_at=CURRENT_TIMESTAMP
+                        WHERE owner=%s AND id=%s AND year=%s AND month=%s
+                          AND status='pending' AND days_json::jsonb=%s::jsonb
+                    """, (owner, rid, year, month, json.dumps(days)))
+                    if cur.rowcount != 1:
+                        raise SaveConflict(name)
                 # Insert or update schedule
                 cur.execute('''
                     INSERT INTO schedules (name, year, month, team_members, pref_json, settings_json, rows_liste_json, owner, updated_at, writer)
@@ -874,7 +975,7 @@ def save_schedule(name, year, month, team_members, schedule_df, pref_df=None, se
                         INSERT INTO schedule_data (schedule_id, person, day_col, assigned)
                         VALUES %s
                     ''', rows, page_size=len(rows))
-                saved_version = _schedule_content_version(cur, schedule_id)
+                saved_version = _record_history(cur, schedule_id, writer)
                 if conflict_version is not None and conflict_version != saved_version:
                     # Başka yerde farklı içerik yazılmış: geri al (with conn), üzerine yazma.
                     raise SaveConflict(name, *conflict_by)
@@ -890,7 +991,7 @@ def save_schedule(name, year, month, team_members, schedule_df, pref_df=None, se
             conn.close()
 
 def load_schedule(name, year, month, raise_on_error=False, owner="", include_preferences=True,
-                  version_out=None, corrupt_out=None):
+                  version_out=None, corrupt_out=None, published_only=False):
     """Load a schedule from database.
     Returns (team_members, schedule_df, pref_df, settings_dict, rows_liste).
     pref_df, settings_dict, and rows_liste are None when not saved.
@@ -916,7 +1017,13 @@ def load_schedule(name, year, month, raise_on_error=False, owner="", include_pre
         with conn.cursor(cursor_factory=RealDictCursor) as cur:
             # Kayıt, nöbet hücreleri ve sürüm tek sorguda: tek ağ turu (canlıda ~0,15 sn) ve
             # tek ifade olduğu için hepsi aynı anlık görüntüden; arada yazılan kayıt karışmaz.
-            cur.execute(f'''
+            if published_only:
+                cur.execute("""SELECT snapshot FROM published_months
+                    WHERE owner=%s AND year=%s AND month=%s AND snapshot IS NOT NULL""", (owner, year, month))
+                record = cur.fetchone()
+                schedule_row = record["snapshot"] if record else None
+            else:
+                cur.execute(f'''
                 SELECT s.*, {_SCHEDULE_CONTENT_EXPR} AS content_version,
                     (SELECT json_agg(json_build_array(d.person, d.day_col, d.assigned)
                                      ORDER BY d.person, d.day_col)
@@ -924,7 +1031,7 @@ def load_schedule(name, year, month, raise_on_error=False, owner="", include_pre
                 FROM schedules AS s WHERE s.owner = %s AND s.name = %s AND s.year = %s AND s.month = %s
             ''', (owner, name, year, month))  # nosec B608 - sabit ifade, değerler parametreli
 
-            schedule_row = cur.fetchone()
+                schedule_row = cur.fetchone()
             if not schedule_row:
                 if version_out is not None:
                     version_out["version"] = ""
@@ -1013,7 +1120,7 @@ def load_schedule(name, year, month, raise_on_error=False, owner="", include_pre
             conn.close()
 
 
-def load_auto_saved_assignments(periods, owner="", include_preferences=False):
+def load_auto_saved_assignments(periods, owner="", include_preferences=False, published_only=False):
     """Otomatik kayıtlı ayların nöbetlerini tek bağlantıda okur.
 
     ``periods``: [(yıl, ay), ...]. Dönen değer {(yıl, ay): DataFrame};
@@ -1025,13 +1132,35 @@ def load_auto_saved_assignments(periods, owner="", include_preferences=False):
     wanted = {otomatik_kayit_adi(year, month): (year, month) for year, month in periods}
     if not wanted:
         return ({}, {}) if include_preferences else {}
+    if published_only:
+        # Yıl özetini tek tutarlı okumayla, yalnız yayımlanmış kayıtlardan üret.
+        rows = _metadata("""SELECT year, month, snapshot FROM published_months
+            WHERE owner=%s AND (year,month) IN %s AND snapshot IS NOT NULL""", (owner, tuple(wanted.values())))
+        frames, preferences = {}, {}
+        for y, m, payload in rows:
+            raw = payload["team_members"]
+            try:
+                team = json.loads(raw)
+            except (ValueError, TypeError):
+                team = [p.strip() for p in raw.split(",") if p.strip()]
+            cells = payload.get("data_rows") or []
+            frame = pd.DataFrame(False, index=team, columns=list(dict.fromkeys(c for _, c, _ in cells)))
+            for person, col, assigned in cells:
+                frame.at[person, col] = assigned
+            frames[y, m] = frame
+            preferences[y, m] = payload.get("pref_json")
+        return (frames, preferences) if include_preferences else frames
     conn = None
     try:
         conn = _connect()
         with conn.cursor(cursor_factory=RealDictCursor) as cur:
             # Ay başına tek satır, nöbetler json_agg ile: tek ağ turu (canlıda ~0,15 sn).
             # Tercih JSON'u büyük; satır ay başına tek olduğu için çoğalmaz.
-            pref_column = ", s.pref_json" if include_preferences else ""
+            pref_column = f""", s.pref_json, {_SCHEDULE_CONTENT_EXPR} AS digest,
+                (SELECT p.snapshot->'data_rows' FROM published_months p
+                 WHERE p.owner=s.owner AND p.year=s.year AND p.month=s.month) AS published_cells,
+                (SELECT md5(p.snapshot::text) FROM published_months p
+                 WHERE p.owner=s.owner AND p.year=s.year AND p.month=s.month) AS public_digest""" if include_preferences else ""
             cur.execute(f'''
                 SELECT s.name, s.year, s.month, s.team_members{pref_column},
                     (SELECT json_agg(json_build_array(d.person, d.day_col) ORDER BY d.id)
@@ -1045,7 +1174,7 @@ def load_auto_saved_assignments(periods, owner="", include_preferences=False):
             conn.close()
 
     preferences = {}
-    teams, cells = {}, {}
+    teams, cells, versions = {}, {}, {}
     for row in rows:
         period = wanted.get(row['name'])
         if period is None or period != (row['year'], row['month']):
@@ -1056,6 +1185,9 @@ def load_auto_saved_assignments(periods, owner="", include_preferences=False):
             team = json.loads(row['team_members'])
         except (json.JSONDecodeError, TypeError):
             team = [m.strip() for m in str(row['team_members'] or '').split(',') if m.strip()]
+        versions[period] = {"version": "h:" + str(row.get("digest", "")),
+                            "public_digest": row.get("public_digest"),
+                            "published_cells": [(p,c) for p,c,b in row.get("published_cells") or [] if b]}
         teams[period] = [str(member) for member in team] if isinstance(team, list) else []
         cells[period] = [(person, day_col) for person, day_col in row['cells'] or []]
 
@@ -1066,6 +1198,8 @@ def load_auto_saved_assignments(periods, owner="", include_preferences=False):
         frame = pd.DataFrame(False, index=people, columns=columns, dtype=bool)
         for person, day_col in cells[period]:
             frame.at[person, day_col] = True
+        if include_preferences:
+            frame.attrs.update(versions[period])
         result[period] = frame
     return (result, preferences) if include_preferences else result
 
@@ -1192,7 +1326,7 @@ def get_share_link(owner, year, month, published_out=None):
             # Bağlantı ve yayınlanmış aylar tek sorguda: tek ağ turu (canlıda ~0,15 sn).
             cur.execute('''
                 SELECT (SELECT token FROM share_links WHERE owner = %s AND year = %s AND month = %s) AS token,
-                    (SELECT json_agg(json_build_array(year, month)) FROM published_months WHERE owner = %s)
+                    (SELECT json_agg(json_build_array(year, month)) FROM published_months WHERE owner = %s AND snapshot IS NOT NULL)
                         AS published
             ''', (owner, year, month, owner))
             row = cur.fetchone()
@@ -1224,7 +1358,7 @@ def delete_all_share_links(owner):
             conn.close()
 
 
-def set_month_published(owner, year, month, published):
+def set_month_published(owner, year, month, published, expected_version=FORCE, neighbors=None):
     """Ayı ekibe yayınlar ya da yayından kaldırır; başarılıysa True."""
     conn = None
     try:
@@ -1232,10 +1366,28 @@ def set_month_published(owner, year, month, published):
         with conn:
             with conn.cursor() as cur:
                 if published:
-                    cur.execute('''
-                        INSERT INTO published_months (owner, year, month) VALUES (%s, %s, %s)
-                        ON CONFLICT (owner, year, month) DO NOTHING
-                    ''', (owner, year, month))
+                    for (y, m), expected in sorted({**(neighbors or {}), (year, month): expected_version}.items()):
+                        name = otomatik_kayit_adi(y, m)
+                        _lock_key(cur, "schedules", owner, name, y, m)
+                        cur.execute("SELECT id FROM schedules WHERE owner=%s AND name=%s AND year=%s AND month=%s FOR UPDATE",
+                                    (owner, name, y, m))
+                        row = cur.fetchone()
+                        if isinstance(expected, tuple):
+                            expected, public_digest = expected
+                            cur.execute("SELECT md5(snapshot::text) FROM published_months WHERE owner=%s AND year=%s AND month=%s FOR UPDATE",
+                                        (owner, y, m))
+                            public = cur.fetchone()
+                            if public_digest != (public[0] if public else None):
+                                return False
+                        if (y, m) == (year, month) and not row:
+                            return False
+                        if expected != FORCE and expected != (_schedule_content_version(cur, row[0]) if row else ""):
+                            return False
+                    cur.execute(f"""
+                        INSERT INTO published_months(owner,year,month,snapshot) VALUES (%s,%s,%s,
+                           (SELECT {_PAYLOAD} FROM schedules s WHERE s.owner=%s AND s.year=%s AND s.month=%s AND s.name=%s))
+                        ON CONFLICT(owner,year,month) DO UPDATE SET snapshot=EXCLUDED.snapshot,published_at=CURRENT_TIMESTAMP
+                    """, (owner, year, month, owner, year, month, otomatik_kayit_adi(year, month)))
                 else:
                     cur.execute(
                         'DELETE FROM published_months WHERE owner = %s AND year = %s AND month = %s',
@@ -1265,18 +1417,14 @@ def list_shared_months(owner, with_published=False):
             # updated_at is stored in the session's time zone without a zone.
             cur.execute('''
                 SELECT s.name, s.year, s.month,
-                       (s.updated_at AT TIME ZONE current_setting('TimeZone'))
+                       (coalesce(p.published_at,s.updated_at) AT TIME ZONE current_setting('TimeZone'))
                            AT TIME ZONE 'Europe/Istanbul' AS updated_tr,
-                       EXISTS (
-                           SELECT 1 FROM published_months AS p
-                           WHERE p.owner = s.owner AND p.year = s.year AND p.month = s.month
-                       ) AS published
-                FROM schedules AS s
+                       p.snapshot IS NOT NULL AS published
+                FROM schedules AS s LEFT JOIN published_months p USING(owner,year,month)
                 WHERE s.owner = %s AND s.name LIKE 'Otomatik\\_%%'
-                  AND EXISTS (
-                      SELECT 1 FROM schedule_data AS d
-                      WHERE d.schedule_id = s.id AND d.assigned
-                  )
+                  AND (p.snapshot IS NOT NULL OR EXISTS (
+                      SELECT 1 FROM schedule_data AS d WHERE d.schedule_id = s.id AND d.assigned
+                  ))
                 ORDER BY s.year, s.month
             ''', (owner,))
             rows = cur.fetchall()
@@ -1534,7 +1682,8 @@ def export_owner_data(owner=""):
     conn = None
     try:
         conn = _connect()
-        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+        with conn, conn.cursor(cursor_factory=RealDictCursor) as cur:
+            cur.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
             cur.execute('SELECT value FROM app_settings WHERE key = %s', (settings_key(owner),))
             settings_row = cur.fetchone()
             cur.execute('''
@@ -1548,8 +1697,8 @@ def export_owner_data(owner=""):
                 WHERE s.owner = %s ORDER BY d.schedule_id, d.id
             ''', (owner,))
             cell_rows = cur.fetchall()
-            cur.execute('SELECT year, month FROM published_months WHERE owner = %s', (owner,))
-            published = {(row['year'], row['month']) for row in cur.fetchall()}
+            cur.execute('SELECT year, month, snapshot FROM published_months WHERE owner = %s', (owner,))
+            published = {(row['year'], row['month']): row['snapshot'] for row in cur.fetchall()}
             cur.execute('SELECT year, month, file_name, days_json FROM uzman_lists WHERE owner = %s', (owner,))
             uzman_rows = cur.fetchall()
     finally:
@@ -1575,6 +1724,7 @@ def export_owner_data(owner=""):
         schedule['cells'] = cells.get(schedule.pop('id'), [])
         _period = (schedule['year'], schedule['month'])
         schedule['published'] = _period in published
+        schedule['publication'] = published.get(_period)
         schedule['uzman'] = uzman.get(_period)
     return (settings if isinstance(settings, dict) else None), schedules
 
@@ -1631,14 +1781,15 @@ def restore_owner_data(backup, owner="", skipped_out=None, include_locked=False)
                             INSERT INTO schedule_data (schedule_id, person, day_col, assigned)
                             VALUES %s
                         ''', rows, page_size=len(rows))
+                    _record_history(cur, schedule_id, "Yedekten geri yükleme")
                     # Yayın durumu ve uzman listesi de yedekteki hâline döner (eski yedekte yoksa dokunulmaz).
                     _key = (owner, item["year"], item["month"])
                     if "published" in item:
-                        if item["published"]:
+                        if item["published"] and item.get("publication"):
                             cur.execute('''
-                                INSERT INTO published_months (owner, year, month) VALUES (%s, %s, %s)
+                                INSERT INTO published_months (owner, year, month, snapshot) VALUES (%s, %s, %s, %s)
                                 ON CONFLICT (owner, year, month) DO NOTHING
-                            ''', _key)
+                            ''', (*_key, json.dumps(item['publication'])))
                         else:
                             cur.execute(
                                 'DELETE FROM published_months WHERE owner = %s AND year = %s AND month = %s', _key)

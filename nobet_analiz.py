@@ -4,7 +4,7 @@ import pandas as pd
 import streamlit as st
 
 from nobet_core import (
-    ELLE_UNVAN, TR_AY_ADLARI, active_fixed_roles, build_person_ics, distribute_roles, escape_html,
+    ELLE_UNVAN, MISSING_DAY_FREE_LABEL, TR_AY_ADLARI, active_fixed_roles, build_person_ics, distribute_roles, escape_html,
     katsayi_uyarisi, most_paired, place_of_role, preference_summary, tr_sayi,
 )
 from nobet_durum import save_undo_state
@@ -27,9 +27,57 @@ def _highlight_extremes(column):
     ]
 
 
+def explain_load(schedule, person, limits, locked, preferences, history, reasons):
+    """Son çizelgede sınanabilir, tek nöbetlik değişiklikleri sayar."""
+    totals = schedule.sum(axis=1)
+    base, extra = divmod(int(totals.sum()), len(totals))
+    count = int(totals[person])
+    lower = {p for p in totals.index if totals[p] < count}
+    minimum = limits.get(person, {}).get("min", 0)
+    fixed = requested = 0
+    options = []
+    barriers = {}
+    for col in schedule.columns:
+        if not schedule.at[person, col]:
+            continue
+        requested += int(preferences.at[person, col] == 1)
+        if (person, col) in locked:
+            fixed += 1
+            continue
+        if count <= minimum or not lower:
+            continue
+        trial = schedule.copy()
+        trial.at[person, col] = False
+        for label, names in reasons(trial, col):
+            if label != MISSING_DAY_FREE_LABEL:
+                blocked = sum(any(n == p or n.startswith(p + " (") for p in lower) for n in names)
+                if blocked:
+                    barriers[label] = barriers.get(label, 0) + blocked
+                continue
+            candidates = [p for p in names if p in lower]
+            if candidates:
+                options.append(f"{col} → {', '.join(candidates)}")
+    lines = [f"{person} için {count} nöbet. {int(totals.sum())} görev {len(totals)} kişiye eşit bölünürse "
+             f"kişi başına {base} nöbet düşer, {extra} görev artar.",
+             f"{fixed} kilitli nöbet · {requested} tercih edilen gün · kişisel alt sınır {minimum}."]
+    if person in history:
+        lines.append(f"Geçmiş yükün beklenen paydan farkı {history[person]:+.2f}. Negatif değer ek nöbet önceliğini artırır.")
+    if lower:
+        if barriers:
+            lines.append("Daha az nöbetli kişilerde devir engelleri (kişi × gün) · " +
+                         " / ".join(f"{label} {n}" for label, n in barriers.items()))
+        if count <= minimum:
+            lines.append("Bir nöbet azaltmak kişisel alt sınırı ihlal eder.")
+        elif options:
+            lines.append("Daha az nöbetli kişilere olası devirler (ilk 3) · " + " / ".join(options[:3]))
+        else:
+            lines.append("Kilitler ve uygunluk kurallarıyla daha az nöbetli birine doğrudan devir bulunamadı.")
+    return lines
+
+
 def render_analysis_tab(isimler, role_names, prev_ctx, history_special, history_total, history_holiday,
                         df_stats_load, df_stats_finance, pair_display, df_liste, liste_rows, liste_roles,
-                        yil, ay, zorunlu_saat, arife_gunleri, edited_df):
+                        yil, ay, zorunlu_saat, arife_gunleri, edited_df, reasons=None):
     # ── Analiz — yatay dağılım ───────────────────────────────────────────────────
 
     # Satır 1: Nöbet Yükü  |  Kişisel Detay
@@ -37,6 +85,13 @@ def render_analysis_tab(isimler, role_names, prev_ctx, history_special, history_
 
     with an1:
         st.markdown("**Nöbet Yükü**")
+        if reasons and isimler and st.toggle("Nöbet farkını açıkla", key="explain_load"):
+            selected = st.selectbox("Yükü incelenecek kişi", isimler, key="load_person")
+            for line in explain_load(edited_df, selected, st.session_state.get("person_limits", {}),
+                                     st.session_state.get("locked_cells") or set(), st.session_state.pref_df,
+                                     history_total, reasons):
+                st.text(line)
+            st.caption("Simülasyon yükü, tercihleri, hafta sonlarını ve dinlenmeyi birlikte değerlendirir. Bu açıklama son çizelgeyi inceler. Olası devirlerde görev yeri ve diğer denge ölçülerini ayrıca kontrol edin.")
         if history_special:
             _hist_text = " · ".join(
                 f"{_p} {prev_ctx['history_counts'].get(_p, 0)}" for _p in isimler

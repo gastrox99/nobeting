@@ -176,8 +176,11 @@ def _toplu_onay_uygulamasi(istekler, kararlar):
             version_out["version"] = "h:temiz"
         kayit = pd.DataFrame(False, index=["Ali", "Ayşe", "Can"], columns=sutunlar)
         return ["Ali", "Ayşe", "Can"], kayit, None, {"locked": [], "hidden": {}}, None
+    def save(*a, **k):
+        kararlar.extend((rid, "approved") for rid, _, _, _ in k["approvals"])
+        return True
     at, patches = _app(
-        yukle, lambda *a, **k: True, team="Ali, Ayşe, Can",
+        yukle, save, team="Ali, Ayşe, Can",
         list_team_requests=lambda *a, **k: [dict(r, created_tr=None) for r in istekler],
         decide_team_request=lambda owner, rid, durum, days=None: kararlar.append((rid, durum)) or True,
         get_share_link=lambda *a: "tok123",

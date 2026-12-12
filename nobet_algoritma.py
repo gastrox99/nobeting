@@ -133,7 +133,7 @@ def _balance_specials(schedule, isimler, sutunlar, gun_detaylari, df_unwanted_bo
 
 
 def prior_weekend_weeks(gun_detaylari, initial_last_shift):
-    """Önceki ayın son nöbeti hafta sonuna denk geliyorsa {kişi: hafta numarası}.
+    """Önceki ayın son hafta sonu nöbeti varsa {kişi: hafta numarası}.
 
     Hafta numarası bu ayın günleriyle aynı sayıdır. 0 = önceki ayın son günü.
     """
@@ -144,7 +144,7 @@ def prior_weekend_weeks(gun_detaylari, initial_last_shift):
     day_s, month_s, year_s = raw.split(".")
     day1 = date(int(year_s), int(month_s), int(day_s))
     found = {}
-    for person, offset in initial_last_shift.items():
+    for person, offset in getattr(initial_last_shift, "weekends", initial_last_shift).items():
         if offset is None:
             continue
         try:

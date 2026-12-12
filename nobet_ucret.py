@@ -270,7 +270,7 @@ def ayarlardaki_saat_ucretleri(settings, yil, ay):
         return {"ucretler": elle_ucret, "unvan": None, "riskli": False,
                 "donem": None, "tam": True, "elle": True}
     info = unvan_saat_ucreti(unvan, yil, ay, riskli)
-    kaynak = f"{unvan}|{info['donem'][0]}-{info['donem'][1]}|{int(riskli)}|g"
+    kaynak = f"{unvan}|{yil}-{1 if ay <= 6 else 2}|{int(riskli)}|g"
     elle = (
         settings.get("hourly_rate_source") == kaynak
         and elle_ucret is not None

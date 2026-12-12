@@ -4,7 +4,10 @@
 Uygulamadaki yedekler her ay için tektir; geri yüklemeden önce mevcut hâlin
 kopyası alınır. Ayrıca günün ilk açılışında tüm verinin kopyası alınır (son 7 gün).
 """
+import json
 import threading
+from datetime import datetime, timedelta
+import db
 from functools import partial
 
 import streamlit as st
@@ -197,6 +200,57 @@ def restore_backup(parsed, summary, current_owner, include_locked=False):
     st.rerun()
 
 
+def _history_panel(owner, year, month):
+    if not st.toggle("Sürüm geçmişi ve Drive durumu", key=f"history_{year}_{month}"):
+        return
+    try:
+        health = db.drive_health(owner)
+        st.caption("Drive zamanlaması varsayılan olarak kapalıdır. Son başarılı aktarım aşağıda gösterilir.")
+        if health:
+            sent, source = health[0]
+            st.caption(f"Son başarılı Drive aktarımı {sent:%d.%m.%Y %H:%M} · Kopya {source} (TSİ)")
+            if now_tr().replace(tzinfo=None) - datetime.strptime(source, "%Y-%m-%d %H:%M") > timedelta(hours=48):
+                st.warning("Drive’daki kopya 48 saatten eski. Yeni bir yedek alın.")
+        else:
+            st.info("Doğrulanmış Drive aktarımı yok. Uygulama içindeki yedekler ayrı tutulur.")
+    except Exception as exc:
+        log_unexpected("Drive durumu", exc)
+        st.warning("Drive durumu okunamadı.")
+    try:
+        versions = db.month_history(owner, year, month)
+        if not versions:
+            st.caption("Henüz kayıtlı sürüm yok.")
+            return
+        labels = {i: f"#{i} · {when:%d.%m.%Y %H:%M:%S} · {owner or 'Yerel kullanıcı'} · {actor}"
+                  for i, when, actor in versions}
+        v = st.selectbox("Kayıtlı çizelge sürümü", list(labels), format_func=labels.get)
+        data = db.month_history(owner, year, month, v)[0][0]
+        rows = json.loads(data.get("rows_liste_json") or "[]")
+        if rows:
+            st.dataframe(rows, hide_index=True)
+        current_cells = st.session_state.schedule_bool
+        current_set = {(p, c) for p in current_cells.index for c in current_cells.columns if current_cells.at[p, c]}
+        previous_set = {(p, c) for p, c, assigned in data.get("data_rows") or [] if assigned}
+        st.caption(f"Geri alındığında {len(previous_set-current_set)} nöbet eklenir, "
+                   f"{len(current_set-previous_set)} nöbet kaldırılır.")
+        st.caption("Çizelge, tercihler, görevler ve kilitler taslağa alınır. Yayın değişmez. Ekip ayarları ayrı tutulur.")
+        current = st.session_state.get("schedule_version", {}).get("version")
+        disabled = bool(not current or st.session_state.get("ay_kilitli") or st.session_state.get("persistence_error")
+                        or st.session_state.get("autosave_blocked_period") == (year, month)
+                        or st.session_state.get("history_dirty"))
+        if disabled:
+            st.caption("Önce değişiklikleri kaydedin veya ayın kilidini kontrol edin.")
+        confirm = st.checkbox("Bu sürümü taslağa geri al", key=f"rev_confirm_{v}_{current}")
+        if st.button("Sürümü geri yükle", disabled=disabled or not confirm):
+            if db.restore_revision(owner, year, month, v, current, "Sürüm geçmişi"):
+                st.session_state.clear()
+                st.rerun()
+            st.error("Sürüm geri yüklenemedi.")
+    except Exception as exc:
+        log_unexpected("Sürüm geçmişi", exc)
+        st.warning("Sürüm okunamadı veya kayıt değişti. Sayfayı yenileyin.")
+
+
 def render_backup_section(current_owner, yil, ay, isimler, db_ready=True, excel_import=None):
     """Yedek bölümü; ``excel_import`` verilirse Excel'den yükleme de burada çizilir.
 
@@ -242,6 +296,7 @@ def render_backup_section(current_owner, yil, ay, isimler, db_ready=True, excel_
         f" — {_backup_hint} Bilgisayara indirmeniz önerilir." if _backup_hint else ""
     )
     with st.expander(_backup_label, expanded=False):
+        _history_panel(current_owner, yil, ay)
         st.markdown("**Uygulamadaki yedekler**")
         st.caption(
             "Çizelge her değişiklikte zaten kaydediliyor. Ayı bitirince listenin üstündeki "
