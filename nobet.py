@@ -30,7 +30,7 @@ from nobet_tazele import code_version, fresh_modules
 # yeniden okunurlar; böylece sunucuda eski bir kopya kalıp yeni nobet.py ile
 # uyumsuz çalışamaz. Sıra önemli: bir modülün içe aktardığı arayüz modülü ondan önce yeniden yüklenir.
 _UI_MODULES = (
-    "nobet_stil", "nobet_durum", "nobet_yil", "nobet_onkontrol", "nobet_pin", "nobet_paylasim", "nobet_disa_aktar",
+    "nobet_planlama", "nobet_stil", "nobet_durum", "nobet_yil", "nobet_onkontrol", "nobet_pin", "nobet_paylasim", "nobet_disa_aktar",
     "nobet_yedek", "nobet_tablo", "nobet_takvim", "nobet_analiz",
     "nobet_ekip", "nobet_talepler",
 )
@@ -1579,7 +1579,7 @@ def _load_previous_context(year, month):
 _prev_ctx = st.session_state.get("prev_month_context")
 if (
     not _prev_ctx
-    or any(st.session_state.get(k) for k in ("run_simulation", "run_improve", "listeyi_yayinla", "yeniden_yayinla"))
+    or any(st.session_state.get(k) for k in ("run_simulation", "run_improve", "listeyi_yayinla", "yeniden_yayinla", "plan_apply", "plan_generate"))
     or any(st.session_state.get(f"cal_uygun_{day}") for day in range(1, gun_sayisi + 1))
     or ("failed_at" not in _prev_ctx and time.monotonic() - _prev_ctx.get("read_at", 0) > 60)
     or _prev_ctx.get("period") != (yil, ay)
@@ -1707,7 +1707,7 @@ _talep_slot = st.container(key="talep-yer") if _talep_yer else st.empty()
 if _talep_yer:
     _talep_slot.markdown('<div></div>', unsafe_allow_html=True)  # boş kapsayıcı çizilmez
 
-tab_grid, tab_cal = st.tabs(["🗂️ Tablo Görünümü", "📅 Takvim Görünümü"])
+tab_grid, tab_cal, tab_tools = st.tabs(["🗂️ Tablo Görünümü", "📅 Takvim Görünümü", "Planlama"])
 
 # ═══════════════════════════════════════════════════════
 # TAB 1: TABLO GÖRÜNÜMü (nobet_tablo.py)
@@ -2341,6 +2341,29 @@ render_toolbar(df_liste, df_stats_load, df_stats_finance, liste_rows, liste_role
                                   or _persist_fp != st.session_state.get("last_saved_fingerprint")
                                   or kayit_durdu_mu(st.session_state, (yil, ay)) else [])),
                neighbors=_prev_ctx.get("neighbors"), fixed_roles=_fixed_roles)
+with tab_tools:
+    from nobet_yil import render_balance
+    from nobet_planlama import quality, render_planner
+    st.markdown("**Ayın özeti**")
+    _pending_month = sum(r["year"] == yil and r["month"] == ay for r in
+                         (st.session_state.get("team_requests_all_cache") or (0, []))[1] if r.get("status") == "pending")
+    _pub = (yil,ay) in st.session_state.get("share_token_cache",{}).get("published",set())
+    st.caption(f"{len(isimler)} kişi · {int(edited_df.sum().sum())}/{kişi_sayısı*gun_sayisi} atama · "
+               f"{_issue_count} uyarı · {_pending_month} bekleyen talep · "
+               + ("Ekip son yayını görüyor" if _pub else "Taslak"))
+    st.dataframe(pd.DataFrame([quality(edited_df,gun_detaylari,df_preferred)]),hide_index=True)
+    render_planner(edited_df, (current_owner, _simulation_context()), save_undo_state,
+                   st.session_state.get("ay_kilitli") or "failed_at" in _prev_ctx or
+                   st.session_state.get("persistence_error") or kayit_durdu_mu(st.session_state,(yil,ay))
+                   or (_db_ready and _persist_fp != st.session_state.get("last_saved_fingerprint")),
+                   details=gun_detaylari, blocked=df_unwanted, preferences=df_preferred,
+                   gap=min_bosluk, count=kişi_sayısı, locks=_active_locks,
+                   limits=st.session_state.person_limits, pairs=st.session_state.forbidden_pairs,
+                   previous=prev_last_shift, fixed=_fixed_roles, groups=st.session_state.rol_gruplari,
+                   today=today_date, period=(yil,ay), history=history_total,
+                   together=st.session_state.get("together_pairs",set()))
+    if _db_ready:
+        render_balance(current_owner,yil,ay,isimler,st.session_state.get("holidays_by_period",{}))
 st.session_state.history_dirty = _persist_fp != st.session_state.get("last_saved_fingerprint")
 render_backup_section(
     current_owner, yil, ay, isimler, _db_ready,

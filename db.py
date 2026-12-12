@@ -1358,6 +1358,15 @@ def delete_all_share_links(owner):
             conn.close()
 
 
+def publication_rows(owner, year, month):
+    """Sadece son iki yayın. Önceki taslağın tercihlerini veya ücretlerini taşımaz."""
+    rows = _metadata("""SELECT snapshot->>'previous_rows', snapshot->>'rows_liste_json'
+        FROM published_months WHERE owner=%s AND year=%s AND month=%s""", (owner,year,month))
+    if not rows:
+        return None, None
+    return tuple(json.loads(v) if v else None for v in rows[0])
+
+
 def set_month_published(owner, year, month, published, expected_version=FORCE, neighbors=None):
     """Ayı ekibe yayınlar ya da yayından kaldırır; başarılıysa True."""
     conn = None
@@ -1386,7 +1395,10 @@ def set_month_published(owner, year, month, published, expected_version=FORCE, n
                     cur.execute(f"""
                         INSERT INTO published_months(owner,year,month,snapshot) VALUES (%s,%s,%s,
                            (SELECT {_PAYLOAD} FROM schedules s WHERE s.owner=%s AND s.year=%s AND s.month=%s AND s.name=%s))
-                        ON CONFLICT(owner,year,month) DO UPDATE SET snapshot=EXCLUDED.snapshot,published_at=CURRENT_TIMESTAMP
+                        ON CONFLICT(owner,year,month) DO UPDATE SET
+                          snapshot=EXCLUDED.snapshot || jsonb_build_object('previous_rows',
+                              published_months.snapshot->'rows_liste_json'),
+                          published_at=CURRENT_TIMESTAMP
                     """, (owner, year, month, owner, year, month, otomatik_kayit_adi(year, month)))
                 else:
                     cur.execute(

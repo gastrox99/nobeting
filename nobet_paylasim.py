@@ -354,6 +354,9 @@ def _render_list(_owner, _year, _month, _person, _pin_digest=None):
         if _row.get(_role) not in (None, "", "-") and _role != "Nöbetçiler"
     })
     if _person:
+        if st.toggle("Son yayında ne değişti?", key=f"my_changes_{_year}_{_month}"):
+            from nobet_planlama import show_diff
+            show_diff(_owner,_year,_month,person=_person)
         _selected = "Tümü" if st.toggle("Tüm listeyi göster", key="paylasim_tumu") else _person
     else:
         _selected = st.selectbox("Kendi nöbetlerini görmek için adını seç:", ["Tümü"] + _people) if _people else "Tümü"

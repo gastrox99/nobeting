@@ -763,6 +763,9 @@ def render_toolbar(df_liste, df_stats_load, df_stats_finance, liste_rows, liste_
                 if (yil, ay) in _published:
                     st.success(f"✅ {TR_AY_ADLARI[ay]} {yil} listesi yayında. "
                                "Taslağı yeniden yayımlayana kadar ekip son onaylı listeyi görür.")
+                    if st.toggle("Yayındaki listeyle karşılaştır", key=f"diff_{yil}_{ay}"):
+                        from nobet_planlama import show_diff
+                        show_diff(current_owner,yil,ay,current=liste_rows)
                     if st.button("🙈 Yayından kaldır", width="stretch", key="yayindan_kaldir"):
                         if set_month_published(current_owner, yil, ay, False):
                             _published.discard((yil, ay))

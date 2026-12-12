@@ -380,3 +380,19 @@ def test_yayini_yenileme_ve_geri_alma_tercih_kilit_ve_gorevleri_ayirir(owner):
         _, shift, pref, settings, rows = db.load_schedule(name, 2026, 12, owner=owner, published_only=published)
         assert shift.at[person, col] and pref.at[person, col] == 1
         assert settings["locked"] == [[person, col]] and rows[0]["AYB"] == person
+
+
+def test_fark_yalniz_iki_yayini_karsilastirir(owner):
+    def save(person):
+        frame = pd.DataFrame(True,index=[person],columns=["1 Sal"])
+        assert db.save_schedule("Otomatik_2026_12",2026,12,[person],frame,
+            rows_liste=[{"Tarih":"01.12.2026","Yer":person}],owner=owner,expected_version=db.FORCE)
+    save("Ali")
+    assert db.set_month_published(owner,2026,12,True)
+    save("Taslak")
+    assert db.publication_rows(owner,2026,12)[0] is None
+    save("Ece")
+    assert db.set_month_published(owner,2026,12,True)
+    save("Yeni")
+    assert [r[0]["Yer"] for r in db.publication_rows(owner,2026,12)] == ["Ali","Ece"]
+    assert db.publication_rows(owner+"x",2026,12) == (None,None)
