@@ -219,3 +219,36 @@ def test_tek_talepte_hepsini_onayla_dugmesi_yok():
         assert any(b.label == "✅ Onayla" for b in at.button)
     finally:
         _stop(patches)
+
+
+def test_gec_talep_toplu_onaya_girmez():
+    from test_bozuk_kayit import _stop
+    items = [dict(_istek(k, 2026, 12), id=i, days={"tercih": [3]}) for i, k in enumerate(["Ali", "Ayşe", "Can"], 1)]
+    items[2]["days"]["_late"] = True
+    decisions = []
+    at, patches = _toplu_onay_uygulamasi(items, decisions)
+    try:
+        at.run()
+        assert at.button(key="talep_hepsini_onayla").label.endswith("(2)")
+        at.button(key="talep_hepsini_onayla").click().run()
+        assert sorted(decisions) == [(1, "approved"), (2, "approved")]
+        at.button(key="talep_onay_3").click().run()
+        assert (3, "approved") in decisions
+        assert not at.exception
+    finally:
+        _stop(patches)
+
+
+def test_yanitlar_yonetici_ekraninda_ayrilir():
+    from test_bozuk_kayit import _stop
+    items = [dict(_istek("Ali", 2026, 12), status="no_request"),
+             dict(_istek("Ayşe", 2026, 12), id=2, days={"tercih": [3], "_done": True})]
+    at, patches = _toplu_onay_uygulamasi(items, [])
+    try:
+        at.run()
+        assert not at.exception
+        lines = [m.value for m in at.markdown]
+        for line in ("**Talebim yok:** Ali", "**Tamamladım:** Ayşe", "**Yanıt bekleniyor:** Can"):
+            assert line in lines
+    finally:
+        _stop(patches)

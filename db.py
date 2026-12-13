@@ -1546,22 +1546,28 @@ TEAM_REQUEST_LIMIT = 200
 TEAM_REQUEST_BURST_LIMIT = 40
 
 
-def submit_team_request(owner, year, month, person, days_by_kind):
-    """Talebi kaydeder (aynı kişinin o ayki bekleyen talebinin yerine geçer).
+def submit_team_request(owner, year, month, person, days_by_kind, *, late=False, completed=False, no_request=False):
+    """Günler ve yanıt işaretleri birlikte kaydedilir. Boş yanıt önceki bir talebi silemez."""
+    days = {k: v for k, v in days_by_kind.items() if k not in ("_late", "_done", "onceki")}
+    if (no_request and (days or late or completed)) or (not no_request and not days):
+        return "error"
+    if late:
+        days["_late"] = True
+    if completed:
+        days["_done"] = True
 
-    "ok", "closed" (takvim kapalı), "limit" (bekleyen talep sınırı dolu), "wait" (10 dakikada çok talep yazıldı) ya da "error" döner.
-    """
     def _run():
         conn = _connect()
         try:
             with conn:
                 with conn.cursor() as cur:
                     _lock_key(cur, "request_window", owner, year, month)
-                    cur.execute('''SELECT (clock_timestamp() AT TIME ZONE 'Europe/Istanbul')::date
-                        BETWEEN first_day AND last_day FROM request_windows
+                    cur.execute('''SELECT today BETWEEN first_day AND last_day, today > last_day
+                        FROM request_windows CROSS JOIN
+                        (SELECT (clock_timestamp() AT TIME ZONE 'Europe/Istanbul')::date AS today) t
                         WHERE owner=%s AND year=%s AND month=%s''', (owner, year, month))
                     window = cur.fetchone()
-                    if window and not window[0]:
+                    if (late and not (window and window[1])) or (not late and window and not window[0]):
                         return "closed"
                     cur.execute('''
                         SELECT COUNT(*) FROM team_requests
@@ -1577,6 +1583,11 @@ def submit_team_request(owner, year, month, person, days_by_kind):
                     ''', (owner, year, month, person))
                     if cur.fetchone()[0] >= TEAM_REQUEST_BURST_LIMIT:
                         return "wait"
+                    if no_request:
+                        cur.execute('''INSERT INTO team_requests (owner, year, month, person, days_json, status)
+                            VALUES (%s, %s, %s, %s, '{}', 'no_request')
+                            ON CONFLICT (owner, year, month, person) DO NOTHING''', (owner, year, month, person))
+                        return "ok" if cur.rowcount else "changed"
                     cur.execute('''
                         INSERT INTO team_requests (owner, year, month, person, days_json)
                         VALUES (%s, %s, %s, %s, %s)
@@ -1585,14 +1596,14 @@ def submit_team_request(owner, year, month, person, days_by_kind):
                             -- saklanır: yeni hâl onaylanınca eski günler tercihlerden kalkar.
                             SET days_json = CASE
                                     WHEN team_requests.status = 'approved' THEN (EXCLUDED.days_json::jsonb
-                                        || jsonb_build_object('onceki', team_requests.days_json::jsonb - 'onceki'))::text
+                                        || jsonb_build_object('onceki', team_requests.days_json::jsonb - 'onceki' - '_late' - '_done'))::text
                                     WHEN team_requests.status IN ('pending', 'rejected') AND team_requests.days_json::jsonb ? 'onceki'
                                         THEN (EXCLUDED.days_json::jsonb
                                         || jsonb_build_object('onceki', team_requests.days_json::jsonb -> 'onceki'))::text
                                     ELSE EXCLUDED.days_json END,
                                 created_at = CURRENT_TIMESTAMP,
                                 status = 'pending', decided_at = NULL
-                    ''', (owner, year, month, person, json.dumps(days_by_kind)))
+                    ''', (owner, year, month, person, json.dumps(days)))
             return "ok"
         finally:
             conn.close()

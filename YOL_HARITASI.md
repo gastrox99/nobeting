@@ -4,7 +4,13 @@
 
 ## Buradan devam et
 
-İlk açık iş **3A, talebim yok ve tamamladım durumlarını yanıt vermeyenlerden ayırma**. Önce bu sayfayı, README ve CLAUDE.md içindeki korunan davranışları oku. GitHub'da açık PR'ları, dalın son commit'ini ve son test sonuçlarını kontrol et. Aynı değişikliği iki kez uygulama. Kutular uygulama ve ilgili testler birlikte tamamlanınca işaretlenir. Birleştirme ve canlı kontrol için PR bağlantısını ve GitHub Actions sonucunu esas al. Her PR'da bu notu yapılanlar, test komutu, kalan riskler ve bir sonraki adımla güncelle.
+İlk açık iş **4A, plan karşılaştırmasında kalite ve adalet ölçüleri**. Önce bu sayfayı, README ve CLAUDE.md içindeki korunan davranışları oku. GitHub'da açık PR'ları, dalın son commit'ini ve son test sonuçlarını kontrol et. Aynı değişikliği iki kez uygulama. Kutular uygulama ve ilgili testler birlikte tamamlanınca işaretlenir. Birleştirme ve canlı kontrol için PR bağlantısını ve GitHub Actions sonucunu esas al. Her PR'da bu notu yapılanlar, test komutu, kalan riskler ve bir sonraki adımla güncelle.
+
+## Ekip talepleri · 3A ve 3B
+
+- “Talebim yok” onay beklemez, kayıtlı talebi silmez. “Tamamladım” günleri onaya yollar. Normal güncelleme işareti kaldırır. İki yanıt da hatırlatmadan çıkar.
+- Son günden sonra ayrı form açılır. Geç talep bekleyen kaydın yerini alır, önceki onaylı günler yeni karar verilene kadar korunur. Toplu onay geç talepleri atlar. Takvimi olmayan ayda olağan form açıktır. Mevcut ekip bağlantısında talep kimliği PIN ile doğrulanmaz.
+- Geçici PostgreSQL ile `python -m pytest -q test_paylasim_db.py test_talepler.py test_yayin.py` çalıştır. [Kontroller](https://github.com/gastrox99/nobeting/pulls?q=head%3Acodex%2Fekip-talepleri-3). Sonraki iş 4A.
 
 ## Yayın düzeltmesi · 11 ve 25 Aralık örneği
 
@@ -18,7 +24,6 @@
 - Taslak kontrolleri tek bölümde. Önce yayın engelleri, ardından ön kontrol ve esnek sapmalar görünür. Eksik gün gerekçeleri açılabilir. Paylaş menüsü bu bölüme, bölüm de listeye ve ayarlara bağlanır. Kalıcı kayıt ve veri kaybı uyarıları işlem yanında kalır.
 - Boş görev yerleri eksik nöbetle aynı uyarıyı verir. Atanan kişi ile görev satırı gerçekten farklıysa ek engel korunur. Yayın engellerinin tümü `render_toolbar` tarafından kontrol edilir. `render_checks` sadece gösterim içindir.
 - `python -m pytest -q test_liste_kontrol.py test_esnek.py test_kisisel_sinirlar.py test_aylik_rehber.py test_onkontrol.py test_nobet.py::TestFullAppRender test_nobet.py::TestEksikSimulasyonHaberi test_yayin.py test_tarihli_yer.py test_browser_nobet.py::test_liste_islemleri_mobil_ve_masaustu`. [2C test ve birleştirme kaydı](https://github.com/gastrox99/nobeting/pulls?q=is%3Apr+head%3Acodex%2Fliste-kontrol-2c).
-- 3A için mevcut talep gönderimi ve durum ekranlarını birlikte incele. Daha önce verilmiş yanıtın düzenlenmesi, boş yanıt ve çoklu cihazdan aynı ayı açma davranışlarını test et.
 
 ## Önceki çalışma · 2B
 
@@ -81,8 +86,8 @@
 
 ### 3. Ekip talepleri
 
-- [ ] Talebim yok ve tamamladım bildirimlerini yanıt vermeyenden ayır. Düzenlemede durumun güncellendiğini test et.
-- [ ] Tarih kapandıktan sonra ayrı geç talep ve yönetici onayı. Eski ekrandan olağan gönderim kapalı kalmalı.
+- [x] Talebim yok ve tamamladım bildirimlerini yanıt vermeyenden ayır. Düzenlemede durumun güncellendiğini test et.
+- [x] Tarih kapandıktan sonra ayrı geç talep ve yönetici onayı. Eski ekrandan olağan gönderim kapalı kalmalı.
 
 ### 4. Kalite ve adalet
 

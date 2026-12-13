@@ -105,15 +105,19 @@ def render_request_status(owner, yil, ay, isimler):
     """Bu ay talep gönderenleri ve göndermeyenleri gösterir; göndermeyenlere hatırlatma bağlantısı verir."""
     if not isimler:
         return
-    _sent, _missing = talep_durumu(
-        isimler, _all_requests(owner), yil, ay, st.session_state.get("name_aliases"),
-    )
+    _requests_all = _all_requests(owner)
+    _aliases = st.session_state.get("name_aliases")
+    _sent, _missing = talep_durumu(isimler, _requests_all, yil, ay, _aliases)
+    _answers = {resolve_alias(r["person"], _aliases, isimler): r for r in _requests_all
+                if (r["year"], r["month"]) == (yil, ay) and r["status"] != "rejected"}
+    _none = [p for p in _sent if _answers[p]["status"] == "no_request"]
+    _done = [p for p in _sent if _answers[p]["days"].get("_done")]
+    _waiting = [p for p in _sent if p not in _none and p not in _done]
     with st.expander(
         f"📋 Talep durumu ({len(_sent)}/{len(isimler)} gönderdi) · {TR_AY_ADLARI[ay]} {yil}", expanded=False):
-        st.markdown(
-            f"**Gönderdi:** {', '.join(md_kacis(_p) for _p in _sent) if _sent else '—'}  \n"
-            f"**Göndermedi:** {', '.join(md_kacis(_p) for _p in _missing) if _missing else '—'}"
-        )
+        for label, names in [("Talebim yok", _none), ("Tamamladım", _done), ("Talep gönderdi", _waiting),
+                             ("Yanıt bekleniyor", _missing)]:
+            st.markdown(f"**{label}:** " + (", ".join(md_kacis(p) for p in names) or "—"))
         _period_controls(owner, yil, ay, isimler)
         if not _missing:
             return
@@ -165,7 +169,7 @@ def _approve_all(owner, items, save_undo_state):
     st.session_state.pop(_ALL_CACHE_KEY, None)
     _now = {_r["id"]: _r for _r in _all_requests(owner)}
     _fresh = [(_r, _p) for _r, _p in items
-              if _now.get(_r["id"], {}).get("status") == "pending" and _now[_r["id"]]["days"] == _r["days"]]
+              if not _r["days"].get("_late") and _now.get(_r["id"], {}).get("status") == "pending" and _now[_r["id"]]["days"] == _r["days"]]
     if len(_fresh) < len(items):
         st.toast("Bazı talepler az önce değişti; listedeki yeni hâllerine bakın.", icon="⚠️")
     if not _fresh:
@@ -245,9 +249,10 @@ def render_team_requests(owner, yil, ay, isimler, save_undo_state):
         if not _here:
             st.caption("Bu ay için bekleyen talep yok.")
         _onaylanabilir = [(_r, resolve_alias(_r["person"], st.session_state.get("name_aliases"), isimler)) for _r in _here]
-        _onaylanabilir = [(_r, _p) for _r, _p in _onaylanabilir if _p in isimler]
+        _onaylanabilir = [(_r, _p) for _r, _p in _onaylanabilir if _p in isimler and not _r["days"].get("_late")]
         if len(_onaylanabilir) > 1:
-            st.button(f"✅ Hepsini onayla ({len(_onaylanabilir)})", key="talep_hepsini_onayla", disabled=_blocked,
+            _label_bulk = "Süresinde gelenleri onayla" if any(r["days"].get("_late") for r in _here) else "Hepsini onayla"
+            st.button(f"✅ {_label_bulk} ({len(_onaylanabilir)})", key="talep_hepsini_onayla", disabled=_blocked,
                       width="stretch", on_click=_approve_all, args=(owner, _onaylanabilir, save_undo_state))
         for _r in _here:
             _person = resolve_alias(_r["person"], st.session_state.get("name_aliases"), isimler)
@@ -265,6 +270,8 @@ def render_team_requests(owner, yil, ay, isimler, save_undo_state):
                     f"<div style='font-size:14px;'>{_lines}</div>",
                     unsafe_allow_html=True,
                 )
+                if _r["days"].get("_late"):
+                    st.caption("Geç talep · ayrı onay gerekli")
                 if _r["days"].get("onceki"):
                     _old = " · ".join(f"{_label}: {_text}" for _label, _text in team_request_summary(_r["days"]["onceki"]))
                     st.caption(f"Önceki onaylı talebin yerine geçer ({_old}); onaylanınca yeni talepte olmayan eski günler kaldırılır.")
@@ -275,7 +282,7 @@ def render_team_requests(owner, yil, ay, isimler, save_undo_state):
                 elif _blocked:
                     st.caption("Bu ay şu an kaydedilemiyor; sayfayı yenileyip tekrar onaylayın.")
             with _cols[1]:
-                st.button("✅ Onayla", key=f"talep_onay_{_r['id']}", disabled=not _known or _blocked, width="stretch",
+                st.button("Geç talebi onayla" if _r["days"].get("_late") else "✅ Onayla", key=f"talep_onay_{_r['id']}", disabled=not _known or _blocked, width="stretch",
                           on_click=_approve, args=(owner, _r, _person, save_undo_state))
             with _cols[2]:
                 st.button("❌ Reddet", key=f"talep_ret_{_r['id']}", width="stretch",
