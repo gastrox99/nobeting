@@ -398,7 +398,7 @@ def run_round(page, rnd, seed, plan=None):
         wait_idle(page, limit=90)
 
     def act_cal_swap():
-        page.get_by_role("tab", name="📅 Takvim Görünümü").click()
+        page.get_by_role("tab", name="Takvim").click()
         buttons = page.get_by_role("button", name="🔄", exact=True)
         n = buttons.count()
         if n:
@@ -406,11 +406,14 @@ def run_round(page, rnd, seed, plan=None):
             history.append(f"takvim-değiştir({i})")
             buttons.nth(i).click()
             wait_idle(page)
-        page.get_by_role("tab", name="🗂️ Tablo Görünümü").click()
+        page.get_by_role("tab", name="Tablo").click()
 
     def act_redistribute():
         history.append("otomatik-dağıt")
+        page.get_by_role("tab", name="Planlama").click()
         page.get_by_role("button", name=re.compile(r"^🤖")).first.click()
+        wait_idle(page)
+        page.get_by_role("tab", name="Tablo", exact=True).click()
 
     def act_team():
         nonlocal team

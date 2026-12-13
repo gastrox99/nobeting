@@ -132,32 +132,6 @@ def render_analysis_tab(isimler, role_names, prev_ctx, history_special, history_
         )
         st.caption("Hafta sonuna tatiller de dahildir. Renkli hücreler sütunun en çoğu (turuncu) "
                    "ve en azıdır (mavi); fark 2'den azsa renk yoktur.")
-        # Düğme görev adlarını kullanır (ör. "AYB / GYB sayılarını eşitle").
-        if not _single_role and st.button(f"🤖 {' / '.join(_yerler)} sayılarını eşitle", width="stretch",
-                     disabled=bool(st.session_state.get("ay_kilitli")),
-                     help="Nöbetçileri değiştirmeden yalnızca kimin hangi görev yerinde olduğunu "
-                          "herkese eşit dağıtır."):
-            if 'cached_rows_liste' in st.session_state and st.session_state.cached_rows_liste:
-                save_undo_state()
-                rows_liste_to_redist = st.session_state.cached_rows_liste
-                # Sabit görev yeri olanlar kendi görevinde kalır, diğerleri eşitlenir.
-                new_rows_liste, _ = distribute_roles(
-                    [row["Tarih"] for row in rows_liste_to_redist],
-                    [[row.get(rn, "-") for rn in role_names if row.get(rn, "-") in isimler]
-                     for row in rows_liste_to_redist],
-                    role_names,
-                    active_fixed_roles(st.session_state.get("fixed_roles"), isimler, role_names,
-                                       st.session_state.get("rol_gruplari")),
-                    groups=st.session_state.get("rol_gruplari"),
-                )
-                st.session_state.cached_rows_liste = new_rows_liste
-                # Nöbetçiler değişmez; çizelge yeniden kurulmaz (görev sayısından
-                # fazla atanmış kişiler sessizce siliniyordu).
-                st.session_state.should_regenerate_assignments = False
-                st.toast("Görev yerleri yeniden dağıtıldı!", icon="🤖")
-                # Üstteki takvim yeni rolleri hemen göstersin.
-                st.rerun()
-
     with an2:
         st.markdown("**Kişisel Detay**")
         kisi_sec = st.selectbox("Kişi:", isimler, label_visibility="collapsed")
@@ -246,3 +220,34 @@ def render_analysis_tab(isimler, role_names, prev_ctx, history_special, history_
             "kaç nöbet düştüğü ve izinli ya da müsait olmadığı güne nöbet yazılıp yazılmadığı."
         )
         st.dataframe(_pref_summary, width="stretch")
+
+
+def render_role_balance(isimler, role_names):
+    """Planlama sekmesinde yalnızca görev yerlerini yeniden dağıtır."""
+    _yerler = [_yer for _yer, _ in st.session_state.get("rol_gruplari") or [(r, [r]) for r in role_names]]
+    _single_role = len(_yerler) < 2
+    # Düğme görev adlarını kullanır (ör. "AYB / GYB sayılarını eşitle").
+    if not _single_role and st.button(f"🤖 {' / '.join(_yerler)} sayılarını eşitle", width="stretch",
+                 disabled=bool(st.session_state.get("ay_kilitli")),
+                 help="Nöbetçileri değiştirmeden yalnızca kimin hangi görev yerinde olduğunu "
+                      "herkese eşit dağıtır."):
+        if 'cached_rows_liste' in st.session_state and st.session_state.cached_rows_liste:
+            save_undo_state()
+            rows_liste_to_redist = st.session_state.cached_rows_liste
+            # Sabit görev yeri olanlar kendi görevinde kalır, diğerleri eşitlenir.
+            new_rows_liste, _ = distribute_roles(
+                [row["Tarih"] for row in rows_liste_to_redist],
+                [[row.get(rn, "-") for rn in role_names if row.get(rn, "-") in isimler]
+                 for row in rows_liste_to_redist],
+                role_names,
+                active_fixed_roles(st.session_state.get("fixed_roles"), isimler, role_names,
+                                   st.session_state.get("rol_gruplari")),
+                groups=st.session_state.get("rol_gruplari"),
+            )
+            st.session_state.cached_rows_liste = new_rows_liste
+            # Nöbetçiler değişmez; çizelge yeniden kurulmaz (görev sayısından
+            # fazla atanmış kişiler sessizce siliniyordu).
+            st.session_state.should_regenerate_assignments = False
+            st.toast("Görev yerleri yeniden dağıtıldı!", icon="🤖")
+            # Üstteki takvim yeni rolleri hemen göstersin.
+            st.rerun()
