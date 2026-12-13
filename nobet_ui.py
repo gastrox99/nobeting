@@ -2469,6 +2469,36 @@ with _checks_panel:
         _covered.add("Liste boş.")
     _warnings = [m for m in dict.fromkeys(_publication_errors) if m not in _covered]
     render_checks(_critical, _warnings, _advice, missing_reason_msg, _misses, _schedule_empty)
+    # Eski kayıtta tablo ile görev satırı ayrışmış olabilir. Sadece tam kadrolu
+    # günleri öner, eksik ve fazla nöbetleri ya da yanlış tarihleri gizleme.
+    _repairs = {}
+    _preview = []
+    for _i, (_col, _row) in enumerate(zip(sutunlar, rows_liste)):
+        _assigned = set(edited_df.index[edited_df[_col]])
+        if len(_assigned) != len(role_names) or {_row.get(r) for r in role_names} == _assigned:
+            continue
+        _candidate = synchronize_changed_role_rows(
+            [_row], None, edited_df[[_col]], role_names, [_col], gun_detaylari,
+            _fixed_roles, _yer_gruplari,
+        )[0]
+        _allowed = _day_places.get(_i + 1) or {p: {place} for p, place in (_fixed_roles or {}).items()}
+        _candidate = fit_place_row(_candidate, _yer_gruplari, _allowed)
+        if _candidate is None or {_candidate.get(r) for r in role_names} != _assigned:
+            continue
+        _repairs[_i] = _candidate
+        for _role in role_names:
+            if _row.get(_role) != _candidate[_role]:
+                _preview.append({"Gün": _i + 1, "Görev yeri": _role,
+                                 "Eski": _row.get(_role), "Tablodaki": _candidate[_role]})
+    if _repairs:
+        st.write("Tablodaki nöbetçiler aynı kalacak. Sadece aşağıdaki görev yerleri güncellenecek.")
+        st.dataframe(_preview, hide_index=True)
+        if st.button(f"{len(_repairs)} günün görev yerlerini eşitle, nöbetçileri koru",
+                     key=f"yer_esitle_{yil}_{ay}_{hash(str(_preview))}",
+                     disabled=bool(st.session_state.get("ay_kilitli") or kayit_durdu_mu(st.session_state, (yil, ay)))):
+            save_undo_state()
+            st.session_state.cached_rows_liste = [_repairs.get(i, row) for i, row in enumerate(rows_liste)]
+            st.rerun()
 
 with tab_tools:
     from nobet_planlama import quality, render_planner
