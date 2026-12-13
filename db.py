@@ -466,6 +466,12 @@ def init_db():
                     );
                     CREATE INDEX IF NOT EXISTS history_lookup ON schedule_history(schedule_id,id DESC);
                     ALTER TABLE published_months ADD COLUMN IF NOT EXISTS snapshot JSONB;
+                    ALTER TABLE published_months ADD COLUMN IF NOT EXISTS receipts JSONB;
+                    CREATE TABLE IF NOT EXISTS request_windows (
+                        owner TEXT NOT NULL, year INT NOT NULL, month INT NOT NULL,
+                        first_day DATE NOT NULL, last_day DATE NOT NULL,
+                        CHECK (first_day <= last_day), PRIMARY KEY (owner, year, month)
+                    );
                     CREATE TABLE IF NOT EXISTS drive_health (
                         owner TEXT PRIMARY KEY, sent_at TIMESTAMPTZ NOT NULL, source_tr TEXT NOT NULL
                     )
@@ -1018,7 +1024,7 @@ def load_schedule(name, year, month, raise_on_error=False, owner="", include_pre
             # Kayıt, nöbet hücreleri ve sürüm tek sorguda: tek ağ turu (canlıda ~0,15 sn) ve
             # tek ifade olduğu için hepsi aynı anlık görüntüden; arada yazılan kayıt karışmaz.
             if published_only:
-                cur.execute("""SELECT snapshot FROM published_months
+                cur.execute("""SELECT snapshot, published_at FROM published_months
                     WHERE owner=%s AND year=%s AND month=%s AND snapshot IS NOT NULL""", (owner, year, month))
                 record = cur.fetchone()
                 schedule_row = record["snapshot"] if record else None
@@ -1104,6 +1110,8 @@ def load_schedule(name, year, month, raise_on_error=False, owner="", include_pre
             schedule_dict[day_col][person] = assigned
 
         df = pd.DataFrame(schedule_dict, index=team_members)
+        if published_only:
+            df.attrs["publication_stamp"] = record["published_at"]
         return team_members, df, pref_df, settings_dict, rows_liste
 
     except Exception as e:
@@ -1358,6 +1366,51 @@ def delete_all_share_links(owner):
             conn.close()
 
 
+def publication_receipts(owner, year, month):
+    rows = _metadata("""SELECT published_at, receipts FROM published_months
+        WHERE owner=%s AND year=%s AND month=%s AND snapshot IS NOT NULL""", (owner, year, month))
+    return (rows[0][0], rows[0][1] or {}) if rows else (None, {})
+
+
+def acknowledge(owner, year, month, stamp, person):
+    """Seçili adın beyanı. Yeni yayın eski ekrandan onaylanamaz."""
+    conn = _connect()
+    try:
+        with conn, conn.cursor() as cur:
+            cur.execute("""UPDATE published_months SET receipts =
+                jsonb_build_object(%s::text, to_char(clock_timestamp() AT TIME ZONE 'Europe/Istanbul',
+                                                        'DD.MM.YYYY HH24:MI')) || coalesce(receipts,'{}'::jsonb)
+                WHERE owner=%s AND year=%s AND month=%s AND published_at=%s AND snapshot IS NOT NULL""",
+                (person, owner, year, month, stamp))
+            return cur.rowcount == 1
+    finally:
+        conn.close()
+
+
+def request_window(owner, year, month):
+    rows = _metadata("""SELECT first_day, last_day FROM request_windows
+        WHERE owner=%s AND year=%s AND month=%s""", (owner, year, month))
+    return rows[0] if rows else None
+
+
+def set_request_window(owner, year, month, first, last):
+    conn = _connect()
+    try:
+        with conn, conn.cursor() as cur:
+            _lock_key(cur, "request_window", owner, year, month)
+            if first is None and last is None:
+                cur.execute("DELETE FROM request_windows WHERE owner=%s AND year=%s AND month=%s",
+                            (owner, year, month))
+            else:
+                cur.execute("""INSERT INTO request_windows(owner, year, month, first_day, last_day)
+                    VALUES (%s,%s,%s,%s,%s) ON CONFLICT(owner, year, month)
+                    DO UPDATE SET first_day=excluded.first_day, last_day=excluded.last_day""",
+                    (owner, year, month, first, last))
+        return True
+    finally:
+        conn.close()
+
+
 def publication_rows(owner, year, month):
     """Sadece son iki yayın. Önceki taslağın tercihlerini veya ücretlerini taşımaz."""
     rows = _metadata("""SELECT snapshot->>'previous_rows', snapshot->>'rows_liste_json'
@@ -1398,7 +1451,7 @@ def set_month_published(owner, year, month, published, expected_version=FORCE, n
                         ON CONFLICT(owner,year,month) DO UPDATE SET
                           snapshot=EXCLUDED.snapshot || jsonb_build_object('previous_rows',
                               published_months.snapshot->'rows_liste_json'),
-                          published_at=CURRENT_TIMESTAMP
+                          receipts=NULL, published_at=clock_timestamp()
                     """, (owner, year, month, owner, year, month, otomatik_kayit_adi(year, month)))
                 else:
                     cur.execute(
@@ -1488,13 +1541,20 @@ TEAM_REQUEST_BURST_LIMIT = 40
 def submit_team_request(owner, year, month, person, days_by_kind):
     """Talebi kaydeder (aynı kişinin o ayki bekleyen talebinin yerine geçer).
 
-    "ok", "limit" (bekleyen talep sınırı dolu), "wait" (10 dakikada çok talep yazıldı) ya da "error" döner.
+    "ok", "closed" (takvim kapalı), "limit" (bekleyen talep sınırı dolu), "wait" (10 dakikada çok talep yazıldı) ya da "error" döner.
     """
     def _run():
         conn = _connect()
         try:
             with conn:
                 with conn.cursor() as cur:
+                    _lock_key(cur, "request_window", owner, year, month)
+                    cur.execute('''SELECT (clock_timestamp() AT TIME ZONE 'Europe/Istanbul')::date
+                        BETWEEN first_day AND last_day FROM request_windows
+                        WHERE owner=%s AND year=%s AND month=%s''', (owner, year, month))
+                    window = cur.fetchone()
+                    if window and not window[0]:
+                        return "closed"
                     cur.execute('''
                         SELECT COUNT(*) FROM team_requests
                         WHERE owner = %s AND status = 'pending'

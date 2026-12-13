@@ -17,6 +17,7 @@ from urllib.parse import unquote
 import streamlit as st
 
 from nobet_pin import PinSiniri, cihaz_jetonu, pin_dogru
+import db
 from db import (
     list_shared_months,
     log_unexpected,
@@ -319,7 +320,7 @@ def _render_list(_owner, _year, _month, _person, _pin_digest=None):
             if not _notice:
                 st.info("Bu ayın listesi henüz yayınlanmadı.")
             return
-    _rows, _roles = _cached_shared_rows(_owner, _year, _month)
+    _rows, _roles, _frame, _ = _cached_month(_owner, _year, _month)
     if not _rows:
         st.info("Bu ay için henüz çizelge yok.")
         return
@@ -395,6 +396,22 @@ def _render_list(_owner, _year, _month, _person, _pin_digest=None):
         return [_style] * len(_r)
 
     st.dataframe(_table.style.apply(_row_style, axis=1), hide_index=True, width="stretch")
+    _stamp = _frame.attrs.get("publication_stamp") if _frame is not None else None
+    if _person and _stamp:
+        _key = f"okudum_{_owner}_{_year}_{_month}_{_stamp}_{_person}"
+        if st.session_state.get(_key + "_done"):
+            st.caption("Bu yayın için okundu bildirimin kaydedildi.")
+        elif st.button("Bu yayını okudum", key=_key,
+                       help="Seçtiğin ad ve bildirim saati liste sahibine gösterilir."):
+            try:
+                if db.acknowledge(_owner, _year, _month, _stamp, _person):
+                    st.session_state[_key + "_done"] = True
+                    st.success("Okundu bildirimin kaydedildi.")
+                else:
+                    st.warning("Yayın değişti. Güncel listeyi görmek için sayfayı yenile.")
+            except Exception as _error:
+                log_unexpected("Okundu bildirimi", _error)
+                st.warning("Bildirim kaydedilemedi. Tekrar dene.")
     if _selected != "Tümü":
         st.download_button(
             "📅 Nöbetlerimi takvime ekle",
@@ -559,8 +576,23 @@ def _render_request_form(_owner, _person):
         "Hangi ay:", _periods, index=1 if len(_periods) > 1 else 0,
         format_func=lambda _p: f"{TR_AY_ADLARI[_p[1]]} {_p[0]}", key="talep_ay",
     )
+    try:
+        _window = db.request_window(_owner, _year, _month) if db.is_database_configured() else None
+    except Exception as _error:
+        log_unexpected("Talep takvimi", _error)
+        st.warning("Talep takvimi alınamadı. Tekrar dene.")
+        return
+    _closed = _window and not _window[0] <= _today <= _window[1]
+    if _window:
+        _first, _last = _window
+        st.caption(f"Talep dönemi {_first:%d.%m.%Y} – {_last:%d.%m.%Y} (Türkiye saatiyle son gün dahil)")
+        if _closed:
+            st.info("Talep dönemi henüz başlamadı." if _today < _first else "Talep dönemi sona erdi.")
+        else:
+            _days_left = (_last - _today).days
+            st.info(f"Son güne {_days_left} gün kaldı." if _days_left else "Bugün son gün.")
     _done = st.session_state.get("talep_gonderildi")
-    if _done == (_person, _year, _month):
+    if not _closed and _done == (_person, _year, _month):
         st.success("✅ Talebin iletildi. Liste sahibi onaylayınca çizelgeye işlenir; "
                    "o zamana kadar buradan güncelleyebilirsin.")
     _mine = next((
@@ -570,17 +602,23 @@ def _render_request_form(_owner, _person):
     _status = (_mine or {}).get("status")
     _pending = _mine if _status == "pending" else None
     _period_text = f"{TR_AY_ADLARI[_month]} {_year}"
-    if _pending and _done != (_person, _year, _month):
+    if _pending and _closed:
+        st.info("Onay bekleyen talebin · " + " · ".join(
+            f"{label}: {value}" for label, value in team_request_summary(_pending["days"])))
+    elif _pending and _done != (_person, _year, _month):
         st.info("Bu ay için onay bekleyen talebin aşağıda. Değiştirip güncellersen eskisinin yerine geçer.")
     elif _status in ("approved", "rejected"):
         _when = _mine["decided_tr"].strftime(" (%d.%m %H:%M)") if _mine.get("decided_tr") else ""
         _summary = " · ".join(f"{_label}: {_text}" for _label, _text in team_request_summary(_mine["days"]))
         if _status == "approved":
             st.success(f"✅ {_period_text} talebin onaylandı{_when}: {_summary}. "
-                       "Yeni talep gönderirsen yeniden onaya düşer.")
+                       + ("" if _closed else "Yeni talep gönderirsen yeniden onaya düşer."))
         else:
             st.warning(f"❌ {_period_text} talebin reddedildi{_when}: {_summary}. "
-                       "Liste sahibiyle konuşabilir ya da yeni talep gönderebilirsin.")
+                       + ("Liste sahibiyle konuşabilirsin." if _closed else
+                          "Liste sahibiyle konuşabilir ya da yeni talep gönderebilirsin."))
+    if _closed:
+        return
     _prefill = (_mine or {}).get("days") or {}
     with st.form(f"talep_{_person}_{_year}_{_month}", border=False):
         _texts = {
@@ -607,6 +645,8 @@ def _render_request_form(_owner, _person):
     if _result == "ok":
         st.session_state.talep_gonderildi = (_person, _year, _month)
         st.rerun()
+    elif _result == "closed":
+        st.warning("Talep dönemi kapalı. Talebin kaydedilmedi.")
     elif _result == "limit":
         st.error("Bekleyen talep sayısı doldu; liste sahibi eski talepleri onaylayınca tekrar deneyin.")
     elif _result == "wait":
