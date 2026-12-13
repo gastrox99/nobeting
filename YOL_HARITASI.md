@@ -6,6 +6,11 @@
 
 İlk açık iş **3A, talebim yok ve tamamladım durumlarını yanıt vermeyenlerden ayırma**. Önce bu sayfayı, README ve CLAUDE.md içindeki korunan davranışları oku. GitHub'da açık PR'ları, dalın son commit'ini ve son test sonuçlarını kontrol et. Aynı değişikliği iki kez uygulama. Kutular uygulama ve ilgili testler birlikte tamamlanınca işaretlenir. Birleştirme ve canlı kontrol için PR bağlantısını ve GitHub Actions sonucunu esas al. Her PR'da bu notu yapılanlar, test komutu, kalan riskler ve bir sonraki adımla güncelle.
 
+## Tercih ekranını sadeleştirme
+
+- İstek üzerine kişisel nöbet sınırları ve haftalık çalışma kuralları panelleri ile kontrol altındaki iki bağlantı kaldırıldı. Kayıtlı eski kuralları silme veya yeniden etkinleştirme. Tabloya önceden yazılmış tercihler, ekip dinlenmesi, izinler ve temel nöbet sayısı ayarları korunur. [Görev yeri düzeltmesi](https://github.com/gastrox99/nobeting/pull/277) ana dalda.
+- `python -m pytest -q test_liste_kontrol.py test_esnek.py test_kisisel_sinirlar.py test_haftalik.py test_nobet.py::TestFullAppRender test_onkontrol.py test_izin_araligi.py test_tarihli_yer.py test_browser_nobet.py::test_tercih_tablosunda_kural_panelleri_yok test_browser_nobet.py::test_liste_islemleri_mobil_ve_masaustu`. [CI](https://github.com/gastrox99/nobeting/pulls?q=head%3Acodex%2Ftercih-sade). Sıradaki ekip talepleri ayrı dalda. Yeni otomasyonları kendiliğinden devreye alma.
+
 ## Yayın düzeltmesi · 11 ve 25 Aralık örneği
 
 - Tam kadrolu günlerde tabloyla uyuşmayan görev satırlarını önizleyip elle eşitle. Atamalar korunur. Eksik veya fazla kişi, kilit, kayıt ve yayın kontrolleri devam eder. Eşitleme yayın yapmaz.

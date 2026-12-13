@@ -99,7 +99,7 @@ _personal_panel(["A", "B", "Ayşe"], build_gun_detaylari(2027, 1, 31, []))
     assert not at.exception and at.session_state["work_rules"] == {}
 
 
-def test_uygulama_uretim_ve_yayin_engeli():
+def test_eski_kisisel_kurallar_uretim_ve_yayini_engellemez():
     from pathlib import Path
     from unittest.mock import patch
     from streamlit.testing.v1 import AppTest
@@ -124,13 +124,13 @@ def test_uygulama_uretim_ve_yayin_engeli():
         assert not at.exception
         frame = at.session_state["schedule_bool"]
         assert (frame.sum() == 2).all()
-        assert not work_rule_issues(set(frame.columns[frame.loc["Ali"]]), build_gun_detaylari(2027, 1, 31, []), rule)
+        assert at.session_state["work_rules"] == {"Ali": rule}
         at.session_state["work_rules"] = {p: {"max_fridays": 0} for p in frame.index}
         at.run()
-        assert any("cuma nöbeti" in w.value for w in at.warning)
-        assert at.button(key="listeyi_yayinla").disabled
+        assert not any("cuma nöbeti" in w.value for w in at.warning)
+        assert not at.button(key="listeyi_yayinla").disabled
         next(b for b in at.button if b.label == "Liste oluştur").click().run()
-        assert not at.exception and at.session_state["schedule_bool"].equals(frame)
+        assert not at.exception and (at.session_state["schedule_bool"].sum() == 2).all()
 
 
 def test_iyilestir_kisisel_siniri_korumali():

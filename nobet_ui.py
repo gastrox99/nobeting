@@ -168,7 +168,6 @@ for _attempt in range(2):
             fixed_role_conflicts,
             switch_schedule_period,
             build_limit_violation_messages,
-            leave_buffers,
             update_persistence_feedback,
             add_overflow_roles,
             as_bool_frame,
@@ -670,7 +669,6 @@ def _answer_rename(same):
 # st.expander kapalıyken de içini her çalışmada çizer (14 kişide ~360 öğe, her
 # tıklamada ~160 ms). Bu yüzden başlık bir düğme; açık/kapalı oturumda saklanır
 # ve kapalıyken yalnızca hesaplar yapılır, kutular çizilmez.
-st.markdown('<div id="liste-ayarlari"></div>', unsafe_allow_html=True)
 _settings_panel = st.container(border=True, key="ayarlar-panel")
 _settings_panel.button(
     "⚙️ Ayarlar", key="ayarlar_ac_kapa", on_click=_toggle_settings, type="tertiary",
@@ -996,9 +994,6 @@ with (_settings_panel.container(key="ayarlar-icerik") if settings_expanded else 
         _p: _v for _p, _v in person_limits.items()
         if has_total_limit(_v) or _v.get("max_special", 999) < 999
     }
-    _work_rules = {p: rule for p, rule in (st.session_state.get("work_rules") or {}).items() if p in isimler}
-    for _p, _rule in _work_rules.items():
-        person_limits.setdefault(_p, {}).update(_rule)
     st.session_state.person_limits = person_limits
     st.session_state.lim_unknown_names = _lim_unknown
     if settings_expanded and _lim_errors:
@@ -1686,21 +1681,6 @@ _yer_gruplari = st.session_state.get("rol_gruplari")
 _fixed_roles = active_fixed_roles(st.session_state.get("fixed_roles"), isimler, role_names, _yer_gruplari)
 _day_places = dated_places(st.session_state.get("place_rules"), yil, ay, isimler, _yer_gruplari, _fixed_roles)
 st.session_state.day_places = _day_places
-from nobet_algoritma import outside_half, soft_issues
-
-_leave_args = (st.session_state.pref_df, gun_detaylari, _prev_ctx.get("adjacent_preferences", []),
-               st.session_state.get("name_aliases"), prev_last_shift, st.session_state.next_month_first_shift)
-_leave_cells, _leave_errors = leave_buffers(_work_rules, *_leave_args)
-_soft_buffers = {p: {k.removeprefix("soft_"): v for k, v in r.items() if k.startswith("soft_")}
-                 for p, r in _work_rules.items()}
-_soft_cells, _soft_notes = leave_buffers(_soft_buffers, *_leave_args)
-for _p in _work_rules:
-    _protected = tuple(c for c in sutunlar if (_p, c) in _leave_cells)
-    _flex = tuple((c, _soft_cells[_p, c]) for c in sutunlar if (_p, c) in _soft_cells)
-    if _flex:
-        st.session_state.person_limits[_p]["soft_leave_blocked"] = _flex
-    if _protected:
-        st.session_state.person_limits[_p]["leave_blocked"] = _protected
 conflict_cells = set()  # (kişi, col) çiftleri
 _last_cf = {i: prev_last_shift.get(i, -10) for i in isimler}
 for _cf_col in sutunlar:
@@ -1715,10 +1695,9 @@ for _cf_col in sutunlar:
             if _cf_k in st.session_state.pref_df.index and _cf_col in st.session_state.pref_df.columns
             else 0
         )
-        if (is_blocked_preference(_pref_v) or (_cf_k, _cf_col) in _leave_cells
-                or _cf_col in outside_half(gun_detaylari, _work_rules.get(_cf_k, {}).get("half"))):
+        if is_blocked_preference(_pref_v):
             conflict_cells.add((_cf_k, _cf_col))
-        _cf_rest = max(min_bosluk, _work_rules.get(_cf_k, {}).get("rest_days", 0))
+        _cf_rest = min_bosluk
         if (_cf_gun - _last_cf.get(_cf_k, -10)) <= _cf_rest and _last_cf.get(_cf_k, -10) != -10:
             conflict_cells.add((_cf_k, _cf_col))
         _last_cf[_cf_k] = _cf_gun
@@ -1745,7 +1724,6 @@ _talep_slot = st.container(key="talep-yer") if _talep_yer else st.empty()
 if _talep_yer:
     _talep_slot.markdown('<div></div>', unsafe_allow_html=True)  # boş kapsayıcı çizilmez
 
-st.markdown('<div id="liste-duzenle"></div>', unsafe_allow_html=True)
 tab_grid, tab_cal, tab_tools, tab_analysis = st.tabs(["Tablo", "Takvim", "Planlama", "Analiz"])
 
 # ═══════════════════════════════════════════════════════
@@ -1786,33 +1764,12 @@ for person in isimler:
 
 # Sonraki ayın dinlenme sınırı da tüm üretim ve öneri yollarında geçerli.
 _pref_blocked = df_unwanted.copy()
-for _person, _rule in _work_rules.items():
-    for _col in outside_half(gun_detaylari, _rule.get("half")):
-        df_unwanted.at[_person, _col] = True
-for _person, _col in _leave_cells:
-    df_unwanted.at[_person, _col] = True
 for _p, _first in st.session_state.next_month_first_shift.items():
     if _p in isimler:
-        _gap = max(min_bosluk, _work_rules.get(_p, {}).get("rest_days", 0))
-        if _p in _work_rules and ("rest_days" in _work_rules[_p] or "soft_rest_days" in _work_rules[_p]):
-            st.session_state.person_limits[_p]["next_first"] = _first
+        _gap = min_bosluk
         for _c in sutunlar[max(0, gun_sayisi - _gap):]:
             if gun_sayisi - gun_detaylari[_c]["day_num"] + _first <= _gap:
                 df_unwanted.at[_p, _c] = True
-
-
-def _personal_issues(schedule):
-    from nobet_algoritma import work_rule_issues
-    messages = [f"{p} · {col} için {why} nöbet yazılamaz."
-                for (p, col), why in _leave_cells.items() if schedule.at[p, col]]
-    for name, rule in _work_rules.items():
-        assigned = {c for c in schedule if schedule.at[name, c]}
-        if rule.get("rest_days", 0) <= min_bosluk:
-            rule = {**rule, "rest_days": 0}
-        for msg in work_rule_issues(assigned, gun_detaylari, rule, prev_last_shift.get(name),
-                                    st.session_state.next_month_first_shift.get(name)):
-            messages.append(f"{name} · {msg}")
-    return messages
 
 
 def _missing_day_reasons(schedule, col):
@@ -1887,7 +1844,6 @@ if sim_clicked:
     st.session_state.incomplete_simulation = None
     is_valid, errors, warnings = validate_inputs(isimler, yil, ay, gun_sayisi, tatil_gunleri, nobet_ucreti, min_bosluk, kişi_sayısı)
 
-    errors.extend(_leave_errors)
     # Min limit fizibilite kontrolü
     _sim_person_limits = st.session_state.get('person_limits', {})
     if _sim_person_limits:
@@ -1929,11 +1885,10 @@ if sim_clicked:
         if _new_schedule is not None:
             with st.spinner("Eksik ya da toplam farkı için çözücü deneniyor..."):
                 _new_schedule, _auto_improved = _auto_improve(_new_schedule)
-        if _new_schedule is not None and (_work_rules or _day_places):
+        if _new_schedule is not None and _day_places:
             from datetime import date as _date
             from nobet_planlama import solve
-            _issues = _personal_issues(_new_schedule)
-            _issues.extend(place_capacity_issues(_new_schedule, gun_detaylari, _yer_gruplari, _day_places))
+            _issues = place_capacity_issues(_new_schedule, gun_detaylari, _yer_gruplari, _day_places)
             if _issues or missing_shift_coverage(_new_schedule, sutunlar, kişi_sayısı):
                 # Preserve as much of the generated plan as possible, never relax a hard limit.
                 _groups = st.session_state.rol_gruplari
@@ -2146,7 +2101,6 @@ limit_msg = build_limit_violation_messages(
     [c for c in sutunlar if gun_detaylari[c]["weekend"] or gun_detaylari[c]["holiday"]],
 )
 
-limit_msg.extend(_personal_issues(edited_df))
 limit_msg.extend(place_capacity_issues(edited_df, gun_detaylari, _yer_gruplari, _day_places))
 _no_place = {}
 for _day, _choices in _day_places.items():
@@ -2161,7 +2115,7 @@ for _name, _days in _no_place.items():
 # Giriş doğrulama uyarıları (yasak çift / limit — bilinmeyen isimler)
 _fp_unk = st.session_state.get('fp_unknown_names', [])
 _lim_unk = st.session_state.get('lim_unknown_names', [])
-input_warn_msg = list(_leave_errors)
+input_warn_msg = []
 if _fp_unk:
     input_warn_msg.append(f"⚠️ Yasak çiftte ekip dışı isim(ler): **{', '.join(_fp_unk)}** — bu kısıtlama etkisiz.")
 if _lim_unk:
@@ -2459,11 +2413,6 @@ with _checks_panel:
     _advice = list(dict.fromkeys((_precheck[1:] if st.session_state.incomplete_simulation else _precheck)
                                  + _place_notes))
     _misses = []
-    if not _schedule_empty:
-        _misses = [f"{p} · {msg}" for p in _work_rules
-                   for msg in soft_issues({c for c in sutunlar if edited_df.at[p, c]},
-                                          gun_detaylari, _pl[p], prev_last_shift.get(p))]
-        _advice.extend(_soft_notes)
     _covered = set(_critical)
     if _schedule_empty:
         _covered.add("Liste boş.")

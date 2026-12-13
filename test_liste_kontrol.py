@@ -1,7 +1,7 @@
 from test_bozuk_kayit import _app, _stop
 
 
-def test_yayin_engeli_tek_yerde_esnek_hedeften_once():
+def test_yayin_engeli_tek_yerde_kisayolsuz():
     at, patches = _app(lambda *a, **k: None, lambda *a, **k: True)
     try:
         at.run()
@@ -13,11 +13,11 @@ def test_yayin_engeli_tek_yerde_esnek_hedeften_once():
         assert at.button(key="listeyi_yayinla").disabled
         labels = [e.label for e in at.expander]
         hard = next(i for i, label in enumerate(labels) if label.startswith("Yayın engelleri"))
-        assert hard < next(i for i, label in enumerate(labels) if "sapma" in label)
+        assert labels[hard] and not any("sapma" in label for label in labels)
         assert sum("Eksik nöbetçi" in w.value for w in at.warning) == 1
         assert not any("görev yerleri atamalarla uyuşmuyor" in t.value for t in [*at.text, *at.warning, *at.error])
         assert any("#liste-kontrol" in e.value for e in at.error)
-        assert any("#liste-duzenle" in m.value for m in at.markdown)
+        assert not any("#liste-duzenle" in m.value or "#liste-ayarlari" in m.value for m in at.markdown)
         # Hatalı atama ayrıca görünmeli. Eksik gün uyarısı onun yerini tutmaz.
         row = at.session_state["cached_rows_liste"][0]
         role = next(k for k, v in row.items() if v == frame.index[0])
