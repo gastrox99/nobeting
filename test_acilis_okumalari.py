@@ -101,13 +101,15 @@ def test_talepler_tablodan_sonra_okunur_ama_tablonun_ustunde_gorunur():
         at.run()
         assert [e.value for e in at.exception] == []
         agac = _sirali(at.main, [])
+        analysis = next(t for t in at.tabs if t.label == "Analiz")
+        assert {"balance_window", "yil_ozeti_ac"} <= {t.key for t in analysis.toggle}
     finally:
         _stop(patches)
     assert sira == ["onceki_aylar", "talepler"]        # tablo verisinden sonra okunur
     etiketler = [label for _type, label in agac]
     talep = next(i for i, label in enumerate(etiketler) if label and "Talep durumu" in label)
     istek = next(i for i, label in enumerate(etiketler) if label and "Ekip talepleri" in label)
-    sekme = next(i for i, label in enumerate(etiketler) if label and "Tablo Görünümü" in label)
+    sekme = next(i for i, label in enumerate(etiketler) if label == "Tablo")
     assert istek < talep < sekme                        # ekranda yeri değişmez
     assert any("1 ekip talebi onay bekliyor" in c.value for c in at.caption)
 
