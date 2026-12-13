@@ -1,6 +1,5 @@
 """Canlı siteyi açar; uykudaysa uyandırır, açılmazsa hata verir (iş akışı kırmızı olur)."""
 import sys
-from urllib.parse import urlsplit
 
 from playwright.sync_api import sync_playwright
 
@@ -31,23 +30,24 @@ with sync_playwright() as p:
     print("Site açıldı.")
 
     # Çerezsiz ve hiçbir kullanıcının özel bağlantısını içermeyen deneme.
-    origins = [URL]
-    for frame in sayfa.frames:
-        addr = urlsplit(frame.url)
-        if addr.scheme == "https" and (addr.hostname or "").endswith((".streamlit.app", ".streamlitusercontent.com")):
-            origin = "https://" + addr.hostname
-            if origin not in origins and frame.locator("[data-testid='stApp']").count():
-                origins.append(origin)
-    for origin in origins:
+    for base in (URL + "/~/+", URL):
         client = p.request.new_context()
         try:
-            probe = client.get(origin + "/takvim/kontrol.ics", timeout=30000)
-            if probe.status == 404 and probe.headers.get("x-nobeting-calendar") == "1":
-                print(f"Takvim servisi çerezsiz istek alıyor. {origin}")
-            else:
-                mime = probe.headers.get("content-type", "").split(";")[0]
-                print(f"::warning::Takvim servisi doğrulanamadı. HTTP {probe.status} {mime} {origin}")
+            sample = client.get(base + "/takvim/ornek.ics", timeout=15000, max_redirects=0)
+            mime = sample.headers.get("content-type", "").split(";")[0]
+            print(f"Takvim örneği {base} HTTP {sample.status} {mime}")
+            invalid = client.get(base + "/takvim/kontrol.ics", timeout=15000, max_redirects=0)
+            print(f"Geçersiz adres HTTP {invalid.status}, servis işareti {invalid.headers.get('x-nobeting-calendar') == '1'}")
+            if (sample.status == 200 and mime == "text/calendar"
+                    and sample.text().startswith("BEGIN:VCALENDAR")
+                    and "SUMMARY:Nöbet (Örnek)" in sample.text()
+                    and sample.text().endswith("END:VCALENDAR\r\n")
+                    and invalid.status == 404 and invalid.headers.get("x-nobeting-calendar") == "1"):
+                print(f"Takvim servisi çerezsiz istek alıyor. {base}")
+                break
         except Exception:
-            print("::warning::Takvim servisine ulaşılamadı.")
+            print("Takvim servisine ulaşılamadı.")
         finally:
             client.dispose()
+    else:
+        sys.exit("Takvim servisi doğrulanamadı.")

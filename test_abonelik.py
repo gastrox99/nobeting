@@ -37,7 +37,7 @@ def test_calendar(monkeypatch):
         assert db.set_month_published(owner,y,m,True)
         old = client.get(url)
         assert old.headers["content-type"].startswith("text/calendar")
-        assert "Ece" not in old.text and "Ali" not in old.text and "SUMMARY:Nöbet — AYB" in old.text
+        assert "Ece" not in old.text and "Ali" not in old.text and "SUMMARY:Nöbet (AYB)" in old.text
         assert old.text.count("BEGIN:VEVENT") == 1
         save(2)
         assert old.text == client.get(url).text
@@ -56,3 +56,39 @@ def test_calendar(monkeypatch):
         newest = link("def")
         db.delete_all_share_links(owner)
         assert client.get(newest).status_code == 404
+
+
+def test_ornek_ve_baglanti_kontrolu(monkeypatch):
+    import httpx
+    import nobet_abonelik as feed
+    with TestClient(Starlette(routes=routes)) as client:
+        sample = client.get("/takvim/ornek.ics")
+        assert "SUMMARY:Nöbet (Örnek)" in sample.text
+        assert client.get("/takvim/kontrol.ics").status_code == 404
+    calls = []
+    def get(url, **options):
+        calls.append(url)
+        assert options["follow_redirects"] is False
+        return sample if "/~/+/" in url else httpx.Response(200, text="<html>")
+    monkeypatch.setattr(httpx, "get", get)
+    for base in [feed.CLOUD, feed.CLOUD + "/~/+/"]:
+        assert feed.subscription_base(base) == feed.CLOUD + "/~/+"
+    assert calls == [feed.CLOUD + "/~/+/takvim/ornek.ics"] * 2
+    monkeypatch.setattr(httpx, "get", lambda *a, **k: httpx.Response(200, text="<html>"))
+    assert feed.subscription_base(feed.CLOUD) is None
+    assert feed.subscription_base("http://localhost:8501") == "http://localhost:8501"
+
+
+def test_abonelikte_gorev_yeri_ve_bos_gun(monkeypatch):
+    import json
+    import nobet_abonelik as feed
+    rows = [{"Tarih": "01.12.2026", "AYB 1": "Ece", "AYB 2": "Ali"},
+            {"Tarih": "02.12.2026", "Çocuk Acil": "Ali"}]
+    record = ("Ali", feed._hash("link:pin"), "link",
+              json.dumps({"team": "Ali, Ece", "share_pins": {"Ali": "pin"}}),
+              2026, 12, "20261201T000000Z", [["Ali", str(i), True] for i in (1, 2, 3)], json.dumps(rows))
+    monkeypatch.setattr(db, "_metadata", lambda *a: [record])
+    data = feed._calendar("test")
+    assert [s for s in data.splitlines() if s.startswith("SUMMARY:")] == [
+        "SUMMARY:Nöbet (AYB)", "SUMMARY:Nöbet (Çocuk Acil)", "SUMMARY:Nöbet"]
+    assert "Ece" not in data

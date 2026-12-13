@@ -41,7 +41,7 @@ def test_nobetci_ozeti_yer_adi_yazar():
 
 def test_ics_yer_adi_yazar():
     ics = build_person_ics("Ali", ROWS, ROLLER, 2026, 10, gruplar=GRUPLAR)
-    assert "AYB 1" not in ics and "Nöbet — AYB" in ics
+    assert "AYB 1" not in ics and "Nöbet (AYB)" in ics
     assert "Can (AYB)" in ics
 
 

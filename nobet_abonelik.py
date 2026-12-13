@@ -9,7 +9,8 @@ from starlette.responses import Response
 from starlette.routing import Route
 
 import db
-from nobet_core import _ics_escape, _ics_fold, _row_day_and_weekday, now_tr, resolve_alias
+from nobet_core import (_ics_escape, _ics_fold, _row_day_and_weekday, now_tr, resolve_alias,
+                        infer_place_groups, place_of_role, shift_title)
 
 active = False
 
@@ -81,13 +82,14 @@ def _calendar(token):
         units = {}
         for row in json.loads(raw_rows or "[]") or []:
             day, _ = _row_day_and_weekday(row)
+            groups = infer_place_groups(r for r in row if r != "Tarih")
             for role, name in row.items():
                 if role != "Tarih" and name and mine(name):
-                    units[day] = role
+                    units.setdefault(day, {})[place_of_role(role, groups)] = None
         for day in sorted(days):
             start = date(year, month, day)
             end = start + timedelta(days=1)
-            title = "Nöbet" + (" — " + units[day] if day in units else "")
+            title = shift_title(", ".join(units.get(day, {})))
             lines.extend(["BEGIN:VEVENT", f"UID:{_hash(token)[:20]}-{start:%Y%m%d}@nobeting",
                           "DTSTAMP:" + stamp, "LAST-MODIFIED:" + stamp,
                           f"DTSTART;VALUE=DATE:{start:%Y%m%d}", f"DTEND;VALUE=DATE:{end:%Y%m%d}",
@@ -96,10 +98,35 @@ def _calendar(token):
     return "\r\n".join(_ics_fold(line) for line in lines) + "\r\n"
 
 
+CLOUD = "https://nobeting-n3t8zgwcucrj9fgmo5eswn.streamlit.app"
+SAMPLE = ("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Nobeting//TR\r\n"
+          "BEGIN:VEVENT\r\nUID:kontrol@nobeting\r\nDTSTAMP:20260101T000000Z\r\n"
+          "DTSTART;VALUE=DATE:20260101\r\nDTEND;VALUE=DATE:20260102\r\n"
+          f"SUMMARY:{shift_title('Örnek')}\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n")
+
+
+def subscription_base(base):
+    """Only probe our fixed public Cloud host. No session, PIN or personal token."""
+    import httpx
+    if base.rstrip("/") not in (CLOUD, CLOUD + "/~/+"):
+        return base.rstrip("/")
+    for candidate in (CLOUD + "/~/+", CLOUD):
+        try:
+            response = httpx.get(candidate + "/takvim/ornek.ics", timeout=5, follow_redirects=False)
+            if (response.status_code == 200 and response.headers.get("content-type", "").split(";")[0] == "text/calendar"
+                    and response.content == SAMPLE.encode()):
+                return candidate
+        except httpx.HTTPError:
+            continue
+    return None
+
+
 def calendar_response(request):
     token = request.path_params["token"]
     headers = {"X-Nobeting-Calendar":"1", "Cache-Control":"private, no-store", "X-Robots-Tag":"noindex, nofollow",
                "Referrer-Policy":"no-referrer", "X-Content-Type-Options":"nosniff"}
+    if token == "ornek":
+        return Response(SAMPLE, media_type="text/calendar", headers=headers)
     try:
         data = _calendar(token) if re.fullmatch(r"[A-Za-z0-9_-]{43}", token) else None
     except Exception:
@@ -134,6 +161,12 @@ def render_subscription(owner, person, digest):
     if create and not base.startswith(("https://", "http://localhost:", "http://127.0.0.1:")):
         st.error("Güvenli uygulama adresi alınamadı.")
         return
+    if create:
+        base = subscription_base(base)
+        if not base:
+            st.error("Takvim adresi şu an doğrulanamadı. Mevcut bağlantın değiştirilmedi. "
+                     "Daha sonra tekrar dene veya takvim dosyasını indir.")
+            return
     try:
         result = change_feed(owner, person, digest, revoke=revoke)
     except Exception:
