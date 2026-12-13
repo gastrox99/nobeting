@@ -1,0 +1,299 @@
+"""İsteğe bağlı planlama araçları. Çözüm üretmek kayıtları değiştirmez."""
+
+from datetime import date
+import pandas as pd
+import streamlit as st
+
+from nobet_core import infer_place_groups, place_of_role, parse_schedule_import_date, special_cap
+
+
+def differences(before, after, person=None):
+    def flatten(rows):
+        result = {}
+        for i, row in enumerate(rows):
+            label = row.get("Tarih", "")
+            day = (parse_schedule_import_date(label) or {}).get("day", i + 1)
+            roles = [r for r in row if r != "Tarih"]
+            groups = infer_place_groups(roles)
+            for r in roles:
+                p = row[r]
+                if p not in ("-", "", None) and (not person or person == p):
+                    result[day, p] = (label, place_of_role(r, groups))
+        return result
+
+    a, b = flatten(before), flatten(after)
+    changes = []
+    for key in sorted(a.keys() | b.keys()):
+        label, old = a.get(key, ("", "—"))
+        when, new = b.get(key, ("", "—"))
+        if old != new:
+            changes.append({"Tarih": when or label, "Kişi": key[1], "Önce": old, "Sonra": new})
+    return changes
+
+
+def quality(frame, details, preferences):
+    def span(series):
+        return int(series.max() - series.min())
+
+    special = [c for c in frame if details[c]["weekend"] or details[c]["holiday"]]
+    gaps = []
+    for p in frame.index:
+        days = [details[c]["day_num"] for c in frame if frame.at[p, c]]
+        gaps.extend(b - a - 1 for a, b in zip(days, days[1:]))
+    wanted = preferences.eq(1)
+    return {
+        "Toplam farkı": span(frame.sum(axis=1)),
+        "Hafta sonu ve tatil farkı": span(frame[special].sum(axis=1)),
+        "Tercih": f"{(frame & wanted).sum().sum()}/{wanted.sum().sum()}",
+        "Kaçın ihlali": int((frame & preferences.eq(2)).sum().sum()),
+        "En kısa ara": min(gaps, default=None),
+    }
+
+
+def solve(
+    frame,
+    mode,
+    *,
+    details,
+    blocked,
+    preferences,
+    gap,
+    count,
+    locks,
+    limits,
+    pairs,
+    previous,
+    fixed,
+    groups,
+    today,
+    period,
+    swap=None,
+    history=None,
+    together=(),
+):
+    from ortools.sat.python import cp_model
+
+    model = cp_model.CpModel()
+    people, cols = list(frame.index), list(frame)
+    x = {(p, c): model.new_bool_var("") for p in people for c in cols}
+    special = [c for c in cols if details[c]["weekend"] or details[c]["holiday"]]
+    near, changes, prefs, totals, weekends, splits = [], [], [], [], [], []
+    for c in cols:
+        day = details[c]["day_num"]
+        if sum(not blocked.at[p, c] and day - previous.get(p, -99) > gap for p in people) < count:
+            return None, f"{day}. gün için yeterli kişi yok. İzinleri ve komşu ay nöbetlerini kontrol edin."
+        model.add(sum(x[p, c] for p in people) == count)
+        for a, b in pairs:
+            if a in people and b in people:
+                model.add(x[a, c] + x[b, c] <= 1)
+        for a, b in together:
+            if a in people and b in people:
+                split = model.new_bool_var("")
+                model.add_abs_equality(split, x[a, c] - x[b, c])
+                splits.append(split)
+        for place, slots in groups:
+            model.add(sum(x[p, c] for p in people if fixed.get(p) == place) <= len(slots))
+    for p in people:
+        lim = limits.get(p, {})
+        total = sum(x[p, c] for c in cols)
+        sp = sum(x[p, c] for c in special)
+        model.add_linear_constraint(total, lim.get("min", 0), lim.get("max", 999))
+        model.add(sp <= special_cap(limits, p))
+        totals.append(10 * total + round(10 * (history or {}).get(p, 0)))
+        weekends.append(sp)
+        if swap:
+            model.add(total == int(frame.loc[p].sum()))
+        for i, c in enumerate(cols):
+            day = details[c]["day_num"]
+            v = x[p, c]
+            old = int(frame.at[p, c])
+            if (p, c) in locks or date(*period, day) <= today:
+                if old and blocked.at[p, c]:
+                    return (
+                        None,
+                        f"{p} · {c} değiştirilemeyen bir nöbet. Kilit ve uygunluk durumunu kontrol edin.",
+                    )
+                model.add(v == old)
+            if blocked.at[p, c] or day - previous.get(p, -99) <= gap:
+                model.add(v == 0)
+            for d in cols[i + 1 : i + gap + 1]:
+                model.add(v + x[p, d] <= 1)
+            if i + gap + 1 < len(cols):
+                close = model.new_bool_var("")
+                model.add(close >= v + x[p, cols[i + gap + 1]] - 1)
+                near.append(close)
+            changes.append(1 - v if old else v)
+            if preferences.at[p, c] == 1:
+                prefs.append(1 - v)
+            elif preferences.at[p, c] == 2:
+                prefs.append(v)
+    if swap:
+        model.add(x[swap] == 0)
+        model.add(sum(changes) == 4)
+
+    def spread(values):
+        hi, lo = (model.new_int_var(-10000, 10000, "") for _ in range(2))
+        model.add_max_equality(hi, values)
+        model.add_min_equality(lo, values)
+        return hi - lo
+
+    balance = 3 * spread(totals) + 18 * spread(weekends)
+    cost = (
+        balance
+        + (45 if mode == "Tercih" else 5) * sum(prefs)
+        + (32 if mode == "Dinlenme" else 2) * sum(near)
+        + 4 * sum(splits)
+    )
+    if mode == "Onar":
+        # Önce değişen hücre sayısını en aza indir. Eşit sonuçlarda dengeyi gözet.
+        cost += (500000 + 100 * len(splits)) * sum(changes)
+    model.minimize(cost)
+    solver = cp_model.CpSolver()
+    solver.parameters.max_time_in_seconds = 3
+    solver.parameters.num_workers = 2
+    status = solver.solve(model)
+    if status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+        if status == cp_model.INFEASIBLE:
+            return (
+                None,
+                "Kuralları koruyan çözüm yok. Kilitleri, gün başına kapasiteyi ve kişi sınırlarını inceleyin.",
+            )
+        return None, "Süre içinde çözüm bulunamadı. Taslak korunuyor."
+    result = pd.DataFrame(
+        [[bool(solver.value(x[p, c])) for c in cols] for p in people], index=people, columns=cols
+    )
+    return result, "Süre sınırında bulunan geçerli çözüm." if status != cp_model.OPTIMAL else ""
+
+
+def render_planner(frame, context, undo, disabled, **args):
+    state = st.session_state
+    details = args["details"]
+    prefs = args["preferences"]
+    st.caption(
+        "Bugün ve geçmiş günler ile kilitli nöbetler korunur. Yalnızca seçtiğiniz sonuç taslağa işlenir."
+    )
+    action = st.selectbox(
+        "Planlama aracı",
+        ["En az değişiklikle onar", "Üç planı karşılaştır", "Becayiş bul"],
+        key="plan_operation",
+    )
+    swap = None
+    modes = ["Onar"]
+    if action.startswith("Becayiş"):
+        options = [
+            (p, c)
+            for c in frame
+            for p in frame.index
+            if frame.at[p, c]
+            and date(*args["period"], details[c]["day_num"]) > args["today"]
+            and (p, c) not in args["locks"]
+        ]
+        if not options:
+            st.info("İlerideki günlerde değişime açık nöbet yok.")
+            return
+        swap = st.selectbox("Değiştirilecek nöbet", options, format_func=lambda t: f"{t[1]} · {t[0]}")
+        modes = ["Becayiş"]
+        st.caption(
+            "İki kişinin toplam nöbet sayısını koruyan bir takas aranır. Uygulamadan önce iki kişiyle de görüşün."
+        )
+    elif action.startswith("Üç"):
+        modes = ["Dengeli", "Tercih", "Dinlenme"]
+        st.caption(
+            "Tercih planı daha fazla isteği karşılamayı, dinlenme planı ise asgari aralıkla tutulan nöbetleri azaltmayı önceler. Aynı sonuçlar bir kez gösterilir."
+        )
+    else:
+        st.caption(
+            "Önce izin veya müsait değil günlerini girin. Elle kilitlenen nöbet değişecekse kilidini kaldırın."
+        )
+    signature = (
+        context,
+        action,
+        swap,
+        args["today"],
+        args["fixed"],
+        args["groups"],
+        tuple((c, details[c]["holiday"]) for c in frame),
+    )
+    entry = state.get("plans")
+    if entry and (entry[0] != signature or not entry[1].equals(frame) or disabled):
+        state.pop("plans", None)
+        st.info("Planlama bilgileri değişti. Yeni önizleme oluşturun.")
+    if disabled:
+        st.warning("Ay kilitli, bekleyen kayıt var veya ay geçişi doğrulanamadı.")
+        return
+    if st.button("Önizleme oluştur", key="plan_generate"):
+        solutions, notes = {}, []
+        with st.spinner("Kurallar ve görev yerleri denetleniyor…"):
+            for mode in modes:
+                try:
+                    proposal, note = solve(frame, mode, swap=swap, **args)
+                except ImportError:
+                    st.error("Planlama çözücüsü yüklenemedi.")
+                    return
+                if note:
+                    notes.append(f"{mode} · {note}")
+                if proposal is not None and not any(proposal.equals(v) for v in solutions.values()):
+                    solutions[mode] = proposal
+        state.plans = (signature, frame.copy(), solutions, notes)
+    entry = state.get("plans")
+    if not entry:
+        return
+    _, _, plans, notes = entry
+    for note in notes:
+        st.info(note)
+    if not plans:
+        return
+    st.dataframe(
+        pd.DataFrame(
+            [
+                {"Plan": k, **quality(v, details, prefs), "Değişen gün": int((frame != v).any(axis=0).sum())}
+                for k, v in {"Mevcut": frame, **plans}.items()
+            ]
+        ),
+        hide_index=True,
+    )
+    st.caption(
+        "Farklar en çok ve en az nöbet tutan kişi arasındadır. En kısa ara ay içindeki tam boş gün sayısıdır."
+    )
+    selected = st.radio("Önizlenecek plan", list(plans), horizontal=True)
+    new = plans[selected]
+    changes = []
+    for c in frame:
+        if not new[c].equals(frame[c]):
+            changes.append(
+                {
+                    "Gün": c,
+                    "Çıkan": ", ".join(frame.index[frame[c] & ~new[c]]) or "—",
+                    "Giren": ", ".join(frame.index[new[c] & ~frame[c]]) or "—",
+                }
+            )
+    if not changes:
+        st.success("Bu çözüm mevcut listeyle aynı.")
+        return
+    st.dataframe(pd.DataFrame(changes), hide_index=True)
+    if st.button("Seçilen planı taslağa uygula", key="plan_apply", type="primary"):
+        undo()
+        state.schedule_bool = new.copy()
+        state.should_regenerate_assignments = False
+        state.pop("plans", None)
+        st.rerun()
+
+
+def show_diff(owner, year, month, current=None, person=None):
+    from db import publication_rows, log_unexpected
+
+    try:
+        previous, latest = publication_rows(owner, year, month)
+        old, new = (latest, current) if current is not None else (previous, latest)
+        if old is None or new is None:
+            st.info("Karşılaştırılacak iki liste henüz yok.")
+            return
+        changes = differences(old, new, person)
+    except Exception as exc:
+        log_unexpected("Yayın karşılaştırma", exc)
+        st.warning("Yayın karşılaştırması şu an okunamadı.")
+        return
+    if not changes:
+        st.caption("Nöbet günleri ve görev yerleri aynı.")
+    else:
+        st.dataframe(pd.DataFrame(changes), hide_index=True)
