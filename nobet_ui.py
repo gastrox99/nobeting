@@ -168,6 +168,7 @@ for _attempt in range(2):
             fixed_role_conflicts,
             switch_schedule_period,
             build_limit_violation_messages,
+            leave_buffers,
             update_persistence_feedback,
             add_overflow_roles,
             as_bool_frame,
@@ -1533,6 +1534,15 @@ def _load_previous_context(year, month):
     _ctx["neighbors"] = {k: (_loaded_all[k].attrs.get("version"), _loaded_all[k].attrs.get("public_digest"))
                          if k in _loaded_all else ("", None) for k in (_periods[0], _next)}
     _ctx["next_frame"] = boundary(_next)
+    _ctx["adjacent_preferences"] = []
+    for period in (_periods[0], _next):
+        size = calendar.monthrange(*period)[1]
+        offset = -size if period == _periods[0] else calendar.monthrange(year, month)[1]
+        draft = _prefs_all.get(period)
+        published = _loaded_all[period].attrs.get("published_preferences") if period in _loaded_all else None
+        for raw in (draft, published):
+            if raw:
+                _ctx["adjacent_preferences"].append((offset, size, raw))
     _aliases = st.session_state.get("name_aliases")
     for _back, (_py, _pm) in enumerate(_periods, start=1):
         _prev = _loaded_all.get((_py, _pm))
@@ -1587,6 +1597,7 @@ if (
     or ("failed_at" not in _prev_ctx and time.monotonic() - _prev_ctx.get("read_at", 0) > 60)
     or _prev_ctx.get("period") != (yil, ay)
     or "monthly_available" not in _prev_ctx
+    or (_db_ready and "adjacent_preferences" not in _prev_ctx and "failed_at" not in _prev_ctx)
     or ("failed_at" in _prev_ctx and time.monotonic() - _prev_ctx["failed_at"] > 60)
 ):
     _prev_ctx = _load_previous_context(yil, ay)
@@ -1668,6 +1679,13 @@ history_holiday = (
 )
 
 # --- ÇAKIŞMA HÜCRELERİ (grid vurgulaması için önceden hesapla) ---
+_leave_cells, _leave_errors = leave_buffers(
+    _work_rules, st.session_state.pref_df, gun_detaylari, _prev_ctx.get("adjacent_preferences", []),
+    st.session_state.get("name_aliases"), prev_last_shift, st.session_state.next_month_first_shift)
+for _p in _work_rules:
+    _protected = tuple(c for c in sutunlar if (_p, c) in _leave_cells)
+    if _protected:
+        st.session_state.person_limits[_p]["leave_blocked"] = _protected
 conflict_cells = set()  # (kişi, col) çiftleri
 _last_cf = {i: prev_last_shift.get(i, -10) for i in isimler}
 for _cf_col in sutunlar:
@@ -1682,9 +1700,10 @@ for _cf_col in sutunlar:
             if _cf_k in st.session_state.pref_df.index and _cf_col in st.session_state.pref_df.columns
             else 0
         )
-        if is_blocked_preference(_pref_v):
+        if is_blocked_preference(_pref_v) or (_cf_k, _cf_col) in _leave_cells:
             conflict_cells.add((_cf_k, _cf_col))
-        if (_cf_gun - _last_cf.get(_cf_k, -10)) <= min_bosluk and _last_cf.get(_cf_k, -10) != -10:
+        _cf_rest = max(min_bosluk, _work_rules.get(_cf_k, {}).get("rest_days", 0))
+        if (_cf_gun - _last_cf.get(_cf_k, -10)) <= _cf_rest and _last_cf.get(_cf_k, -10) != -10:
             conflict_cells.add((_cf_k, _cf_col))
         _last_cf[_cf_k] = _cf_gun
 
@@ -1750,6 +1769,8 @@ for person in isimler:
 
 # Sonraki ayın dinlenme sınırı da tüm üretim ve öneri yollarında geçerli.
 _pref_blocked = df_unwanted.copy()
+for _person, _col in _leave_cells:
+    df_unwanted.at[_person, _col] = True
 for _p, _first in st.session_state.next_month_first_shift.items():
     if _p in isimler:
         _gap = max(min_bosluk, _work_rules.get(_p, {}).get("rest_days", 0))
@@ -1762,7 +1783,8 @@ for _p, _first in st.session_state.next_month_first_shift.items():
 
 def _personal_issues(schedule):
     from nobet_algoritma import work_rule_issues
-    messages = []
+    messages = [f"{p} · {col} için {why} nöbet yazılamaz."
+                for (p, col), why in _leave_cells.items() if schedule.at[p, col]]
     for name, rule in _work_rules.items():
         assigned = {c for c in schedule if schedule.at[name, c]}
         if rule.get("rest_days", 0) <= min_bosluk:
@@ -1835,6 +1857,7 @@ if sim_clicked:
     st.session_state.incomplete_simulation = None
     is_valid, errors, warnings = validate_inputs(isimler, yil, ay, gun_sayisi, tatil_gunleri, nobet_ucreti, min_bosluk, kişi_sayısı)
 
+    errors.extend(_leave_errors)
     # Min limit fizibilite kontrolü
     _sim_person_limits = st.session_state.get('person_limits', {})
     if _sim_person_limits:
@@ -2103,7 +2126,7 @@ limit_msg.extend(_personal_issues(edited_df))
 # Giriş doğrulama uyarıları (yasak çift / limit — bilinmeyen isimler)
 _fp_unk = st.session_state.get('fp_unknown_names', [])
 _lim_unk = st.session_state.get('lim_unknown_names', [])
-input_warn_msg = []
+input_warn_msg = list(_leave_errors)
 if _fp_unk:
     input_warn_msg.append(f"⚠️ Yasak çiftte ekip dışı isim(ler): **{', '.join(_fp_unk)}** — bu kısıtlama etkisiz.")
 if _lim_unk:

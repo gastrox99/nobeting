@@ -85,9 +85,12 @@ _personal_panel(["A", "B", "Ayşe"], build_gun_detaylari(2027, 1, 31, []))
     at.selectbox[1].select(0)
     at.selectbox[2].select(2)
     at.selectbox[3].select(3)
+    at.selectbox[4].select(1)
+    at.selectbox[5].select(2)
     at.button[1].click().run()
     assert not at.exception
     rule = {"max_fridays": 0, "free_weekends": 2, "rest_days": 3}
+    rule.update(before_leave=1, after_leave=2)
     assert at.session_state["work_rules"] == {"A": rule}
     at.button[0].click().run()
     assert at.session_state["work_rules"] == {"Ayşe": rule}

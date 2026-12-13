@@ -877,6 +877,8 @@ def assignment_warnings(
     warnings = []
     day = day_details[column]["day_num"]
     rule = (person_limits or {}).get(person, {})
+    if column in rule.get("leave_blocked", ()):
+        warnings.append(f"{person}: izin öncesi veya sonrası nöbetsiz gün.")
     min_rest = max(min_rest, rule.get("rest_days", 0))
     if "max_fridays" in rule or rule.get("free_weekends"):
         assigned = {c for c in schedule if schedule.at[person, c]}
@@ -1706,10 +1708,54 @@ def _aliases(value):
     }
 
 
+def leave_buffers(rules, prefs, details, adjacent, aliases, previous, following):
+    """Return protected cells and conflicts beyond this month, without editing leave or payroll.
+
+    adjacent holds (day offset, month length, JSON) entries for neighboring drafts and publications.
+    """
+    active = {p: r for p, r in rules.items() if r.get("before_leave") or r.get("after_leave")}
+    if not active:
+        return {}, []
+    days = {v["day_num"]: c for c, v in details.items()}
+    leaves = {p: {d for d, c in days.items() if p in prefs.index and c in prefs and prefs.at[p, c] == PREF_LEAVE}
+              for p in active}
+    errors = []
+    for offset, size, raw in adjacent:
+        if not raw:
+            continue
+        try:
+            data = json.loads(raw)
+            for col, values in data.items():
+                day = _column_day(col)
+                if day is None or not 1 <= day <= size:
+                    raise ValueError
+                for person, code in values.items():
+                    name = resolve_alias(person, aliases, prefs.index)
+                    if name in active and int(code) == PREF_LEAVE:
+                        leaves[name].add(offset + day)
+        except (TypeError, AttributeError, ValueError):
+            errors.append("Komşu ay izinleri okunamadı. İzin çevresindeki nöbetler doğrulanamadı.")
+    blocked = {}
+    for p, rule in active.items():
+        before, after = rule.get("before_leave", 0), rule.get("after_leave", 0)
+        for day in sorted(leaves[p]):
+            for d in range(day - before, day + after + 1):
+                if d in days and d not in leaves[p]:
+                    blocked[p, days[d]] = "izin öncesi" if d < day else "izin sonrası"
+            if day not in days:
+                continue
+            if p in previous and day - previous[p] <= before:
+                errors.append(f"{p} · Önceki ayın son nöbeti izin öncesi {before} günlük sınıra giriyor.")
+            if p in following and len(days) + following[p] - day <= after:
+                errors.append(f"{p} · Sonraki ayın ilk nöbeti izin sonrası {after} günlük sınıra giriyor.")
+    return blocked, list(dict.fromkeys(errors))
+
+
 def _work_rules(value):
     if not isinstance(value, dict):
         return None
-    bounds = {"max_fridays": (0, 5), "free_weekends": (1, 5), "rest_days": (1, 7)}
+    bounds = {"max_fridays": (0, 5), "free_weekends": (1, 5), "rest_days": (1, 7),
+              "before_leave": (1, 7), "after_leave": (1, 7)}
     valid = {}
     for person, entry in value.items():
         if not isinstance(person, str) or not person.strip() or not isinstance(entry, dict):

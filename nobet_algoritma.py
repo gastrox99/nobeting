@@ -1115,6 +1115,8 @@ def work_rule_issues(assigned, details, rule, previous=None, following=None):
 
 def add_work_constraints(model, x, person, details, rule, previous=None):
     """Shared hard constraints for generation, repair, improvements and swaps."""
+    for c in rule.get("leave_blocked", ()):
+        model.add(x[person, c] == 0)
     if "max_fridays" in rule:
         model.add(sum(x[person, c] for c, info in details.items()
                       if info.get("weekday") == 4) <= rule["max_fridays"])
