@@ -30,7 +30,7 @@ from nobet_tazele import code_version, fresh_modules
 # yeniden okunurlar; böylece sunucuda eski bir kopya kalıp yeni nobet.py ile
 # uyumsuz çalışamaz. Sıra önemli: bir modülün içe aktardığı arayüz modülü ondan önce yeniden yüklenir.
 _UI_MODULES = (
-    "nobet_planlama", "nobet_stil", "nobet_durum", "nobet_yil", "nobet_onkontrol", "nobet_pin", "nobet_paylasim", "nobet_disa_aktar",
+    "nobet_uretim", "nobet_planlama", "nobet_stil", "nobet_durum", "nobet_yil", "nobet_onkontrol", "nobet_pin", "nobet_paylasim", "nobet_disa_aktar",
     "nobet_yedek", "nobet_tablo", "nobet_takvim", "nobet_analiz",
     "nobet_ekip", "nobet_talepler",
 )
@@ -38,7 +38,7 @@ _UI_MODULES = (
 
 # Sıra önemli: db ve nobet_core, nobet_kalicilik'ten; nobet_core, nobet_gunler/nobet_ucret/nobet_algoritma'dan;
 # nobet_iyilestir nobet_core'dan isim alır.
-_FRESH_MODULES = ("nobet_kalicilik", "db", "nobet_gunler", "nobet_ucret", "nobet_algoritma", "nobet_core", "nobet_iyilestir")
+_FRESH_MODULES = ("nobet_kalicilik", "db", "nobet_gunler", "nobet_ucret", "nobet_kurallar", "nobet_dengeleme", "nobet_gecmis", "nobet_algoritma", "nobet_core", "nobet_adalet", "nobet_iyilestir")
 
 
 def _fresh_modules(force=False):
@@ -155,7 +155,6 @@ for _attempt in range(2):
             parse_holiday_days,
             period_key,
             restore_auto_saved_schedule,
-            run_scheduling_core,
             schedule_fingerprint,
             missing_shift_coverage,
             explain_missing_day, flexible_notes,
@@ -202,6 +201,7 @@ from nobet_onkontrol import (
     ay_sonu_cakismalari, dinlenme_uyarilari, ilk_nobet_gunleri, paylasim_kontrolleri, render_day_availability,
     precheck_messages, render_checks, monthly_guide,
 )
+from nobet_uretim import run_scheduling_algorithm_v98, auto_improve
 from nobet_ekip import adopt_period_records, ekip_kalan_ozeti, constraints_for_period, rename_in_other_periods, render_team_table, render_pair_matrix, render_fixed_roles, render_place_rules
 from nobet_talepler import (
     finish_approved_requests, pending_count, render_pending_badge, render_request_status, render_team_requests,
@@ -507,34 +507,6 @@ if AUTH_ENABLED:
         st.caption(f"👤 `{current_owner}`")
     with _user_cols[1]:
         st.button("Çıkış yap", on_click=st.logout, width="stretch")
-
-# --- ANA ALGORİTMA: nobet_core.run_scheduling_core kullanır ---
-def run_scheduling_algorithm_v98(isimler, sutunlar, df_unwanted_bool, gun_detaylari, min_bosluk, kisi_sayisi, forbidden_pairs=None, person_limits=None, df_preferred=None, initial_last_shift=None, history_special=None, fixed_assignments=None, history_total=None, history_holiday=None, together_pairs=None):
-    progress_bar = st.progress(0)
-    def _progress(n):
-        if n % 10 == 0:
-            progress_bar.progress(n)
-    try:
-        best_schedule, _ = run_scheduling_core(
-            isimler, sutunlar, df_unwanted_bool, gun_detaylari,
-            min_bosluk, kisi_sayisi, forbidden_pairs, person_limits, df_preferred,
-            simulation_count=100, progress_callback=_progress,
-            initial_last_shift=initial_last_shift, history_special=history_special,
-            fixed_assignments=fixed_assignments,
-            history_total=history_total, history_holiday=history_holiday,
-            together_pairs=together_pairs,
-        )
-    except ValueError as exc:
-        st.error(f"Liste oluşturulamadı. {exc}")
-        return None
-    finally:
-        progress_bar.empty()
-
-    if best_schedule is None:
-        st.error("Liste oluşturulamadı. Mevcut çizelge değiştirilmedi.")
-        return None
-
-    return best_schedule
 
 # --- AYARLAR (Ana Sayfada Açılır Panel) ---
 def _set_period_state(year, month):
@@ -1813,18 +1785,10 @@ def _simulation_context():
     )
 
 
-# Elle İyileştir 5 sn; kendiliğinden çalışanı her simülasyonda beklenmesin diye kısa.
-AUTO_IMPROVE_SECONDS = 2.5
-
-
 def _auto_improve(schedule):
     """Boş nöbet, fark ya da karşılanmayan tercih varsa İyileştir'in çözücüsünü
     (kısa süreli) bir kez dener: (çizelge, düzeldi_mi)."""
-    try:
-        from nobet_iyilestir import improve_if_needed
-    except ImportError:
-        return schedule, False
-    return improve_if_needed(
+    return auto_improve(
         schedule, isimler, sutunlar, df_unwanted, gun_detaylari, min_bosluk, kişi_sayısı,
         forbidden_pairs=st.session_state.forbidden_pairs,
         person_limits=st.session_state.get('person_limits', {}), df_preferred=df_preferred,
@@ -1832,7 +1796,7 @@ def _auto_improve(schedule):
         initial_last_shift=prev_last_shift, history_special=history_special,
         history_total=history_total, history_holiday=history_holiday,
         together_pairs=st.session_state.get("together_pairs", set()),
-        time_limit=AUTO_IMPROVE_SECONDS, allowed=_day_places, place_groups=_yer_gruplari,
+        allowed=_day_places, place_groups=_yer_gruplari,
     )
 
 
