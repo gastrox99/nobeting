@@ -1967,12 +1967,6 @@ def load_backup_snapshot(snapshot_id, owner=""):
             conn.close()
 
 
-# Yüklendiği andaki dosya zamanı: nobet_tazele.py bu farklılaşınca modülü yeniden
-# yükler (Streamlit Cloud yeni kodu çekse de eski modül hafızada kalabiliyordu).
-# En sonda: yükleme yarıda hata verirse damga eski kalır, sonraki çalışma yeniden dener.
-_nobet_loaded_stamp = os.stat(__file__).st_mtime_ns
-
-
 def swap_offer(owner, year, month, stamp=None):
     rows = _metadata("""SELECT published_at, swap_offer FROM published_months
                      WHERE owner=%s AND year=%s AND month=%s""", (owner, year, month))
@@ -2033,3 +2027,9 @@ def swap_action(owner, year, month, action, offer_id=None, person=None, digest=N
             return offer
     finally:
         conn.close()
+
+
+# Yüklendiği andaki dosya zamanı: nobet_tazele.py bu farklılaşınca modülü yeniden
+# yükler (Streamlit Cloud yeni kodu çekse de eski modül hafızada kalabiliyordu).
+# En sonda: yükleme yarıda hata verirse damga eski kalır, sonraki çalışma yeniden dener.
+_nobet_loaded_stamp = os.stat(__file__).st_mtime_ns
