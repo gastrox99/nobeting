@@ -102,7 +102,7 @@ from nobet_core import (
 
 # Arayüz nobet.py ve bölüm dosyalarına ayrıldı; kaynak denetimleri hepsine bakar.
 APP_FILES = (
-    "nobet.py", "nobet_stil.py", "nobet_durum.py", "nobet_paylasim.py", "nobet_disa_aktar.py",
+    "nobet.py", "nobet_planlama.py", "nobet_stil.py", "nobet_durum.py", "nobet_paylasim.py", "nobet_disa_aktar.py",
     "nobet_yedek.py", "nobet_tablo.py", "nobet_takvim.py", "nobet_analiz.py",
     "nobet_ekip.py", "nobet_talepler.py", "nobet_yil.py", "nobet_onkontrol.py", "nobet_pin.py",
 )
@@ -3973,7 +3973,7 @@ class TestFullAppRender(unittest.TestCase):
             at.run()
             self.assertEqual(
                 [t.label for t in at.tabs],
-                ["🗂️ Tablo Görünümü", "📅 Takvim Görünümü"],
+                ["🗂️ Tablo Görünümü", "📅 Takvim Görünümü", "Planlama"],
             )
             self.assertTrue(any(e.label.startswith("💾 Yedek") for e in at.expander))
             steps = [
