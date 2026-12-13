@@ -35,6 +35,8 @@ def owner():
         cur.execute("DELETE FROM schedules WHERE owner = %s", (name,))
         cur.execute("DELETE FROM share_links WHERE owner = %s", (name,))
         cur.execute("DELETE FROM published_months WHERE owner = %s", (name,))
+        cur.execute("DELETE FROM request_windows WHERE owner = %s", (name,))
+        cur.execute("DELETE FROM app_settings WHERE key = %s", (db.settings_key(name),))
         cur.execute("DELETE FROM team_requests WHERE owner = %s", (name,))
     conn.close()
 
@@ -396,3 +398,88 @@ def test_fark_yalniz_iki_yayini_karsilastirir(owner):
     save("Yeni")
     assert [r[0]["Yer"] for r in db.publication_rows(owner,2026,12)] == ["Ali","Ece"]
     assert db.publication_rows(owner+"x",2026,12) == (None,None)
+
+
+def test_okudum_yayina_ve_sahibe_bagli(owner):
+    _save(owner, 2026, 12)
+    assert db.set_month_published(owner, 2026, 12, True)
+    stamp, seen = db.publication_receipts(owner, 2026, 12)
+    assert not seen
+    assert not db.acknowledge(owner+"x", 2026, 12, stamp, "Ali")
+    assert db.acknowledge(owner, 2026, 12, stamp, "Ali")
+    assert db.acknowledge(owner, 2026, 12, stamp, "Ece")
+    assert set(db.publication_receipts(owner, 2026, 12)[1]) == {"Ali","Ece"}
+    assert db.set_month_published(owner, 2026, 12, True)
+    assert not db.acknowledge(owner, 2026, 12, stamp, "Ali")
+    assert not db.publication_receipts(owner, 2026, 12)[1]
+
+
+def test_talep_takvimi(owner):
+    today = now_tr().date()
+    tomorrow = today + timedelta(days=1)
+    def send():
+        return db.submit_team_request(owner, 2027, 1, "Ali", {"izin":[10]})
+    assert db.request_window(owner, 2027, 1) is None
+    assert db.set_request_window(owner, 2027, 1, tomorrow, tomorrow)
+    assert send() == "closed"
+    assert not db.list_team_requests(owner)
+    assert db.set_request_window(owner, 2027, 1, today, today)
+    assert send() == "ok"
+    assert db.set_request_window(owner, 2027, 1, today-timedelta(days=2), today-timedelta(days=1))
+    assert send() == "closed"
+    assert db.request_window(owner+"x", 2027, 1) is None
+    assert db.set_request_window(owner, 2027, 1, None, None)
+    assert send() == "ok"
+
+
+def test_ekip_ekraninda_takvim_ve_okudum(owner):
+    from pathlib import Path
+    from streamlit.testing.v1 import AppTest
+    from nobet_core import request_open_months
+
+    today = now_tr().date()
+    year, month = request_open_months(today)[1]
+    assert db.save_app_settings({"team": "Ali, Ayşe"}, owner=owner, expected_version=db.FORCE)
+    _save(owner, year, month)
+    assert db.set_month_published(owner, year, month, True)
+    yesterday = today - timedelta(days=1)
+    db.set_request_window(owner, year, month, yesterday, yesterday)
+    at = AppTest.from_file(str(Path(__file__).with_name("nobet.py")), default_timeout=90)
+    at.query_params["paylas"] = db.create_share_link(owner, 0, 0)
+    at.run()
+    at.selectbox(key="paylasim_kisi").select("Ali").run()
+    assert not at.exception
+    assert any("dönemi sona erdi" in item.value for item in at.info)
+    assert not at.text_input
+    assert db.publication_receipts(owner, year, month)[1] == {}
+    next(b for b in at.button if b.label == "Bu yayını okudum").click().run()
+    assert not at.exception
+    assert set(db.publication_receipts(owner, year, month)[1]) == {"Ali"}
+    db.set_request_window(owner, year, month, today, today)
+    at.run()
+    assert any("Bugün son gün" in item.value for item in at.info)
+    assert at.text_input
+
+
+def test_yonetici_takvim_ve_okudum(owner):
+    from streamlit.testing.v1 import AppTest
+
+    _save(owner, 2027, 1)
+    assert db.set_month_published(owner, 2027, 1, True)
+    stamp, _ = db.publication_receipts(owner, 2027, 1)
+    assert db.acknowledge(owner, 2027, 1, stamp, "Ali")
+    at = AppTest.from_string(
+        f"from nobet_talepler import _period_controls\n_period_controls({owner!r}, 2027, 1, ['Ali', 'Ayşe'])"
+    ).run()
+    at.toggle[0].set_value(True).run()
+    assert "Ali" in at.text[0].value and "Ayşe" in at.text[1].value
+    today = now_tr().date()
+    at.date_input[1].set_value(today - timedelta(days=1))
+    at.button[0].click().run()
+    assert at.error and db.request_window(owner, 2027, 1) is None
+    at.date_input[1].set_value(today)
+    at.button[0].click().run()
+    assert db.request_window(owner, 2027, 1) == (today, today)
+    at.button[1].click().run()
+    assert not at.exception
+    assert db.request_window(owner, 2027, 1) is None

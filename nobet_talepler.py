@@ -5,6 +5,9 @@ Link girişsiz olduğu için talepler çizelgeye doğrudan yazılmaz; liste sahi
 burada onaylar (tercihlere işlenir) ya da reddeder; sonuç talep sahibine paylaşım linkinde görünür.
 """
 import time
+from datetime import date, timedelta
+
+import db
 
 import streamlit as st
 
@@ -14,6 +17,7 @@ from nobet_core import (
     apply_team_request,
     escape_html,
     md_kacis,
+    now_tr,
     resolve_alias,
     team_request_summary,
 )
@@ -60,6 +64,43 @@ def _all_requests(owner):
     return _cached[1]
 
 
+def _period_controls(owner, yil, ay, isimler):
+    key = f"talep_donemi_{owner}_{yil}_{ay}"
+    if not st.toggle("Talep takvimi ve okundu bilgisi", key=key):
+        return
+    today = now_tr().date()
+    try:
+        window = db.request_window(owner, yil, ay)
+        if window:
+            st.caption(f"Kayıtlı dönem {window[0]:%d.%m.%Y} – {window[1]:%d.%m.%Y} · Son gün dahil")
+        else:
+            st.caption("Bu ay için ek tarih kısıtlaması yok.")
+        start, end = window or (today, max(today, date(yil, ay, 1) - timedelta(days=1)))
+        with st.form(key + "_form"):
+            first = st.date_input("İlk talep günü", start, format="DD.MM.YYYY")
+            last = st.date_input("Son talep günü", end, format="DD.MM.YYYY")
+            save = st.form_submit_button("Talep tarihlerini kaydet")
+            clear = st.form_submit_button("Tarih kısıtlamasını kaldır") if window else False
+        if clear or save:
+            if clear or (first and last and first <= last):
+                db.set_request_window(owner, yil, ay, None if clear else first, None if clear else last)
+                st.rerun()
+            else:
+                st.error("Geçerli bir başlangıç ve bitiş tarihi seçin.")
+        stamp, seen = db.publication_receipts(owner, yil, ay)
+        if stamp:
+            st.markdown("**Son yayını okuyanlar**")
+            st.caption("Ad seçimine dayalı beyan. Kimlik doğrulanmaz. Yeni yayında kayıtlar sıfırlanır.")
+            st.text("\n".join(f"{name} · {seen[name]}" for name in isimler if name in seen)
+                    or "Henüz bildirim yok.")
+            st.text("Bildirmeyenler: " + (", ".join(n for n in isimler if n not in seen) or "—"))
+        else:
+            st.caption("Okundu bilgisi liste yayımlandığında açılır.")
+    except Exception as error:
+        db.log_unexpected("Talep dönemi ve okundu bilgisi", error)
+        st.warning("Talep takvimi veya okundu bilgisi işlenemedi. Tekrar deneyin.")
+
+
 def render_request_status(owner, yil, ay, isimler):
     """Bu ay talep gönderenleri ve göndermeyenleri gösterir; göndermeyenlere hatırlatma bağlantısı verir."""
     if not isimler:
@@ -73,6 +114,7 @@ def render_request_status(owner, yil, ay, isimler):
             f"**Gönderdi:** {', '.join(md_kacis(_p) for _p in _sent) if _sent else '—'}  \n"
             f"**Göndermedi:** {', '.join(md_kacis(_p) for _p in _missing) if _missing else '—'}"
         )
+        _period_controls(owner, yil, ay, isimler)
         if not _missing:
             return
         # Paylaş düğmesiyle aynı önbellek: oturumda bir kez okunur.

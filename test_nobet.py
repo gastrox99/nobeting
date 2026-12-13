@@ -2759,7 +2759,11 @@ class TestShareLinksDb(unittest.TestCase):
         self.assertLess(source.index('st.query_params.get("paylas")'),
                         source.index("AUTH_ENABLED = _auth_configured()"))
         shared = _app_source("nobet_paylasim.py")
-        for forbidden in ("save_schedule", "save_app_settings", "st.button("):
+        # Okundu bildirimi yalnızca yayının beyan kaydını değiştirir.
+        self.assertEqual(shared.count("st.button("), 1)
+        self.assertIn('st.button("Bu yayını okudum"', shared)
+        for forbidden in ("save_schedule", "save_app_settings", "set_month_published",
+                          "set_request_window", "decide_team_request", "restore_owner_data"):
             self.assertNotIn(forbidden, shared)
 
 
