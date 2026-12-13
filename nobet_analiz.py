@@ -112,7 +112,7 @@ def render_analysis_tab(isimler, role_names, prev_ctx, history_special, history_
                                      st.session_state.get("locked_cells") or set(), st.session_state.pref_df,
                                      history_total, reasons, details, previous):
                 st.text(line)
-            st.caption("Simülasyon yükü, tercihleri, hafta sonlarını ve dinlenmeyi birlikte değerlendirir. Bu açıklama son çizelgeyi inceler. Olası devirlerde görev yeri ve diğer denge ölçülerini ayrıca kontrol edin.")
+            st.caption("Liste oluşturulurken nöbet yükü, tercihler, hafta sonları ve dinlenme birlikte değerlendirilir. Bu açıklama son çizelgeyi inceler. Olası devirlerde görev yeri ve diğer denge ölçülerini ayrıca kontrol edin.")
         if history_special:
             _hist_text = " · ".join(
                 f"{_p} {prev_ctx['history_counts'].get(_p, 0)}" for _p in isimler

@@ -90,7 +90,7 @@ def test_yayin_oncesi_duzeltme_ve_takvim():
         at.session_state["role_names_text"] = "AYB, GYB"
         at.session_state["place_rules"] = [dict(person="Ali", start="2026-10-01", end="2026-10-31", places=["AYB"])]
         at.run()
-        next(b for b in at.button if b.label == "⚡ Simülasyon").click().run()
+        next(b for b in at.button if b.label == "Liste oluştur").click().run()
         assert not at.exception
         rows = at.session_state["cached_rows_liste"]
         assert all(r["GYB"] != "Ali" for r in rows)

@@ -176,8 +176,8 @@ GLOBAL_CSS = """
 .st-key-paint-palette .stButton > button { padding: 4px 12px; min-height: 36px; }
 @media (max-width: 768px) {
     .st-key-paint-palette [data-testid="stHorizontalBlock"] { justify-content: flex-start; }
-    /* İşlem düğmeleri alt alta 5 satır yerine iki satır: Simülasyon + İyileştir,
-       altında Sıfırla + Geri + İleri. */
+    /* İşlem düğmeleri alt alta 5 satır yerine iki satır: Liste oluştur + İyileştir,
+       altında Geri + İleri + Diğer. */
     .st-key-grid-actions [data-testid="stHorizontalBlock"] {
         flex-wrap: wrap !important;
         gap: 6px !important;

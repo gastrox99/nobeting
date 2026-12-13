@@ -527,13 +527,13 @@ def run_scheduling_algorithm_v98(isimler, sutunlar, df_unwanted_bool, gun_detayl
             together_pairs=together_pairs,
         )
     except ValueError as exc:
-        st.error(f"🚨 Simülasyon başlatılamadı: {exc}")
+        st.error(f"Liste oluşturulamadı. {exc}")
         return None
     finally:
         progress_bar.empty()
 
     if best_schedule is None:
-        st.error("🚨 Simülasyon sonuç üretemedi. Mevcut çizelge değiştirilmedi.")
+        st.error("Liste oluşturulamadı. Mevcut çizelge değiştirilmedi.")
         return None
 
     return best_schedule
@@ -1960,7 +1960,7 @@ if sim_clicked:
                     "previous_fingerprint": schedule_fingerprint(st.session_state.schedule_bool),
                 }
                 # Ayrıntı tablonun altında kaldığı için telefonda düğmenin yanında kısa haber verilir.
-                st.toast("⚠️ Simülasyon eksik kaldı; ayrıntı tablonun altında.", icon="⚠️")
+                st.toast("Liste eksik kaldı. Ayrıntılar tablonun altında.", icon="⚠️")
             else:
                 save_undo_state()
                 st.session_state.schedule_bool = _new_schedule
@@ -2015,7 +2015,7 @@ if st.session_state.pop("run_improve", False):
                         st.session_state.improve_notice = ("info", [
                             f"Listede kurala uymayan {_breaking} nöbet var (izin günü, dinlenme ya da "
                             "birlikte çalışamayan ikili). İyileştir bu yüzden çözüm bulamadı; önce bu "
-                            "nöbetleri düzeltin ya da Simülasyon'u çalıştırın. Mevcut liste korundu."
+                            "nöbetleri düzeltin ya da yeniden liste oluşturun. Mevcut liste korundu."
                         ])
                     else:
                         st.session_state.improve_notice = ("info", ["Daha iyi bir liste bulunamadı; mevcut liste korundu."])
@@ -2046,13 +2046,13 @@ if _incomplete is not None:
     if (_incomplete["context"] != _simulation_context()
             or _incomplete["previous_fingerprint"] != schedule_fingerprint(st.session_state.schedule_bool)):
         st.session_state.incomplete_simulation = None
-        st.info("Çizelge veya ekip ayarları değiştiği için eksik simülasyon sonucu iptal edildi. Yeniden simülasyon çalıştırın.")
+        st.info("Çizelge veya ekip ayarları değiştiği için eksik liste önerisi kaldırıldı. Yeniden liste oluşturun.")
     else:
         _missing = _incomplete["missing"]
         _slots = sum(kişi_sayısı - assigned for _, assigned in _missing)
         _days = ", ".join(str(gun_detaylari[col]["day_num"]) for col, _ in _missing)
         st.warning(
-            f"⚠️ Simülasyon tamamlandı ancak {_days}. gün(ler) için toplam {_slots} nöbetçi eksik "
+            f"Listede toplam {_slots} nöbetçi eksik. Eksik günler {_days} "
             f"({len(_missing)} gün). Çizelge henüz değişmedi, mevcut hâli duruyor. "
             "İsterseniz \"Eksik sonuçla devam et\" ile eksik günler boş kalacak şekilde kullanabilirsiniz; "
             "ya da müsaitlik, dinlenme aralığı, yasak çift ve kişi limitlerini gözden geçirip yeniden deneyin."
@@ -2190,7 +2190,7 @@ _issue_count = (
 )
 if _schedule_empty:
     # Henüz hiç nöbet yokken her gün için "eksik" uyarısı yerine ne yapılacağını söyle.
-    st.info("Liste boş. İzin ve tercihleri işaretleyin, sonra ⚡ Simülasyon'a basın.")
+    st.info("Liste boş. İzin ve tercihleri işaretleyin, sonra “Liste oluştur” düğmesine basın.")
     for m in input_warn_msg: st.warning(m)
 elif _issue_count:
     with st.expander(f"⚠️ Kontrol: {_issue_count} sorun", expanded=True):
@@ -2334,7 +2334,7 @@ elif (
     and _defer_save
 ):
     with _kayit_notu:
-        st.caption("📝 Tercih değişiklikleri henüz kaydedilmedi; mod değişince ya da Simülasyon'da kaydedilir.")
+        st.caption("📝 Tercih değişiklikleri henüz kaydedilmedi. Mod değişince veya liste oluşturunca kaydedilir.")
         st.button("💾 Tercihleri Kaydet", key="save_preferences_button",
                   on_click=lambda: st.session_state.update(save_preferences_now=True))
         # Sayfa kaydetmeden yenilenir ya da kapanırsa kaybolmasın: tarayıcıda da tut.
