@@ -821,11 +821,19 @@ def test_kisisel_kurallar_ay_degisiminde_korunur(app_url):
         browser, page = _open_app(playwright, app_url, "Test Ali, Test Ece, Test Can")
         try:
             page.get_by_text("🎨 Tercih Belirle", exact=True).click()
+            _wait_idle(page, 1.0)
             page.get_by_text("Kişisel nöbet sınırları", exact=True).click()
-            page.get_by_role("combobox", name="Ayda en fazla cuma nöbeti").click()
-            page.get_by_role("option", name="0", exact=True).click()
-            page.get_by_role("combobox", name="Nöbet tercih edilen dönem").click()
-            page.get_by_role("option", name="İkinci yarı (16–ay sonu)").click()
+            _wait_idle(page)
+            form = page.locator('[data-testid="stForm"]').filter(has_text="Nöbet tercih edilen dönem")
+            for label, query, expected in [("Ayda en fazla cuma nöbeti", "0", "0"),
+                                           ("Nöbet tercih edilen dönem", "16", "İkinci yarı (16–ay sonu)")]:
+                box = form.get_by_role("combobox", name=label)
+                box.scroll_into_view_if_needed()
+                box.click()
+                box.fill(query)
+                box.press("Enter")
+                box.press("Tab")
+                expect(box).to_have_value(expected)
             page.get_by_role("button", name="Sınırları kaydet").click()
             _wait_idle(page)
             old = page.locator(".month-bar-title:visible").inner_text()
