@@ -4,9 +4,14 @@
 
 ## Buradan devam et
 
-İlk açık iş **2, Simülasyon adını Liste oluştur olarak değiştirip Sıfırla işlemini ikincil menüye taşıma**. Önce bu sayfayı, README ve CLAUDE.md içindeki korunan davranışları oku. GitHub'da açık PR'ları, dalın son commit'ini ve son test sonuçlarını kontrol et. Aynı değişikliği iki kez uygulama. Kutular uygulama ve ilgili testler birlikte tamamlanınca işaretlenir. Birleştirme ve canlı kontrol için PR bağlantısını ve GitHub Actions sonucunu esas al. Her PR'da bu notu yapılanlar, test komutu, kalan riskler ve bir sonraki adımla güncelle.
+İlk açık iş **2B, gelişmiş ayrıntılar, yedek ve Excel ayrımı, isteğe bağlı uzman birleştirme**. Önce bu sayfayı, README ve CLAUDE.md içindeki korunan davranışları oku. GitHub'da açık PR'ları, dalın son commit'ini ve son test sonuçlarını kontrol et. Aynı değişikliği iki kez uygulama. Kutular uygulama ve ilgili testler birlikte tamamlanınca işaretlenir. Birleştirme ve canlı kontrol için PR bağlantısını ve GitHub Actions sonucunu esas al. Her PR'da bu notu yapılanlar, test komutu, kalan riskler ve bir sonraki adımla güncelle.
 
-## Son çalışma · 1E
+## Son çalışma · 2A
+
+- Tablo → Liste oluştur. Aynı algoritma ve eski kayıt anahtarları kullanılır. Diğer → Sıfırla seçimi henüz veri silmez. Onay ayla sınırlıdır. Yalnız nöbetleri sil veya Tercih ve izinleri de sil seçenekleri geri alınabilir.
+- `python -m pytest -q test_liste_islemleri.py test_browser_nobet.py::test_liste_islemleri_mobil_ve_masaustu test_browser_nobet.py::test_gecmis_ay_kilitli_acilip_tekrar_kilitlenir test_nobet.py::TestFullAppRender test_nobet.py::TestEksikSimulasyonHaberi`. Tarayıcı testi 390 ve 1600 piksel genişlikleri kullanır. [2A test ve birleştirme durumu](https://github.com/gastrox99/nobeting/pulls?q=is%3Apr+head%3Acodex%2Fliste-islemleri-2a).
+
+## Önceki çalışma · [1E](https://github.com/gastrox99/nobeting/pull/272)
 
 - Takvim → 👥 ve eksik nöbet satırlarında izin, müsait olmama, izin çevresi, dönem ve ay geçişi dinlenmesi ayrılır. Esnek hedefler uygun kişiler listesinden kimseyi çıkarmaz. Yalnız adayın eklenmesiyle artacak sapmalar gösterilir. Analiz → Nöbet farkını açıkla bölümünde kişisel sınırla çakışan günler ve mevcut sapmalar sayılır. Bunlar son çizelge üzerinden yapılan hesaplar, algoritmanın karar anı kaydı tutulmuyor.
 - Chromium'da aynı kişiye sıfır cuma ve esnek ikinci yarı seçip ay değiştiren test eklendi. Çalıştırmak için `python -m pytest -q test_browser_nobet.py::test_kisisel_kurallar_ay_degisiminde_korunur`. Diğer testler için `python -m pytest -q test_kural_etkisi.py test_kisisel_sinirlar.py test_yil.py test_izin_araligi.py test_onkontrol.py test_tarihli_yer.py test_esnek.py test_nobet.py::TestFullAppRender test_nobet.py::TestMissingDayExplanation test_nobet.py::TestUiCleanup`. [1E test ve birleştirme kaydı](https://github.com/gastrox99/nobeting/pulls?q=is%3Apr+head%3Acodex%2Fkural-etkisi-1e).
@@ -50,7 +55,7 @@
 
 ### 2. Arayüz ve tekrarlar
 
-- [ ] Simülasyon adını Liste oluştur yap. Sıfırla işlemini ikincil menüye al, geri almayı koru. Mobil ve masaüstünde kontrol et.
+- [x] 2A. Simülasyon adını Liste oluştur yap. Sıfırla işlemini ikincil menüye al, geri almayı koru. Mobil ve masaüstünde kontrol et.
 - [ ] Eşleşme matrisi, teknik kayıtlar ve katsayı ayrıntılarını ilgili gelişmiş bölümlere taşı. Yedek ve Excel yüklemeyi ayır. Uzman birleştirmeyi isteğe bağlı yap.
 - [ ] Tekrarlanan bilgileri ve emojileri azalt. Uyarıları tek yerde, önem sırasıyla ve ilgili işleme bağlantıyla göster. Yayın engelleri görünür kalsın.
 

@@ -120,7 +120,7 @@ def test_uygulama_uretim_ve_yayin_engeli():
         at.session_state["yil_val"], at.session_state["ay_val"] = 2027, 1
         at.session_state["work_rules"] = {"Ali": rule}
         at.run()
-        next(b for b in at.button if b.label == "⚡ Simülasyon").click().run()
+        next(b for b in at.button if b.label == "Liste oluştur").click().run()
         assert not at.exception
         frame = at.session_state["schedule_bool"]
         assert (frame.sum() == 2).all()
@@ -129,7 +129,7 @@ def test_uygulama_uretim_ve_yayin_engeli():
         at.run()
         assert any("cuma nöbeti" in w.value for w in at.warning)
         assert at.button(key="listeyi_yayinla").disabled
-        next(b for b in at.button if b.label == "⚡ Simülasyon").click().run()
+        next(b for b in at.button if b.label == "Liste oluştur").click().run()
         assert not at.exception and at.session_state["schedule_bool"].equals(frame)
 
 

@@ -266,7 +266,7 @@ def test_cakisan_ayda_ay_degistirmek_once_uyarir():
         at.session_state["storage_init"] = {}
         at.session_state["yil_val"], at.session_state["ay_val"] = 2026, 10
         at.run()
-        next(b for b in at.button if b.label == "⚡ Simülasyon").click()
+        next(b for b in at.button if b.label == "Liste oluştur").click()
         at.run()
         assert [e.value for e in at.exception] == []
         assert at.session_state["autosave_conflict_period"] == (2026, 10)

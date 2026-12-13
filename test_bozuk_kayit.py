@@ -387,7 +387,7 @@ def _session():
 
 
 def _simulate(at):
-    next(b for b in at.button if b.label == "⚡ Simülasyon").click()
+    next(b for b in at.button if b.label == "Liste oluştur").click()
     at.run()
     assert [e.value for e in at.exception] == []
 

@@ -346,7 +346,7 @@ def test_simulasyon_takvim_ve_analiz_karanlik_modda_hatasiz(app_url):
         browser, page = _open_app(playwright, app_url, "Sim Ali, Sim Ayşe, Sim Can, Sim Deniz, Sim Ece",
                                   color_scheme="dark")
         try:
-            page.get_by_role("button", name="⚡ Simülasyon").click()
+            page.get_by_role("button", name="Liste oluştur").click()
             _wait_idle(page)
             _no_exception(page)
             page.get_by_role("tab", name="Takvim").click()
@@ -506,6 +506,7 @@ def test_gecmis_ay_kilitli_acilip_tekrar_kilitlenir(app_url):
                 _wait_idle(page)
             expect(page.get_by_role("button", name="🔓 Kilidi aç")).to_be_visible()
             expect(page.get_by_text("Bu ay kilitli", exact=False).first).to_be_visible()
+            expect(page.locator(".st-key-grid-actions")).not_to_be_visible()
             page.get_by_role("button", name="🔓 Kilidi aç").click()
             _wait_idle(page)
             expect(page.get_by_role("button", name="🔒 Kilitle")).to_be_visible()
@@ -607,7 +608,7 @@ def test_yasak_ikili_capraz_tablodan_ve_limit_ekip_tablosundan_girilir(app_url):
             page.get_by_role("button", name="Aynı kişi (adı düzeltildi)").click()
             _wait_idle(page, 1.5)
             expect(_pair_checkbox(page, "Ayar Alican", "Ayar Ayşe")[0]).to_be_checked()
-            page.get_by_role("button", name="⚡ Simülasyon").click()
+            page.get_by_role("button", name="Liste oluştur").click()
             _wait_idle(page)
             _no_exception(page)
             # Yasak ikili ve limit hiçbir uyarı olmadan uygulanır.
@@ -624,7 +625,7 @@ def test_iyilestir_dugmesi_listeyi_iyilestirir_ve_geri_alinir(app_url):
             improve = page.get_by_role("button", name="✨ İyileştir")
             # Boş listede iyileştirilecek bir şey yok.
             expect(improve).to_be_disabled()
-            page.get_by_role("button", name="⚡ Simülasyon").click()
+            page.get_by_role("button", name="Liste oluştur").click()
             _wait_idle(page)
             expect(improve).to_be_enabled()
             improve.click()
@@ -853,6 +854,41 @@ def test_kisisel_kurallar_ay_degisiminde_korunur(app_url):
                 page.keyboard.press("Escape")
                 expect(dialog).not_to_be_visible()
                 _wait_idle(page, 1.0)
+            _no_exception(page)
+        finally:
+            browser.close()
+
+
+def test_liste_islemleri_mobil_ve_masaustu(app_url):
+    with sync_playwright() as playwright:
+        browser, page = _open_app(playwright, app_url, "Test Ali, Test Ece")
+        try:
+            day = _day_button(page, "Test Ali", 0)
+            day.click()
+            expect(day).to_have_text("✓")
+            for width in (1600, 390):
+                page.set_viewport_size({"width": width, "height": 844})
+                bar = page.locator(".st-key-grid-actions")
+                create = bar.get_by_role("button", name="Liste oluştur", exact=True)
+                menu = bar.get_by_role("button", name="Diğer")
+                reset = page.get_by_role("button", name="Sıfırla", exact=True)
+                expect(create).to_be_visible()
+                expect(reset).not_to_be_visible()
+                for button in (create, menu):
+                    box = button.bounding_box()
+                    assert 0 <= box["x"] and box["x"] + box["width"] <= width + 1
+                menu.click()
+                reset.click()
+                expect(day).to_have_text("✓")
+                if width == 1600:
+                    page.get_by_role("button", name="Vazgeç", exact=True).click()
+                    expect(menu).to_be_visible()
+                    expect(day).to_have_text("✓")
+                else:
+                    page.get_by_role("button", name="Yalnız nöbetleri sil").click()
+                    expect(day).to_have_text("·", timeout=15000)
+                    bar.get_by_role("button", name="↩️ Geri").click()
+                    expect(day).to_have_text("✓", timeout=15000)
             _no_exception(page)
         finally:
             browser.close()

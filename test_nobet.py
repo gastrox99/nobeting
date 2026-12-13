@@ -3985,14 +3985,14 @@ class TestFullAppRender(unittest.TestCase):
             self.assertTrue(any(b.label.startswith("🤖") for b in at.tabs[2].button))
             self.assertTrue(any(e.label.startswith("💾 Yedek") for e in at.expander))
             steps = [
-                lambda: next(b for b in at.button if b.label == "⚡ Simülasyon").click(),
+                lambda: next(b for b in at.button if b.label == "Liste oluştur").click(),
                 lambda: at.session_state.__setitem__("cal_person_filter", ["Ali"]),
                 lambda: next(b for b in at.button if b.label.startswith("🤖")).click(),
                 lambda: next(b for b in at.button if b.label == "↩️ Geri").click(),
                 lambda: at.radio(key="mode_radio").set_value("✏️ Nöbet Ata/Kaldır"),
                 lambda: next(b for b in at.button if b.key == "cal_swap_3").click(),
                 lambda: next(b for b in at.button if b.key == "cal_uygun_3").click(),
-                lambda: next(b for b in at.button if b.label == "🔄 Sıfırla").click(),
+                lambda: next(b for b in at.button if b.label == "Sıfırla").click(),
             ]
             for step in steps:
                 step()
@@ -4022,10 +4022,10 @@ class TestEksikSimulasyonHaberi(unittest.TestCase):
             at.session_state["storage_init"] = {}
             at.session_state["yil_val"], at.session_state["ay_val"] = 2026, 10
             at.run()
-            next(b for b in at.button if b.label == "⚡ Simülasyon").click()
+            next(b for b in at.button if b.label == "Liste oluştur").click()
             at.run()
             self.assertEqual([e.value for e in at.exception], [])
-            self.assertTrue(any("Simülasyon eksik kaldı" in t.value for t in at.toast))
+            self.assertTrue(any("Liste eksik kaldı" in t.value for t in at.toast))
             self.assertTrue(any("Olası neden:" in w.value for w in at.warning))
         import streamlit
         streamlit.cache_resource.clear()
@@ -4078,7 +4078,7 @@ class TestSimulasyonSonrasiModHaberi(unittest.TestCase):
             at.session_state["storage_init"] = {}
             at.session_state["yil_val"], at.session_state["ay_val"] = 2026, 10
             at.run()
-            next(b for b in at.button if b.label == "⚡ Simülasyon").click()
+            next(b for b in at.button if b.label == "Liste oluştur").click()
             at.run()
             self.assertEqual([e.value for e in at.exception], [])
             self.assertTrue(any("Nöbet Ata/Kaldır'a geçti" in t.value for t in at.toast))

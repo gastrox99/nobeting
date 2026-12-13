@@ -75,7 +75,7 @@ def test_esnek_hedef_yayin_engeli_degil():
                        team="Ali, Ayşe, Can, Deniz, Ece, Fırat, Banu, Arda")
     try:
         at.run()
-        next(b for b in at.button if b.label == "⚡ Simülasyon").click().run()
+        next(b for b in at.button if b.label == "Liste oluştur").click().run()
         frame = at.session_state["schedule_bool"]
         at.session_state["work_rules"] = {p: {"soft_half": 1} for p in frame.index}
         at.run()

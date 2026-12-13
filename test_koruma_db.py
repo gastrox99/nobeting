@@ -279,7 +279,7 @@ def _app(save_schedule, load_schedule=None, load_app_settings=None, save_app_set
 
 def _simulate(at):
     at.run()
-    next(b for b in at.button if b.label == "⚡ Simülasyon").click()
+    next(b for b in at.button if b.label == "Liste oluştur").click()
     at.run()
     assert [e.value for e in at.exception] == []
 

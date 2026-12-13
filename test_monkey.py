@@ -382,7 +382,7 @@ def run_round(page, rnd, seed, plan=None):
 
     def act_sim():
         history.append("simülasyon")
-        page.get_by_role("button", name="⚡ Simülasyon").click()
+        page.get_by_role("button", name="Liste oluştur").click()
         wait_idle(page, limit=90)
         if page.get_by_role("button", name="Eksik sonuçla devam et").count():
             choice = rnd.choice(["Eksik sonuçla devam et", "Mevcut çizelgeyi koru"])
@@ -501,13 +501,14 @@ def run_round(page, rnd, seed, plan=None):
 
     def act_reset():
         history.append("sıfırla")
-        page.get_by_role("button", name="🔄 Sıfırla").click()
+        page.locator(".st-key-grid-actions").get_by_role("button", name="Diğer").click()
+        page.get_by_role("button", name="Sıfırla", exact=True).click()
         wait_idle(page)
         r = rnd.random()
         if r < 0.35:
-            page.get_by_role("button", name="🧹 Yalnız nöbetleri sil").click()
+            page.get_by_role("button", name="Yalnız nöbetleri sil").click()
         elif r < 0.7:
-            page.get_by_role("button", name="🗑️ Tercih ve izinleri de sil").click()
+            page.get_by_role("button", name="Tercih ve izinleri de sil").click()
         else:
             page.get_by_role("button", name="Vazgeç").click()
 

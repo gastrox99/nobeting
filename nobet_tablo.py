@@ -244,6 +244,7 @@ def _render_palette(color_info):
 def render_grid_tab(isimler, sutunlar, gun_detaylari, yil, ay, today_date, ui,
                     person_colors, conflict_cells, queue_assignment_warnings):
     if st.session_state.get("ay_kilitli"):
+        st.session_state.reset_pending = False
         st.info("🔒 Bu ay kilitli; yalnızca görüntülenir. Değiştirmek için ayın üstündeki 🔓 düğmesiyle kilidi açın.")
         st.dataframe(st.session_state.schedule_bool.replace({True: "●", False: ""}), width="stretch")
         return
@@ -281,15 +282,16 @@ def render_grid_tab(isimler, sutunlar, gun_detaylari, yil, ay, today_date, ui,
                        "Müsait Değil: nöbet yazılmaz, mesaiden düşmez.")
         else:
             st.caption("Hücreye dokununca nöbet eklenir ya da kalkar. Elle eklenen nöbetler "
-                       "(sarı çerçeve) simülasyonda korunur.")
+                       "(sarı çerçeve) yeni liste oluştururken korunur.")
         st.caption("İsmin altındaki rozet: toplam nöbet · HS (hafta sonu/tatil) nöbeti.")
 
-    # Quick actions row
-    # Simülasyon/İyileştir geniş, Sıfırla/Geri/İleri dar; telefonda iki satıra
-    # sığar (CSS: .st-key-grid-actions).
+    # Onayı açıldığı ayla sınırla. Ay değişince eski onay kullanılamaz.
+    pending = st.session_state.get("reset_pending") == (yil, ay)
+    if not pending:
+        st.session_state.reset_pending = False
     action_cols = st.container(key="grid-actions").columns([2, 2, 1, 1, 1])
     with action_cols[0]:
-        if st.button("⚡ Simülasyon", type="primary", width="stretch"):
+        if st.button("Liste oluştur", type="primary", width="stretch"):
             st.session_state.run_simulation = True
     with action_cols[1]:
         if st.button(
@@ -301,50 +303,46 @@ def render_grid_tab(isimler, sutunlar, gun_detaylari, yil, ay, today_date, ui,
         ):
             st.session_state.run_improve = True
     with action_cols[2]:
-        if st.button("🔄 Sıfırla", width="stretch"):
-            st.session_state.reset_pending = True
-            st.rerun()
-    with action_cols[3]:
         if st.button("↩️ Geri", width="stretch", disabled=len(st.session_state.undo_history)==0):
             _snap = undo_history_state(st.session_state, current_state_snapshot())
             if _snap is not None:
                 restore_snapshot(_snap, sutunlar, gun_detaylari)
                 st.rerun()
-    with action_cols[4]:
+    with action_cols[3]:
         if st.button("↪️ İleri", width="stretch", disabled=len(st.session_state.redo_history)==0):
             _snap = redo_history_state(st.session_state, current_state_snapshot())
             if _snap is not None:
                 restore_snapshot(_snap, sutunlar, gun_detaylari)
                 st.rerun()
 
-    if st.session_state.get("reset_pending", False):
-        # Çoğu zaman istenen, izinler kalırken nöbetleri yeniden dağıtmaktır.
-        st.warning("⚠️ Neyi silmek istiyorsunuz? Geri ile geri alınabilir.")
-        _reset_cols = st.columns(3)
-        with _reset_cols[0]:
-            if st.button("🧹 Yalnız nöbetleri sil", type="primary", width="stretch"):
-                save_undo_state()
-                st.session_state.schedule_bool = pd.DataFrame(False, index=isimler, columns=sutunlar)
-                st.session_state.locked_cells = set()
-                st.session_state.cached_rows_liste = None
-                st.session_state.should_regenerate_assignments = True
-                st.session_state.reset_pending = False
-                st.rerun()
-        with _reset_cols[1]:
-            if st.button("🗑️ Tercih ve izinleri de sil", width="stretch"):
-                save_undo_state()
-                st.session_state.pref_df = pd.DataFrame(0, index=isimler, columns=sutunlar)
-                st.session_state.schedule_bool = pd.DataFrame(False, index=isimler, columns=sutunlar)
-                st.session_state.locked_cells = set()
-                st.session_state.hidden_people = {}
-                st.session_state.cached_rows_liste = None
-                st.session_state.should_regenerate_assignments = True
-                st.session_state.reset_pending = False
-                st.rerun()
-        with _reset_cols[2]:
+    with action_cols[4]:
+        if pending:
             if st.button("Vazgeç", width="stretch"):
                 st.session_state.reset_pending = False
                 st.rerun()
+        else:
+            with st.popover("Diğer", width="stretch"):
+                if st.button("Sıfırla", width="stretch"):
+                    st.session_state.reset_pending = (yil, ay)
+                    st.rerun()
+
+    if pending:
+        st.warning(f"{ay:02}/{yil} taslağında neleri silmek istiyorsunuz? "
+                   "Nöbet kilitleri de kalkar. Geri ile işlemi geri alabilirsiniz.")
+        left, right = st.columns(2)
+        shifts = left.button("Yalnız nöbetleri sil", width="stretch")
+        all_data = right.button("Tercih ve izinleri de sil", width="stretch")
+        if shifts or all_data:
+            save_undo_state()
+            if all_data:
+                st.session_state.pref_df = pd.DataFrame(0, index=isimler, columns=sutunlar)
+                st.session_state.hidden_people = {}
+            st.session_state.schedule_bool = pd.DataFrame(False, index=isimler, columns=sutunlar)
+            st.session_state.locked_cells = set()
+            st.session_state.cached_rows_liste = None
+            st.session_state.should_regenerate_assignments = True
+            st.session_state.reset_pending = False
+            st.rerun()
 
     if st.session_state.edit_mode == "tercih":
         _render_quick_entry(isimler, sutunlar, gun_detaylari)

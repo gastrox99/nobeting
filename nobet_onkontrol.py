@@ -58,7 +58,7 @@ def render_precheck(df_unwanted, columns, kisi_sayisi, min_bosluk, person_limits
     warnings.extend(rule_conflicts(df_unwanted, columns, kisi_sayisi, min_bosluk, person_limits or {},
                                    gun_detaylari, pairs, previous or {}))
     if warnings:
-        st.warning("🔎 Ön kontrol (olası sorunlar; simülasyon çalıştırmadan görünür):\n\n"
+        st.warning("Liste oluşturmadan önce kontrol edin\n\n"
                    + "\n\n".join(f"- {md_kacis(w)}" for w in warnings[:8]))
         if len(warnings) > 8:
             with st.expander("Diğer ön kontrol uyarıları"):
@@ -247,10 +247,10 @@ def monthly_guide(year, month, pending, warnings, assigned, required, errors, pu
             if warnings:
                 st.caption(f"{len(warnings)} olası engel var. Ön kontroldeki günleri ve kişi limitlerini inceleyin.")
             else:
-                st.caption("Ön kontrolde belirgin çakışma yok. Simülasyonla kuralların birlikte sağlandığını kontrol edin.")
+                st.caption("Ön kontrolde belirgin çakışma yok. Liste oluşturup tüm kuralları birlikte kontrol edin.")
         elif choice == steps[2]:
             st.write(f"{assigned}/{required} atama")
-            st.caption("Simülasyon ile başlayın." if not assigned else
+            st.caption("Tablo sekmesinde “Liste oluştur” düğmesine basın." if not assigned else
                        "Tablo ve görev yerlerini kontrol edin. Eksikler için aşağıdan En az değişiklikle onar aracını seçin.")
         elif not online:
             st.warning("Yayın için veritabanı bağlantısı gerekli.")
