@@ -8,6 +8,8 @@
 
 ## Son çalışma · 2C
 
+- [2B](https://github.com/gastrox99/nobeting/pull/274) ve [2C](https://github.com/gastrox99/nobeting/pull/275) ana dala alındı. 2C sonrası mobil ve masaüstü testi, hücre değişiminde eski ve yeni bağlantıyı aynı anda gördü. Test, sayfanın yeniden çizilmesini bekleyip bağlantının tek olduğunu, adresini ve tıklama sonucunu denetler. Uygulama davranışı değişmedi.
+
 - Taslak kontrolleri tek bölümde. Önce yayın engelleri, ardından ön kontrol ve esnek sapmalar görünür. Eksik gün gerekçeleri açılabilir. Paylaş menüsü bu bölüme, bölüm de listeye ve ayarlara bağlanır. Kalıcı kayıt ve veri kaybı uyarıları işlem yanında kalır.
 - Boş görev yerleri eksik nöbetle aynı uyarıyı verir. Atanan kişi ile görev satırı gerçekten farklıysa ek engel korunur. Yayın engellerinin tümü `render_toolbar` tarafından kontrol edilir. `render_checks` sadece gösterim içindir.
 - `python -m pytest -q test_liste_kontrol.py test_esnek.py test_kisisel_sinirlar.py test_aylik_rehber.py test_onkontrol.py test_nobet.py::TestFullAppRender test_nobet.py::TestEksikSimulasyonHaberi test_yayin.py test_tarihli_yer.py test_browser_nobet.py::test_liste_islemleri_mobil_ve_masaustu`. [2C test ve birleştirme kaydı](https://github.com/gastrox99/nobeting/pulls?q=is%3Apr+head%3Acodex%2Fliste-kontrol-2c).
