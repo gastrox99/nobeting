@@ -1172,6 +1172,8 @@ def load_auto_saved_assignments(periods, owner="", include_preferences=False, pu
             pref_column = f""", s.pref_json, {_SCHEDULE_CONTENT_EXPR} AS digest,
                 (SELECT p.snapshot->'data_rows' FROM published_months p
                  WHERE p.owner=s.owner AND p.year=s.year AND p.month=s.month) AS published_cells,
+                (SELECT p.snapshot->>'pref_json' FROM published_months p
+                 WHERE p.owner=s.owner AND p.year=s.year AND p.month=s.month) AS published_preferences,
                 (SELECT md5(p.snapshot::text) FROM published_months p
                  WHERE p.owner=s.owner AND p.year=s.year AND p.month=s.month) AS public_digest""" if include_preferences else ""
             cur.execute(f'''
@@ -1200,6 +1202,7 @@ def load_auto_saved_assignments(periods, owner="", include_preferences=False, pu
             team = [m.strip() for m in str(row['team_members'] or '').split(',') if m.strip()]
         versions[period] = {"version": "h:" + str(row.get("digest", "")),
                             "public_digest": row.get("public_digest"),
+                            "published_preferences": row.get("published_preferences"),
                             "published_cells": [(p,c) for p,c,b in row.get("published_cells") or [] if b]}
         teams[period] = [str(member) for member in team] if isinstance(team, list) else []
         cells[period] = [(person, day_col) for person, day_col in row['cells'] or []]

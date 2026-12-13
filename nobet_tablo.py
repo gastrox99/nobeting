@@ -732,6 +732,7 @@ def _personal_panel(team, details):
                "Cuma sınırına resmî tatiller de dahildir. Ekip dinlenme süresi azaltılamaz.")
     rows = [{"Kişi": p, "En çok cuma": str(rules[p].get("max_fridays", "—")),
              "Boş hafta sonu": rules[p].get("free_weekends", 0),
+             "İzin öncesi": rules[p].get("before_leave", 0), "İzin sonrası": rules[p].get("after_leave", 0),
              "Dinlenme (gün)": str(rules[p].get("rest_days", "Ekip"))} for p in team if p in rules]
     if rows:
         st.dataframe(pd.DataFrame(rows), hide_index=True)
@@ -743,6 +744,10 @@ def _personal_panel(team, details):
         free = st.selectbox("Ayda en az boş hafta sonu", list(range(6)), index=rule.get("free_weekends", 0))
         rest = st.selectbox("En az tam dinlenme günü", ["Ekip kuralı", *range(1, 8)],
                             index=rule.get("rest_days", 0))
+        st.caption("İzin çevresindeki nöbetsiz takvim günleri izin veya mesai sayısını değiştirmez. "
+                   "Müsait değil işaretleri bu süreyi başlatmaz. 0 seçerek kapatabilirsiniz.")
+        before = st.selectbox("İzin öncesi nöbetsiz gün", list(range(8)), index=rule.get("before_leave", 0))
+        after = st.selectbox("İzin sonrası nöbetsiz gün", list(range(8)), index=rule.get("after_leave", 0))
         save = st.form_submit_button("Sınırları kaydet")
         clear = st.form_submit_button("Bu kişinin sınırlarını kaldır")
     if save or clear:
@@ -754,6 +759,10 @@ def _personal_panel(team, details):
             values["free_weekends"] = free
         if isinstance(rest, int):
             values["rest_days"] = rest
+        if before:
+            values["before_leave"] = before
+        if after:
+            values["after_leave"] = after
         if values and not clear:
             updated[p] = values
         else:
