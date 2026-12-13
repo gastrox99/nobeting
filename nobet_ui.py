@@ -162,7 +162,7 @@ for _attempt in range(2):
             MISSING_DAY_FREE_LABEL,
             format_missing_day_reason,
             synchronize_changed_role_rows,
-            active_fixed_roles,
+            active_fixed_roles, dated_places, fit_place_row, place_errors, place_capacity_issues,
             apply_fixed_roles,
             distribute_roles,
             fixed_role_conflicts,
@@ -204,7 +204,7 @@ from nobet_onkontrol import (
     onkontrol_uyarilari,
     render_precheck, monthly_guide,
 )
-from nobet_ekip import adopt_period_records, ekip_kalan_ozeti, constraints_for_period, rename_in_other_periods, render_team_table, render_pair_matrix, render_fixed_roles
+from nobet_ekip import adopt_period_records, ekip_kalan_ozeti, constraints_for_period, rename_in_other_periods, render_team_table, render_pair_matrix, render_fixed_roles, render_place_rules
 from nobet_talepler import (
     finish_approved_requests, pending_count, render_pending_badge, render_request_status, render_team_requests,
 )
@@ -965,6 +965,7 @@ with (_settings_panel.container(key="ayarlar-icerik") if settings_expanded else 
             render_pair_matrix(isimler, "birlikte")
         with _sabit_col:
             render_fixed_roles(isimler, role_names)
+        render_place_rules(isimler, st.session_state.rol_gruplari, yil, ay)
     elif _settings_closing:
         render_pair_matrix(isimler, draw=False)
         render_pair_matrix(isimler, "birlikte", draw=False)
@@ -1679,6 +1680,10 @@ history_holiday = (
 )
 
 # --- ÇAKIŞMA HÜCRELERİ (grid vurgulaması için önceden hesapla) ---
+_yer_gruplari = st.session_state.get("rol_gruplari")
+_fixed_roles = active_fixed_roles(st.session_state.get("fixed_roles"), isimler, role_names, _yer_gruplari)
+_day_places = dated_places(st.session_state.get("place_rules"), yil, ay, isimler, _yer_gruplari, _fixed_roles)
+st.session_state.day_places = _day_places
 _leave_cells, _leave_errors = leave_buffers(
     _work_rules, st.session_state.pref_df, gun_detaylari, _prev_ctx.get("adjacent_preferences", []),
     st.session_state.get("name_aliases"), prev_last_shift, st.session_state.next_month_first_shift)
@@ -1800,7 +1805,7 @@ def _missing_day_reasons(schedule, col):
         schedule, col, gun_detaylari, df_unwanted, min_bosluk,
         st.session_state.get("person_limits", {}),
         st.session_state.get("forbidden_pairs", []),
-        prev_last_shift,
+        prev_last_shift, _day_places, _yer_gruplari,
     )
 
 
@@ -1814,6 +1819,8 @@ def _simulation_context():
     return (
         yil, ay, tuple(isimler), tuple(sutunlar), kişi_sayısı, min_bosluk,
         schedule_fingerprint(df_unwanted), schedule_fingerprint(df_preferred),
+        tuple((d, p, tuple(sorted(places))) for d, choices in sorted(_day_places.items())
+              for p, places in sorted(choices.items())),
         tuple(sorted(st.session_state.forbidden_pairs)),
         tuple(sorted(st.session_state.get("together_pairs", set()))),
         tuple(sorted((p, tuple(sorted(limits.items())))
@@ -1845,7 +1852,7 @@ def _auto_improve(schedule):
         initial_last_shift=prev_last_shift, history_special=history_special,
         history_total=history_total, history_holiday=history_holiday,
         together_pairs=st.session_state.get("together_pairs", set()),
-        time_limit=AUTO_IMPROVE_SECONDS,
+        time_limit=AUTO_IMPROVE_SECONDS, allowed=_day_places, place_groups=_yer_gruplari,
     )
 
 
@@ -1902,10 +1909,11 @@ if sim_clicked:
         if _new_schedule is not None:
             with st.spinner("Eksik ya da toplam farkı için çözücü deneniyor..."):
                 _new_schedule, _auto_improved = _auto_improve(_new_schedule)
-        if _new_schedule is not None and _work_rules:
+        if _new_schedule is not None and (_work_rules or _day_places):
             from datetime import date as _date
             from nobet_planlama import solve
             _issues = _personal_issues(_new_schedule)
+            _issues.extend(place_capacity_issues(_new_schedule, gun_detaylari, _yer_gruplari, _day_places))
             if _issues or missing_shift_coverage(_new_schedule, sutunlar, kişi_sayısı):
                 # Preserve as much of the generated plan as possible, never relax a hard limit.
                 _groups = st.session_state.rol_gruplari
@@ -1916,7 +1924,7 @@ if sim_clicked:
                     limits=st.session_state.person_limits, pairs=st.session_state.forbidden_pairs,
                     previous=prev_last_shift, fixed=active_fixed_roles(
                         st.session_state.get("fixed_roles"), isimler, role_names, _groups),
-                    groups=_groups, today=_date.min, period=(yil, ay), history=history_total,
+                    groups=_groups, allowed=_day_places, today=_date.min, period=(yil, ay), history=history_total,
                     together=st.session_state.get("together_pairs", set()))
                 if _new_schedule is None:
                     st.error(_notice + " Mevcut çizelge korundu.")
@@ -1961,7 +1969,7 @@ if st.session_state.pop("run_improve", False):
             try:
                 _improved, _before, _after = improve_schedule(
                     st.session_state.schedule_bool, isimler, sutunlar, df_unwanted, gun_detaylari,
-                    min_bosluk, kişi_sayısı,
+                    min_bosluk, kişi_sayısı, allowed=_day_places, place_groups=_yer_gruplari,
                     forbidden_pairs=st.session_state.forbidden_pairs,
                     person_limits=st.session_state.get('person_limits', {}),
                     df_preferred=df_preferred,
@@ -2122,6 +2130,15 @@ limit_msg = build_limit_violation_messages(
 )
 
 limit_msg.extend(_personal_issues(edited_df))
+limit_msg.extend(place_capacity_issues(edited_df, gun_detaylari, _yer_gruplari, _day_places))
+_no_place = {}
+for _day, _choices in _day_places.items():
+    for _name, _places in _choices.items():
+        if not _places:
+            _no_place.setdefault(_name, []).append(_day)
+for _name, _days in _no_place.items():
+    st.warning(f"{_name} için {', '.join(map(str, _days))}. günlerde ortak görev yeri yok. "
+               "Bu günlerde atanamaz. Sabit ve tarihli görev yerlerini kontrol edin.")
 
 # Giriş doğrulama uyarıları (yasak çift / limit — bilinmeyen isimler)
 _fp_unk = st.session_state.get('fp_unknown_names', [])
@@ -2131,8 +2148,6 @@ if _fp_unk:
     input_warn_msg.append(f"⚠️ Yasak çiftte ekip dışı isim(ler): **{', '.join(_fp_unk)}** — bu kısıtlama etkisiz.")
 if _lim_unk:
     input_warn_msg.append(f"⚠️ Kişisel limitte ekip dışı isim(ler): **{', '.join(_lim_unk)}** — bu limit etkisiz.")
-_yer_gruplari = st.session_state.get("rol_gruplari")
-_fixed_roles = active_fixed_roles(st.session_state.get("fixed_roles"), isimler, role_names, _yer_gruplari)
 for _col, _role, _people in fixed_role_conflicts(edited_df, sutunlar, _fixed_roles, _yer_gruplari):
     input_warn_msg.append(
         f"📌 {gun_detaylari[_col]['day_num']}. gün: **{', '.join(_people)}** hepsi {_role} görevine sabit; "
@@ -2164,11 +2179,13 @@ else:
 # --- VERİ HAZIRLIĞI ---
 # Only regenerate assignments when AI button is clicked, not on manual edits.
 # Rol isimleri/sırası da satır yapısının parçasıdır.
+_refit = set(changed_schedule_columns(st.session_state.get("cached_role_schedule"), edited_df)) if _day_places else set()
 _cache_key = (yil, ay, tuple(isimler), tuple(sutunlar), tuple(role_names))
 if (st.session_state.should_regenerate_assignments
         or st.session_state.cached_rows_liste is None
         or st.session_state.get('cached_key') != _cache_key):
     # Sabit görev yeri olan kişi kendi görevine yerleşir (Ayarlar > Görev yerleri).
+    _refit = set(sutunlar)
     rows_liste, _ = distribute_roles(
         [gun_detaylari[col]['full_date'] for col in sutunlar],
         [edited_df.index[edited_df[col]].tolist() for col in sutunlar],
@@ -2210,8 +2227,39 @@ else:
     if st.session_state.pop("fixed_roles_changed", False):
         # Sabit görev yeri değişince bu ayın satırları yeni kurala göre düzenlenir;
         # açılan eski aylar ise olduğu gibi kalır.
+        _refit = set(sutunlar)
         rows_liste = [apply_fixed_roles(row, role_names, _fixed_roles, _yer_gruplari) for row in rows_liste]
         st.session_state.cached_rows_liste = rows_liste
+
+# Reconcile generated or edited days only. Existing drafts need explicit approval.
+_place_errors = []
+_corrections = {}
+if _day_places:
+    rows_liste = list(rows_liste)
+    for _i, (_col, _row) in enumerate(zip(sutunlar, rows_liste)):
+        _day = gun_detaylari[_col]["day_num"]
+        _choices = _day_places.get(_day)
+        _errors = place_errors(_row, _yer_gruplari, _choices, _day)
+        if not _errors:
+            continue
+        _fit = fit_place_row(_row, _yer_gruplari, _choices)
+        if _fit is not None and _col in _refit:
+            rows_liste[_i] = _fit
+            continue
+        _place_errors.extend(_errors)
+        if _fit is not None:
+            _corrections[_i] = _fit
+    st.session_state.cached_rows_liste = rows_liste
+    if _place_errors:
+        st.error("Görev yeri kısıtları nedeniyle yayın durduruldu.")
+        st.text("\n".join(_place_errors))
+    if _corrections:
+        with st.expander("Önerilen görev yerlerini incele"):
+            st.dataframe(list(_corrections.values()), hide_index=True)
+            if st.button(f"{len(_corrections)} günün görev yerlerini düzelt", disabled=bool(st.session_state.get("ay_kilitli"))):
+                save_undo_state()
+                st.session_state.cached_rows_liste = [_corrections.get(i, row) for i, row in enumerate(rows_liste)]
+                st.rerun()
 
 # Görev sayısından fazla atanan kişiler listelerde "Ek 1", "Ek 2" sütununda görünür.
 liste_rows, liste_roles = add_overflow_roles(rows_liste, role_names, edited_df, sutunlar)
@@ -2401,7 +2449,7 @@ _publication_errors = render_toolbar(df_liste, df_stats_load, df_stats_finance, 
                gruplar=st.session_state.rol_gruplari,
                pay_context=None if st.session_state.get("ucret_gizli") else
                (gun_detaylari, gunluk_mesai, saat_ucretleri_secili, resmi_tatil_gunleri),
-               publish_errors=(max_person_msg + min_person_msg + conflict_msg + forbidden_msg + violations
+               publish_errors=(_place_errors + max_person_msg + min_person_msg + conflict_msg + forbidden_msg + violations
                                + limit_msg + input_warn_msg
                                + (["Liste boş."] if _schedule_empty else [])
                                + (["Komşu aylar okunamadı."] if "failed_at" in _prev_ctx else [])
@@ -2423,7 +2471,7 @@ with tab_tools:
                    details=gun_detaylari, blocked=df_unwanted, preferences=df_preferred,
                    gap=min_bosluk, count=kişi_sayısı, locks=_active_locks,
                    limits=st.session_state.person_limits, pairs=st.session_state.forbidden_pairs,
-                   previous=prev_last_shift, fixed=_fixed_roles, groups=st.session_state.rol_gruplari,
+                   previous=prev_last_shift, fixed=_fixed_roles, allowed=_day_places, groups=st.session_state.rol_gruplari,
                    today=today_date, period=(yil,ay), history=history_total,
                    together=st.session_state.get("together_pairs",set()))
     render_role_balance(isimler, role_names)
@@ -2464,7 +2512,8 @@ _uygun_sutun = next((c for c in sutunlar if gun_detaylari[c]["day_num"] == _uygu
 if _uygun_sutun is not None and _uygun_sutun in edited_df.columns:
     render_day_availability(
         _uygun_gun, _uygun_sutun, _uygun_sutun.split()[-1], edited_df, gun_detaylari, df_unwanted, min_bosluk,
-        st.session_state.get("person_limits", {}), st.session_state.get("forbidden_pairs", []), prev_last_shift)
+        st.session_state.get("person_limits", {}), st.session_state.get("forbidden_pairs", []), prev_last_shift,
+        _day_places, _yer_gruplari)
 finish_daily_snapshot(_daily_thread)
 
 _render_version_footer()

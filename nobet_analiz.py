@@ -232,7 +232,6 @@ def render_role_balance(isimler, role_names):
                  help="Nöbetçileri değiştirmeden yalnızca kimin hangi görev yerinde olduğunu "
                       "herkese eşit dağıtır."):
         if 'cached_rows_liste' in st.session_state and st.session_state.cached_rows_liste:
-            save_undo_state()
             rows_liste_to_redist = st.session_state.cached_rows_liste
             # Sabit görev yeri olanlar kendi görevinde kalır, diğerleri eşitlenir.
             new_rows_liste, _ = distribute_roles(
@@ -244,6 +243,15 @@ def render_role_balance(isimler, role_names):
                                    st.session_state.get("rol_gruplari")),
                 groups=st.session_state.get("rol_gruplari"),
             )
+            from nobet_core import fit_place_row
+            allowed = st.session_state.get("day_places", {})
+            for i, row in enumerate(new_rows_liste):
+                match = fit_place_row(row, st.session_state.get("rol_gruplari"), allowed.get(i + 1))
+                if match is None:
+                    st.error(f"{i+1}. gün için uygun görev dağılımı yok. Mevcut liste korundu.")
+                    return
+                new_rows_liste[i] = match
+            save_undo_state()
             st.session_state.cached_rows_liste = new_rows_liste
             # Nöbetçiler değişmez; çizelge yeniden kurulmaz (görev sayısından
             # fazla atanmış kişiler sessizce siliniyordu).

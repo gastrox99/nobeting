@@ -4,14 +4,20 @@
 
 ## Buradan devam et
 
-İlk açık iş **1C, tarih aralığına göre görev yeri kısıtlaması**. Önce bu sayfayı, README ve CLAUDE.md içindeki korunan davranışları oku. GitHub'da açık PR'ları, dalın son commit'ini ve son test sonuçlarını kontrol et. Aynı değişikliği iki kez uygulama. Kutular uygulama ve ilgili testler birlikte tamamlanınca işaretlenir. Birleştirme ve canlı kontrol için PR bağlantısını ve GitHub Actions sonucunu esas al. Her PR'da bu notu yapılanlar, test komutu, kalan riskler ve bir sonraki adımla güncelle.
+İlk açık iş **1D, ayın ilk veya ikinci yarısı tercihi ve zorunlu / esnek hedefler**. Önce bu sayfayı, README ve CLAUDE.md içindeki korunan davranışları oku. GitHub'da açık PR'ları, dalın son commit'ini ve son test sonuçlarını kontrol et. Aynı değişikliği iki kez uygulama. Kutular uygulama ve ilgili testler birlikte tamamlanınca işaretlenir. Birleştirme ve canlı kontrol için PR bağlantısını ve GitHub Actions sonucunu esas al. Her PR'da bu notu yapılanlar, test komutu, kalan riskler ve bir sonraki adımla güncelle.
 
-## Son çalışma · 1B
+## Son çalışma · 1C
+
+- Ayarlar → Tarihli görev yeri kısıtları. İki tarih de dahil. Kurallar kişi bazında `place_rules` alanında tutulur ve aylar arasında geçerlidir. Çakışan kısıtlarla sabit görev yerinin kesişimi alınır. Geçerli yer kalmazsa o kişi yalnız ilgili günlerde atanamaz. Kural eklemek yayımlanmış listeyi değiştirmez.
+- `nobet_core.dated_places` ve `fit_place_row` ile kişi ve yerleri eşleştir. `add_place_capacity` Planlama ve İyileştir için ortak kapasite kontrolüdür. Mevcut taslağın görev yerleri önizlemeden onayla düzeltilir. İhlal varsa takvimdeki değişim, Excel aktarımı ve yayın durur.
+- 96 yerel test geçti. `python -m pytest -q test_tarihli_yer.py test_planlama.py test_nobet.py::TestFullAppRender test_kisisel_sinirlar.py test_tek_yer_gorunum.py test_excel_sisirme.py test_onkontrol.py test_sabit_yer_bazli.py test_gorev_yeri_sayilari.py test_nobet.py::TestStaleModuleRecovery test_nobet.py::TestUiCleanup`. Ayrıca 1.200 küçük senaryoda eşleştirme tüm olasılıklar ile karşılaştırıldı. [1C CI ve birleştirme kaydı](https://github.com/gastrox99/nobeting/pulls?q=is%3Apr+head%3Acodex%2Ftarihli-yer-1c).
+- 1D için eski kişisel sınırların varsayılanı zorunlu kalmalı. `nobet_algoritma.add_work_constraints`, `work_rule_issues`, `nobet_planlama.solve`, `nobet_iyilestir.improve_schedule` ile son yayın mesajlarını birlikte ele al. Yumuşak hedefler yayın engeli olmamalı. İzin, ekip dinlenmesi ve birim kapasitesini asla esnetme.
+
+## Önceki çalışma · [1B](https://github.com/gastrox99/nobeting/pull/269)
 
 - Tablo → Tercih Belirle → Kişisel nöbet sınırları. İzin öncesi ve sonrası için ayrı ayrı 0–7 takvim günü belirlenebilir. 0 kapatır. Kural tüm aylara uygulanır. Ekip verileri değiştirilmeden yalnız atama uygunluğu hesaplanır.
 - `nobet_core.leave_buffers` ve `nobet_ui._load_previous_context` komşu ayların taslak ve yayımlanmış izinlerini birlikte değerlendirir. İzin kodu 3, müsait değil 4. İkinci kod ek nöbetsiz gün oluşturmaz. Komşu aydaki nöbetle çakışmada o ayın taslağını ve yayınını kontrol et.
 - Geçici PostgreSQL ile 68 yerel test geçti. `python -m pytest -q test_izin_araligi.py test_kisisel_sinirlar.py test_planlama.py test_koruma_db.py test_acilis_okumalari.py test_haftalik.py test_nobet.py::TestFullAppRender`. [1B test ve birleştirme kaydı](https://github.com/gastrox99/nobeting/pulls?q=is%3Apr+head%3Acodex%2Fizin-araligi-1b).
-- 1C başlangıcı: `nobet_core.distribute_roles`, `apply_fixed_roles`, `nobet_planlama.solve` ve `nobet_disa_aktar.render_toolbar` içindeki görev yeri kontrollerini birlikte incele. Atanacak kişi kümesinin o gün geçerli birim kapasitesine sığdığını doğrula. Birim seçimi, kişinin tüm gün engellenmesine dönüşmemeli. Sadece belirli tarihte etkin, çakışan ve ay sınırını aşan örnekler ekle.
 
 ## Önceki çalışma · [1A](https://github.com/gastrox99/nobeting/pull/268)
 
@@ -25,7 +31,7 @@
 
 - [x] 1A. Kişi bazında aylık cuma tavanı, tamamen boş hafta sonu alt sınırı ve asgari dinlenme. Kalıcı ayarlar, isim değişikliği, üretim, iyileştirme, üç plan, onarım, becayiş ve yayın kontrolü aynı kuralları kullanmalı. Kural yoksa önceki sonuçlar korunmalı. Kilitle çelişkide taslak silinmemeli.
 - [x] 1B. İzin öncesi ve sonrası ayrı tampon günler. Ay sınırlarını ve ardışık izinleri test et. Müsait değil ile ücret hesabındaki izni karıştırma.
-- [ ] 1C. Tarih aralığına göre izin verilen görev yerleri. Sabit yer, kapasite, elle düzenleme ve Excel ile çakışmaları göster.
+- [x] 1C. Tarih aralığına göre izin verilen görev yerleri. Sabit yer, kapasite, elle düzenleme ve Excel ile çakışmaları göster.
 - [ ] 1D. Ayın ilk ve ikinci yarısı tercihi, her kişisel hedef için zorunlu veya esnek seçimi. Esnek ihlalleri say ve açıkla. Ekip genelindeki zorunlu kurallar gevşetilmez.
 - [ ] 1E. Günlük uygunluk, eksik nöbet açıklaması ve adalet raporunda kişisel kuralların etkisini göster. Çoklu kural çakışması ve ay geçişini tarayıcıda dene.
 

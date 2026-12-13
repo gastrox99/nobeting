@@ -21,6 +21,7 @@ import pandas as pd
 
 from nobet_algoritma import add_work_constraints
 from nobet_core import (
+    add_place_capacity,
     alternate_day_chains, has_total_limit, is_friday_column, pair_repeat_allowed, pair_repeat_excess, prior_weekend_weeks, special_cap, spread_targets,
     together_split_count,
 )
@@ -243,7 +244,8 @@ def rule_breaking_shifts(current, people, columns, df_unwanted_bool, gun_detayla
 def improve_schedule(current, people, columns, df_unwanted_bool, gun_detaylari, min_bosluk, kisi_sayisi,
                      forbidden_pairs=None, person_limits=None, df_preferred=None,
                      fixed_assignments=None, initial_last_shift=None, history_special=None,
-                     history_total=None, history_holiday=None, time_limit=5.0, together_pairs=None):
+                     history_total=None, history_holiday=None, time_limit=5.0, together_pairs=None,
+                     allowed=None, place_groups=()):
     """Mevcut çizelgeden daha iyisini arar.
 
     Dönen değer (yeni_çizelge, önceki_ölçüler, yeni_ölçüler). Daha iyisi
@@ -275,6 +277,10 @@ def improve_schedule(current, people, columns, df_unwanted_bool, gun_detaylari, 
     # Boş nöbet varken dondurulan sayıların artışı (aşağıda dolan boş sayısıyla sınırlanır).
     grow_total, grow_special = [], []
     x = {(p, c): model.NewBoolVar(f"x_{i}_{j}") for i, p in enumerate(people) for j, c in enumerate(columns)}
+
+    if allowed:
+        for c in columns:
+            add_place_capacity(model, x, c, place_groups, allowed.get(days[c]))
 
     # Kurallar: simülasyonla aynı. Kilitli nöbet her zaman kalır.
     for p in people:

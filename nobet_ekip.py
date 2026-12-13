@@ -439,3 +439,41 @@ def render_pair_matrix(isimler, kind="yasak", draw=True):
                 p for p in parse_forbidden_pairs(text, isimler) if p not in _outside
             )
             st.rerun()
+
+
+def render_place_rules(team, groups, year, month):
+    if not team or not st.toggle("Tarihli görev yeri kısıtları", key="place_rules_open"):
+        return
+    rules = st.session_state.get("place_rules") or []
+    places = [name for name, _ in groups]
+    st.caption("Başlangıç ve bitiş dahildir. Kişi nöbete seçilirse yalnız seçilen yerlerde çalışabilir. "
+               "Sabit yer ve çakışan kurallarda yalnız ortak yerler geçerlidir. "
+               "Kuralı kaydetmek mevcut nöbetleri veya yayını değiştirmez.")
+    with st.form(f"place_rule_add_{year}_{month}"):
+        person = st.selectbox("Kısıt uygulanacak kişi", team)
+        left, right = st.columns(2)
+        first = left.date_input("Başlangıç", date(year, month, 1), format="DD.MM.YYYY")
+        last = right.date_input("Bitiş", date(year, month, calendar.monthrange(year, month)[1]), format="DD.MM.YYYY")
+        selected = st.multiselect("İzin verilen görev yerleri", places)
+        if st.form_submit_button("Görev yeri kuralı ekle"):
+            if not first or not last or first > last:
+                st.error("Başlangıç tarihi bitişten sonra olamaz.")
+            elif not selected:
+                st.error("En az bir görev yeri seçin.")
+            else:
+                entry = dict(person=person, start=first.isoformat(), end=last.isoformat(), places=sorted(selected))
+                if entry in rules:
+                    st.info("Aynı kural zaten kayıtlı.")
+                else:
+                    st.session_state.place_rules = rules + [entry]
+                    st.rerun()
+    if rules:
+        def label(i):
+            item = rules[i]
+            start, end = (date.fromisoformat(item[k]).strftime("%d.%m.%Y") for k in ("start", "end"))
+            return f"{item['person']} · {start} – {end} · {', '.join(item['places'])}"
+        st.text("\n".join(label(i) for i in range(len(rules))))
+        i = st.selectbox("Kaldırılacak kural", list(range(len(rules))), format_func=label)
+        if st.button("Seçili görev yeri kuralını kaldır", key=f"remove_place_{label(i)}"):
+            st.session_state.place_rules = rules[:i] + rules[i+1:]
+            st.rerun()

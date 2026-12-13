@@ -79,11 +79,17 @@ def rotate_roles_for_day(day_number):
     _slots = [_r for _r in _roles if _row.get(_r) not in (None, "", "-") and _row.get(_r) in _team]
     if len(_slots) < 2:
         return False
-    save_undo_state()
     _people = [_row[_r] for _r in _slots]
     _people = [_people[-1]] + _people[:-1]
     for _r, _p in zip(_slots, _people):
         _row[_r] = _p
+    from nobet_core import place_errors
+    choices = st.session_state.get("day_places", {}).get(day_number)
+    errors = place_errors(_row, st.session_state.get("rol_gruplari"), choices, day_number)
+    if errors:
+        st.warning("Görev değişimi yapılamadı. " + errors[0])
+        return False
+    save_undo_state()
     st.session_state.cached_rows_liste[day_number - 1] = _row
     st.session_state.should_regenerate_assignments = False
     st.toast(f"{day_number}. gün görev yerleri değiştirildi", icon="🔄")
@@ -97,6 +103,10 @@ def apply_renames(renames):
     kaydedilir ve o aylar açılırken güncel ada çevrilir.
     """
     st.session_state.name_aliases = record_renames(st.session_state.get("name_aliases"), renames)
+    if st.session_state.get("place_rules"):
+        st.session_state.place_rules = [
+            {**rule, "person": renames.get(rule["person"], rule["person"])} for rule in st.session_state.place_rules
+        ]
     if st.session_state.get("work_rules"):
         st.session_state.work_rules = {renames.get(p, p): v for p, v in st.session_state.work_rules.items()}
     if st.session_state.get("weekly_rules"):
