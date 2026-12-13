@@ -1002,7 +1002,7 @@ def assignment_warnings(
     if column in rule.get("leave_blocked", ()):
         warnings.append(f"{person}: izin öncesi veya sonrası nöbetsiz gün.")
     min_rest = max(min_rest, rule.get("rest_days", 0))
-    if "max_fridays" in rule or rule.get("free_weekends"):
+    if "max_fridays" in rule or rule.get("free_weekends") or rule.get("half"):
         assigned = {c for c in schedule if schedule.at[person, c]}
         warnings.extend(f"{person}: {msg}" for msg in work_rule_issues(assigned, day_details, {**rule, "rest_days": 0}))
 
@@ -1877,13 +1877,18 @@ def _work_rules(value):
     if not isinstance(value, dict):
         return None
     bounds = {"max_fridays": (0, 5), "free_weekends": (1, 5), "rest_days": (1, 7),
-              "before_leave": (1, 7), "after_leave": (1, 7)}
+              "before_leave": (1, 7), "after_leave": (1, 7), "half": (1, 2)}
     valid = {}
     for person, entry in value.items():
         if not isinstance(person, str) or not person.strip() or not isinstance(entry, dict):
             continue
         rule = {k: entry[k] for k, (lo, hi) in bounds.items()
                 if type(entry.get(k)) is int and lo <= entry[k] <= hi}
+        # A valid mandatory limit always wins over an inconsistent duplicate.
+        for k, (lo, hi) in bounds.items():
+            key = "soft_" + k
+            if k not in rule and type(entry.get(key)) is int and lo <= entry[key] <= hi:
+                rule[key] = entry[key]
         if rule:
             valid[person] = rule
     return valid

@@ -19,7 +19,7 @@ import os
 
 import pandas as pd
 
-from nobet_algoritma import add_work_constraints
+from nobet_algoritma import add_work_constraints, soft_issues
 from nobet_core import (
     add_place_capacity,
     alternate_day_chains, has_total_limit, is_friday_column, pair_repeat_allowed, pair_repeat_excess, prior_weekend_weeks, special_cap, spread_targets,
@@ -30,7 +30,7 @@ from nobet_core import (
 PRIMARY_METRICS = ("unfilled", "min_short", "total", "special", "holiday", "friday", "total_history")
 SECONDARY_METRICS = (
     "together_split", "consecutive_weekends", "alt_chain", "avoid", "pair_repeat", "missed_preference", "long_gap",
-    "spread",
+    "spread", "soft",
 )
 METRIC_LABELS = {
     "unfilled": "boş nöbet",
@@ -42,6 +42,7 @@ METRIC_LABELS = {
     "together_split": "birlikte nöbet isteyenlerin ayrı düştüğü gün",
     "consecutive_weekends": "art arda hafta sonu nöbeti",
     "alt_chain": "üst üste gün aşırı nöbet",
+    "soft": "karşılanmayan esnek hedef",
     "avoid": "kaçınılan güne düşen nöbet",
     "pair_repeat": "aynı ikilinin fazladan birlikte nöbeti",
     "missed_preference": "karşılanmayan tercih",
@@ -52,6 +53,7 @@ WEIGHTS = {
     "min_short": 1_000_000,
     "total": 200_000,
     # Kullanıcı kararı (16 Kas): tercihler (birlikte nöbet dahil) > hafta sonu > Cuma.
+    "soft": 120_000,
     "avoid": 150_000,
     "together_split": 150_000,
     "missed_preference": 120_000,
@@ -175,6 +177,9 @@ def schedule_metrics(schedule, people, columns, gun_detaylari, kisi_sayisi, min_
         "total_history": spread([totals[p] + history_total.get(p, 0) for p in free])
         if history_total and len(free) >= 2 else 0,
         "consecutive_weekends": consecutive,
+        "soft": sum(len(soft_issues({c for c in columns if assigned(p, c)}, gun_detaylari, person_limits[p],
+                                    (initial_last_shift or {}).get(p)))
+                    for p in people if any(k.startswith("soft_") for k in person_limits.get(p, {}))),
         "avoid": sum(1 for p in people for c in columns if assigned(p, c) and _pref(df_preferred, p, c) == 2),
         "missed_preference": sum(
             1 for p in people for c in columns if not assigned(p, c) and _pref(df_preferred, p, c) == 1
@@ -193,7 +198,7 @@ def schedule_metrics(schedule, people, columns, gun_detaylari, kisi_sayisi, min_
 
 
 def weighted_score(metrics):
-    return sum(WEIGHTS[name] * metrics[name] for name in WEIGHTS)
+    return sum(weight * metrics.get(name, 0) for name, weight in WEIGHTS.items())
 
 
 def improvement_lines(before, after):
@@ -283,8 +288,9 @@ def improve_schedule(current, people, columns, df_unwanted_bool, gun_detaylari, 
             add_place_capacity(model, x, c, place_groups, allowed.get(days[c]))
 
     # Kurallar: simülasyonla aynı. Kilitli nöbet her zaman kalır.
+    soft = []
     for p in people:
-        add_work_constraints(model, x, p, gun_detaylari, person_limits.get(p, {}), initial_last_shift.get(p))
+        soft.extend(add_work_constraints(model, x, p, gun_detaylari, person_limits.get(p, {}), initial_last_shift.get(p)))
         for c in columns:
             if (p, c) in fixed:
                 model.Add(x[p, c] == 1)
@@ -349,7 +355,7 @@ def improve_schedule(current, people, columns, df_unwanted_bool, gun_detaylari, 
         model.Add(value == high - low)
         return value
 
-    expr = {}
+    expr = {"soft": sum(soft)}
     unfilled = []
     for c in columns:
         locked = sum(1 for p in people if (p, c) in fixed)
@@ -545,6 +551,7 @@ def improve_if_needed(schedule, people, columns, df_unwanted_bool, gun_detaylari
             and before["special"] <= 1
             and before["friday"] <= 1
             and before["missed_preference"] == 0
+            and before.get("soft", 0) == 0
             and before["avoid"] == 0
             and before["together_split"] == 0
         ):

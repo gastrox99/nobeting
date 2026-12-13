@@ -1088,9 +1088,37 @@ def full_weekends(details):
             if details[c].get("weekday") == 5 and d + 1 in days]
 
 
+def outside_half(details, half):
+    if half not in (1, 2):
+        return []
+    return [c for c, info in details.items() if (info["day_num"] <= 15) != (half == 1)]
+
+
+def soft_issues(assigned, details, rule, previous=None):
+    """One message per penalty unit. These never block publication."""
+    issues = [f"{c} seçilen {rule['soft_half']}. yarının dışında."
+              for c in outside_half(details, rule.get("soft_half")) if c in assigned]
+    issues.extend(f"{c} {why} nöbetsiz gün hedefine uymuyor."
+                  for c, why in rule.get("soft_leave_blocked", ()) if c in assigned)
+    if "soft_max_fridays" in rule:
+        cap = rule["soft_max_fridays"]
+        fridays = [c for c in details if details[c].get("weekday") == 4 and c in assigned]
+        issues.extend(f"{c} ile cuma hedefi ({cap}) aşıldı." for c in fridays[cap:])
+    if "soft_free_weekends" in rule:
+        target = rule["soft_free_weekends"]
+        free = sum(a not in assigned and b not in assigned for a, b in full_weekends(details))
+        issues.extend(f"{free} tam hafta sonu boş, {n}. boş hafta sonu hedefi karşılanmadı."
+                      for n in range(free + 1, target + 1))
+    if rule.get("soft_rest_days"):
+        issues.extend(work_rule_issues(assigned, details, {"rest_days": rule["soft_rest_days"]},
+                                      previous, rule.get("next_first")))
+    return issues
+
+
 def work_rule_issues(assigned, details, rule, previous=None, following=None):
     """Evaluate a person's assignments, including adjacent months when supplied."""
-    issues = []
+    issues = [f"{c} zorunlu {rule['half']}. yarının dışında."
+              for c in outside_half(details, rule.get("half")) if c in assigned]
     if "max_fridays" in rule:
         # The personal cap applies even to public holidays, unlike the fairness metric.
         count = sum(details[c].get("weekday") == 4 for c in assigned)
@@ -1114,7 +1142,9 @@ def work_rule_issues(assigned, details, rule, previous=None, following=None):
 
 
 def add_work_constraints(model, x, person, details, rule, previous=None):
-    """Shared hard constraints for generation, repair, improvements and swaps."""
+    """Apply mandatory rules and return the penalties for flexible targets."""
+    for c in outside_half(details, rule.get("half")):
+        model.add(x[person, c] == 0)
     for c in rule.get("leave_blocked", ()):
         model.add(x[person, c] == 0)
     if "max_fridays" in rule:
@@ -1137,6 +1167,43 @@ def add_work_constraints(model, x, person, details, rule, previous=None):
             if "next_first" in rule and len(cols) - day + rule["next_first"] <= gap:
                 model.add(x[person, c] == 0)
             model.add(sum(x[person, d] for d in cols[i:i + gap + 1]) <= 1)
+
+    penalties = [x[person, c] for c in outside_half(details, rule.get("soft_half"))]
+    penalties.extend(x[person, c] for c, _ in rule.get("soft_leave_blocked", ()))
+
+    def excess(expr):
+        value = model.new_int_var(0, max(5, len(details)), "")
+        model.add_max_equality(value, [0, expr])
+        penalties.append(value)
+
+    if "soft_max_fridays" in rule:
+        excess(sum(x[person, c] for c in details if details[c].get("weekday") == 4)
+               - rule["soft_max_fridays"])
+    if "soft_free_weekends" in rule:
+        worked = []
+        for a, b in full_weekends(details):
+            flag = model.new_bool_var("")
+            model.add_max_equality(flag, [x[person, a], x[person, b]])
+            worked.append(flag)
+        excess(sum(worked) - len(worked) + rule["soft_free_weekends"])
+    gap = rule.get("soft_rest_days")
+    if gap:
+        # Count each short interval once, even for three close shifts.
+        cols = sorted(details, key=lambda c: details[c]["day_num"])
+        for i, c in enumerate(cols):
+            if previous is not None and details[c]["day_num"] - previous <= gap:
+                penalties.append(x[person, c])
+            elif i:
+                recent = model.new_bool_var("")
+                model.add_max_equality(recent, [x[person, d] for d in cols[max(0, i-gap):i]])
+                excess(recent + x[person, c] - 1)
+        if "next_first" in rule:
+            tail = [x[person, c] for c in cols if len(cols) - details[c]["day_num"] + rule["next_first"] <= gap]
+            if tail:
+                close = model.new_bool_var("")
+                model.add_max_equality(close, tail)
+                penalties.append(close)
+    return penalties
 
 
 # Damga en sonda: yükleme yarıda kalırsa sonraki çalışma yeniden dener (nobet_tazele.py).

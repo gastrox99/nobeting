@@ -730,15 +730,26 @@ def _personal_panel(team, details):
     st.caption(f"Bu sınırlar her ay geçerlidir. Bu ay {len(full_weekends(details))} tam hafta sonu var. "
                "Yalnız aynı ay içindeki cumartesi ve pazarın ikisi de nöbetsizse boş sayılır. "
                "Cuma sınırına resmî tatiller de dahildir. Ekip dinlenme süresi azaltılamaz.")
-    rows = [{"Kişi": p, "En çok cuma": str(rules[p].get("max_fridays", "—")),
-             "Boş hafta sonu": rules[p].get("free_weekends", 0),
-             "İzin öncesi": rules[p].get("before_leave", 0), "İzin sonrası": rules[p].get("after_leave", 0),
-             "Dinlenme (gün)": str(rules[p].get("rest_days", "Ekip"))} for p in team if p in rules]
+    labels = {"max_fridays": "En çok cuma", "free_weekends": "Boş hafta sonu",
+              "rest_days": "Dinlenme (gün)", "before_leave": "İzin öncesi",
+              "after_leave": "İzin sonrası", "half": "Ayın yarısı"}
+    halves = ["Fark etmez", "İlk yarı (1–15)", "İkinci yarı (16–ay sonu)"]
+
+    def display(entry, key):
+        value = entry.get(key, entry.get("soft_" + key))
+        if value is None:
+            return "—"
+        text = halves[value] if key == "half" else str(value)
+        return text if key in entry else text + " (esnek)"
+
+    rows = [{"Kişi": p, **{label: display(rules[p], k) for k, label in labels.items()}}
+            for p in team if p in rules]
     if rows:
         st.dataframe(pd.DataFrame(rows), hide_index=True)
     p = st.selectbox("Sınır konacak kişi", team, key="work_rule_owner")
-    rule = rules.get(p, {})
-    with st.form(f"work_limits_{p}_{sorted(rule.items())}"):
+    saved = rules.get(p, {})
+    rule = {k.removeprefix("soft_"): v for k, v in saved.items()}
+    with st.form(f"work_limits_{p}_{sorted(saved.items())}"):
         cap = st.selectbox("Ayda en fazla cuma nöbeti", ["Sınırsız", 0, 1, 2, 3, 4, 5],
                            index=rule.get("max_fridays", -1) + 1)
         free = st.selectbox("Ayda en az boş hafta sonu", list(range(6)), index=rule.get("free_weekends", 0))
@@ -748,6 +759,13 @@ def _personal_panel(team, details):
                    "Müsait değil işaretleri bu süreyi başlatmaz. 0 seçerek kapatabilirsiniz.")
         before = st.selectbox("İzin öncesi nöbetsiz gün", list(range(8)), index=rule.get("before_leave", 0))
         after = st.selectbox("İzin sonrası nöbetsiz gün", list(range(8)), index=rule.get("after_leave", 0))
+        half = st.selectbox("Nöbet tercih edilen dönem", halves, index=rule.get("half", 0))
+        flexible = st.multiselect("Esnek uygulanacak hedefler", list(labels.values()),
+                                  default=[v for k, v in labels.items() if "soft_" + k in saved
+                                           or (k == "half" and k not in saved)])
+        st.caption("Yalnız değer verdiğiniz hedefler uygulanır. Burada seçtikleriniz mümkünse karşılanır. "
+                   "Diğerleri zorunludur. Zorunlu dönem seçilirse yalnız o yarıya nöbet yazılır. "
+                   "İzin günleri her zaman korunur.")
         save = st.form_submit_button("Sınırları kaydet")
         clear = st.form_submit_button("Bu kişinin sınırlarını kaldır")
     if save or clear:
@@ -763,6 +781,9 @@ def _personal_panel(team, details):
             values["before_leave"] = before
         if after:
             values["after_leave"] = after
+        if half != halves[0]:
+            values["half"] = halves.index(half)
+        values = {("soft_" + k if labels[k] in flexible else k): v for k, v in values.items()}
         if values and not clear:
             updated[p] = values
         else:
