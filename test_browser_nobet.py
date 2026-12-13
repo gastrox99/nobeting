@@ -353,6 +353,7 @@ def test_simulasyon_takvim_ve_analiz_karanlik_modda_hatasiz(app_url):
             _wait_idle(page, 1.0)
             page.get_by_role("combobox", name="Kişiye göre filtrele:").click()
             page.get_by_role("option", name="Sim Ali").click()
+            page.keyboard.press("Escape")  # Çoklu seçim menüsü açıkken sekmeler erişim ağacından gizlenir.
             page.get_by_text("Tercih Başarısı").wait_for()
             _wait_idle(page)
             _no_exception(page)
