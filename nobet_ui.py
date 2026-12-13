@@ -1684,11 +1684,19 @@ _yer_gruplari = st.session_state.get("rol_gruplari")
 _fixed_roles = active_fixed_roles(st.session_state.get("fixed_roles"), isimler, role_names, _yer_gruplari)
 _day_places = dated_places(st.session_state.get("place_rules"), yil, ay, isimler, _yer_gruplari, _fixed_roles)
 st.session_state.day_places = _day_places
-_leave_cells, _leave_errors = leave_buffers(
-    _work_rules, st.session_state.pref_df, gun_detaylari, _prev_ctx.get("adjacent_preferences", []),
-    st.session_state.get("name_aliases"), prev_last_shift, st.session_state.next_month_first_shift)
+from nobet_algoritma import outside_half, soft_issues
+
+_leave_args = (st.session_state.pref_df, gun_detaylari, _prev_ctx.get("adjacent_preferences", []),
+               st.session_state.get("name_aliases"), prev_last_shift, st.session_state.next_month_first_shift)
+_leave_cells, _leave_errors = leave_buffers(_work_rules, *_leave_args)
+_soft_buffers = {p: {k.removeprefix("soft_"): v for k, v in r.items() if k.startswith("soft_")}
+                 for p, r in _work_rules.items()}
+_soft_cells, _soft_notes = leave_buffers(_soft_buffers, *_leave_args)
 for _p in _work_rules:
     _protected = tuple(c for c in sutunlar if (_p, c) in _leave_cells)
+    _flex = tuple((c, _soft_cells[_p, c]) for c in sutunlar if (_p, c) in _soft_cells)
+    if _flex:
+        st.session_state.person_limits[_p]["soft_leave_blocked"] = _flex
     if _protected:
         st.session_state.person_limits[_p]["leave_blocked"] = _protected
 conflict_cells = set()  # (kişi, col) çiftleri
@@ -1705,7 +1713,8 @@ for _cf_col in sutunlar:
             if _cf_k in st.session_state.pref_df.index and _cf_col in st.session_state.pref_df.columns
             else 0
         )
-        if is_blocked_preference(_pref_v) or (_cf_k, _cf_col) in _leave_cells:
+        if (is_blocked_preference(_pref_v) or (_cf_k, _cf_col) in _leave_cells
+                or _cf_col in outside_half(gun_detaylari, _work_rules.get(_cf_k, {}).get("half"))):
             conflict_cells.add((_cf_k, _cf_col))
         _cf_rest = max(min_bosluk, _work_rules.get(_cf_k, {}).get("rest_days", 0))
         if (_cf_gun - _last_cf.get(_cf_k, -10)) <= _cf_rest and _last_cf.get(_cf_k, -10) != -10:
@@ -1774,12 +1783,15 @@ for person in isimler:
 
 # Sonraki ayın dinlenme sınırı da tüm üretim ve öneri yollarında geçerli.
 _pref_blocked = df_unwanted.copy()
+for _person, _rule in _work_rules.items():
+    for _col in outside_half(gun_detaylari, _rule.get("half")):
+        df_unwanted.at[_person, _col] = True
 for _person, _col in _leave_cells:
     df_unwanted.at[_person, _col] = True
 for _p, _first in st.session_state.next_month_first_shift.items():
     if _p in isimler:
         _gap = max(min_bosluk, _work_rules.get(_p, {}).get("rest_days", 0))
-        if _p in _work_rules and _work_rules[_p].get("rest_days"):
+        if _p in _work_rules and ("rest_days" in _work_rules[_p] or "soft_rest_days" in _work_rules[_p]):
             st.session_state.person_limits[_p]["next_first"] = _first
         for _c in sutunlar[max(0, gun_sayisi - _gap):]:
             if gun_sayisi - gun_detaylari[_c]["day_num"] + _first <= _gap:
@@ -2153,6 +2165,17 @@ for _col, _role, _people in fixed_role_conflicts(edited_df, sutunlar, _fixed_rol
         f"📌 {gun_detaylari[_col]['day_num']}. gün: **{', '.join(_people)}** hepsi {_role} görevine sabit; "
         f"{_role}'e sığmayanlar başka yerde olur. Olmasın isterseniz Birlikte Çalışamayan'da işaretleyin."
     )
+
+if not _schedule_empty:
+    _misses = [f"{p} · {msg}" for p in _work_rules
+               for msg in soft_issues({c for c in sutunlar if edited_df.at[p, c]},
+                                      gun_detaylari, _pl[p], prev_last_shift.get(p))]
+    if _misses:
+        with st.expander(f"Esnek hedeflerden {len(_misses)} sapma · yayını engellemez"):
+            for _msg in _misses:
+                st.text(_msg)
+    for _msg in _soft_notes:
+        st.caption(f"Esnek izin hedefi · {_msg}")
 
 _issue_count = (
     len(max_person_msg) + len(_missing_days) + len(conflict_msg) + len(forbidden_msg)

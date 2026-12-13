@@ -79,6 +79,7 @@ def solve(
     people, cols = list(frame.index), list(frame)
     x = {(p, c): model.new_bool_var("") for p in people for c in cols}
     special = [c for c in cols if details[c]["weekend"] or details[c]["holiday"]]
+    soft = []
     near, changes, prefs, totals, weekends, splits = [], [], [], [], [], []
     for c in cols:
         day = details[c]["day_num"]
@@ -98,7 +99,7 @@ def solve(
             model.add(sum(x[p, c] for p in people if fixed.get(p) == place) <= len(slots))
     for p in people:
         lim = limits.get(p, {})
-        add_work_constraints(model, x, p, details, lim, previous.get(p))
+        soft.extend(add_work_constraints(model, x, p, details, lim, previous.get(p)))
         total = sum(x[p, c] for c in cols)
         sp = sum(x[p, c] for c in special)
         model.add_linear_constraint(total, lim.get("min", 0), lim.get("max", 999))
@@ -144,7 +145,7 @@ def solve(
     balance = 3 * spread(totals) + 18 * spread(weekends)
     cost = (
         balance
-        + (45 if mode == "Tercih" else 5) * sum(prefs)
+        + (45 if mode == "Tercih" else 5) * (sum(prefs) + sum(soft))
         + (32 if mode == "Dinlenme" else 2) * sum(near)
         + 4 * sum(splits)
     )
