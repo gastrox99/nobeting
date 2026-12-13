@@ -227,7 +227,8 @@ def render_analysis_tab(isimler, role_names, prev_ctx, history_special, history_
             )
         else:
             st.caption("Henüz birlikte nöbet yok.")
-        with st.expander("Eşleşme Matrisi (herkes)"):
+        with st.expander("Gelişmiş eşleşme analizi"):
+            st.caption("Eşleşme matrisi her ikilinin bu ay birlikte tuttuğu nöbet sayısını gösterir.")
             st.dataframe(pair_display, width="stretch")
 
     # Satır 3: Ekip tercih özeti (tercih/kaçın/izin işaretlerinin sonucu)
