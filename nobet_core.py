@@ -482,7 +482,8 @@ MISSING_DAY_FREE_LABEL = "uygun, elle atanabilir"
 
 
 def explain_missing_day(schedule, col, gun_detaylari, df_unwanted_bool, min_bosluk,
-                        person_limits=None, forbidden_pairs=None, initial_last_shift=None):
+                        person_limits=None, forbidden_pairs=None, initial_last_shift=None,
+                        day_places=None, place_groups=()):
     """Eksik nöbetçili bir gün için atanmamış her kişinin neden uygun olmadığını döner.
 
     Sonuç sıralı (neden, [açıklamalı isimler]) listesidir. "uygun" grubundaki
@@ -492,7 +493,7 @@ def explain_missing_day(schedule, col, gun_detaylari, df_unwanted_bool, min_bosl
     initial = initial_last_shift or {}
     day = gun_detaylari[col]["day_num"]
     assigned = [p for p in schedule.index if bool(schedule.at[p, col])]
-    groups = {"unwanted": [], "rest": [], "limit": [], "forbidden": [], "free": []}
+    groups = {"unwanted": [], "rest": [], "limit": [], "forbidden": [], "place": [], "free": []}
     for person in schedule.index:
         if person in assigned:
             continue
@@ -538,12 +539,20 @@ def explain_missing_day(schedule, col, gun_detaylari, df_unwanted_bool, min_bosl
         if mates:
             groups["forbidden"].append(f"{person} ({', '.join(mates)} ile)")
             continue
+        choices = (day_places or {}).get(day)
+        if choices:
+            slots = [s for _, names in place_groups for s in names]
+            candidates = assigned + [person]
+            if len(candidates) > len(slots) or fit_place_row(dict(zip(slots, candidates)), place_groups, choices) is None:
+                groups["place"].append(person)
+                continue
         groups["free"].append(person)
     labels = [
         ("unwanted", "izinli / müsait değil"),
         ("rest", "dinlenmede"),
         ("limit", "nöbet limitinde"),
         ("forbidden", "birlikte çalışamaz"),
+        ("place", "uygun görev yeri yok"),
         ("free", MISSING_DAY_FREE_LABEL),
     ]
     return [(label, groups[key]) for key, label in labels if groups[key]]
@@ -568,6 +577,119 @@ def changed_schedule_columns(previous_schedule, current_schedule):
         column for column in current_schedule.columns
         if not previous_schedule[column].equals(current_schedule[column])
     ]
+
+
+def _place_rules(value):
+    if not isinstance(value, list):
+        return None
+    result = []
+    for entry in value:
+        try:
+            person, places = entry["person"], entry["places"]
+            start, end = date.fromisoformat(entry["start"]), date.fromisoformat(entry["end"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if (isinstance(person, str) and person.strip() and start <= end and isinstance(places, list)
+                and places and all(isinstance(p, str) and p.strip() for p in places)):
+            result.append(dict(person=person, start=start.isoformat(), end=end.isoformat(),
+                               places=list(dict.fromkeys(places))))
+    return result
+
+
+def dated_places(rules, year, month, people, groups, fixed):
+    """Inclusive date ranges intersect. Missing places never expand access."""
+    first = date(year, month, 1)
+    last = date(year, month, calendar.monthrange(year, month)[1])
+    result = {}
+    places = {name for name, _ in groups}
+    for rule in rules or ():
+        p = rule["person"]
+        if p not in people:
+            continue
+        start = max(first, date.fromisoformat(rule["start"]))
+        end = min(last, date.fromisoformat(rule["end"]))
+        if start > end:
+            continue
+        for day in range(start.day, end.day + 1):
+            choices = result.setdefault(day, {})
+            choices[p] = choices.get(p, places).intersection(rule["places"])
+    for choices in result.values():
+        for p, place in fixed.items():
+            choices[p] = choices.get(p, places).intersection({place})
+    return result
+
+
+def place_errors(row, groups, choices, day):
+    errors = []
+    if choices:
+        for place, slots in groups:
+            for slot in slots:
+                p = row.get(slot)
+                if p in choices and place not in choices[p]:
+                    options = ", ".join(sorted(choices[p])) or "uygun yer yok"
+                    errors.append(f"{day}. gün · {p} için {place} uygun değil. İzin verilen yerler: {options}.")
+    return errors
+
+
+def fit_place_row(row, groups, choices):
+    """Find a full matching by augmenting paths. Keep valid rows and never drop a person."""
+    if not choices or not place_errors(row, groups, choices, 0):
+        return row
+    slots = {s: place for place, names in groups for s in names}
+    occupied = [s for s in slots if row.get(s) not in (None, "", "-")]
+    people = {row[s]: s for s in occupied}
+    if len(people) != len(occupied):
+        return None
+    options = {p: [s for s in slots if p not in choices or slots[s] in choices[p]] for p in people}
+    owners = {}
+
+    def assign(p, seen):
+        for s in sorted(options[p], key=lambda k: (k != people[p], k in owners)):
+            if s in seen:
+                continue
+            seen.add(s)
+            if s not in owners or assign(owners[s], seen):
+                owners[s] = p
+                return True
+        return False
+
+    for p in sorted(people, key=lambda name: len(options[name])):
+        if not assign(p, set()):
+            return None
+    return {**row, **{s: owners.get(s, "-") for s in slots}}
+
+
+def place_capacity_issues(frame, details, groups, allowed):
+    """Check that a day's assigned people fit the allowed places, regardless of slot order."""
+    issues = []
+    slots = [s for _, names in groups for s in names]
+    for c in frame:
+        day = details[c]["day_num"]
+        if day not in allowed:
+            continue
+        people = list(frame.index[frame[c]])
+        if len(people) > len(slots) or fit_place_row(dict(zip(slots, people)), groups, allowed[day]) is None:
+            affected = ", ".join(p for p in people if p in allowed[day])
+            issues.append(f"{day}. gün görev yeri kapasitesi yetersiz. Kısıtlı kişiler: {affected}.")
+    return issues
+
+
+def add_place_capacity(model, x, column, groups, choices):
+    """Unrestricted staff can fill any remaining slot. Restricted staff must share capacities."""
+    if not choices:
+        return
+    assigned = {place: [] for place, _ in groups}
+    for p, places in choices.items():
+        if (p, column) not in x:
+            continue
+        options = []
+        for place in sorted(places.intersection(assigned)):
+            selected = model.new_bool_var("")
+            options.append(selected)
+            assigned[place].append(selected)
+        model.add(sum(options) == x[p, column])
+    for place, slots in groups:
+        model.add(sum(assigned[place]) <= len(slots))
 
 
 def active_fixed_roles(fixed_roles, people, role_names, groups=None):
@@ -1828,6 +1950,7 @@ APP_SETTINGS_FIELDS = {
     "open_months": ("open_months", _period_list),
     "carried_backups": ("telafi_devir", _telafi_devri),
     "personnel": ("personel_text", _text),
+    "place_rules": ("place_rules", _place_rules),
     "work_rules": ("work_rules", _work_rules),
     "weekly_rules": ("weekly_rules", _weekly_rules),
     "share_pins": ("share_pins", _share_pins),
@@ -1872,6 +1995,7 @@ SETTINGS_FIELD_LABELS = {
     "fixed_roles_by_period": "aylık sabit görev yerleri", "balance_history": "önceki aylarla dengele",
     "name_aliases": "ad değişiklikleri", "last_backup": "son yedek",
     "open_months": "açılan aylar", "carried_backups": "devreden telafi", "personnel": "personel listesi",
+    "place_rules": "tarihli görev yerleri",
     "work_rules": "kişisel nöbet sınırları",
     "weekly_rules": "haftalık çalışma kuralları",
     "share_pins": "paylaşım PIN'leri",

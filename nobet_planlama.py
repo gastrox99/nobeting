@@ -5,7 +5,7 @@ import pandas as pd
 import streamlit as st
 
 from nobet_algoritma import add_work_constraints
-from nobet_core import infer_place_groups, place_of_role, parse_schedule_import_date, special_cap
+from nobet_core import add_place_capacity, infer_place_groups, place_of_role, parse_schedule_import_date, special_cap
 
 
 def differences(before, after, person=None):
@@ -71,6 +71,7 @@ def solve(
     swap=None,
     history=None,
     together=(),
+    allowed=None,
 ):
     from ortools.sat.python import cp_model
 
@@ -92,6 +93,7 @@ def solve(
                 split = model.new_bool_var("")
                 model.add_abs_equality(split, x[a, c] - x[b, c])
                 splits.append(split)
+        add_place_capacity(model, x, c, groups, (allowed or {}).get(day))
         for place, slots in groups:
             model.add(sum(x[p, c] for p in people if fixed.get(p) == place) <= len(slots))
     for p in people:
@@ -223,6 +225,7 @@ def render_planner(frame, context, undo, disabled, **args):
         args["today"],
         args["fixed"],
         args["groups"],
+        args.get("allowed"),
         tuple((c, details[c]["holiday"]) for c in frame),
     )
     entry = state.get("plans")

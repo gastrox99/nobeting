@@ -954,6 +954,12 @@ def render_excel_import(yil, ay, gun_detaylari, isimler, sutunlar, role_names, s
             st.dataframe(pd.DataFrame([rows[i-1] for i in sorted(touched)]), hide_index=True)
             if broken:
                 st.error("Kilitli nöbet değişiyor. Önce ilgili kilidi kaldırın.")
+            from nobet_core import place_errors
+            allowed = st.session_state.get("day_places", {})
+            for day in sorted(touched):
+                for problem in place_errors(rows[day-1], st.session_state.get("rol_gruplari"), allowed.get(day), day):
+                    st.error(problem)
+                    broken = True
             if st.button("Vazgeç", key="excel_cancel"):
                 st.session_state.excel_import_done = _upload_id
                 st.rerun()

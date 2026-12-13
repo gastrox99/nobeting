@@ -99,24 +99,24 @@ def _uygunluk_sirasi(schedule, col, gun_detaylari, kisiler):
 
 
 def gun_uygunlari(schedule, col, gun_detaylari, df_unwanted, min_bosluk,
-                  person_limits=None, forbidden_pairs=None, initial_last_shift=None):
+                  person_limits=None, forbidden_pairs=None, initial_last_shift=None, day_places=None, place_groups=()):
     """Takvimde bir güne basınca: o günün nöbetçileri, o güne yazılabilecek kişiler (en uygundan başlayarak)
     ve diğerlerinin neden uygun olmadığı. Çizelgeyi değiştirmez."""
     nobetciler = [p for p in schedule.index if bool(schedule.at[p, col])]
     nedenler = explain_missing_day(schedule, col, gun_detaylari, df_unwanted, min_bosluk,
-                                   person_limits, forbidden_pairs, initial_last_shift)
+                                   person_limits, forbidden_pairs, initial_last_shift, day_places, place_groups)
     uygun = next((names for label, names in nedenler if label == MISSING_DAY_FREE_LABEL), [])
     return (nobetciler, _uygunluk_sirasi(schedule, col, gun_detaylari, uygun),
             [(label, names) for label, names in nedenler if label != MISSING_DAY_FREE_LABEL])
 
 
 def render_day_availability(gun, sutun, gun_adi, schedule, gun_detaylari, df_unwanted, min_bosluk,
-                            person_limits, forbidden_pairs, initial_last_shift):
+                            person_limits, forbidden_pairs, initial_last_shift, day_places=None, place_groups=()):
     """Takvimde güne basılınca açılan pencere: o gün kim uygun, kim neden değil (yalnız gösterir)."""
     @st.dialog(f"{gun}. gün {gun_adi}: kim uygun?")
     def _pencere():
         nobetciler, uygun, nedenler = gun_uygunlari(schedule, sutun, gun_detaylari, df_unwanted, min_bosluk,
-                                                    person_limits, forbidden_pairs, initial_last_shift)
+                                                    person_limits, forbidden_pairs, initial_last_shift, day_places, place_groups)
         st.markdown("**Nöbetçi:** " + (", ".join(nobetciler) if nobetciler else "yok"))
         if uygun:
             st.markdown("**Yazılabilir (en uygundan başlayarak):** " + ", ".join(uygun))
