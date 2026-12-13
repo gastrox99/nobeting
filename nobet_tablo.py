@@ -346,9 +346,6 @@ def render_grid_tab(isimler, sutunlar, gun_detaylari, yil, ay, today_date, ui,
 
     if st.session_state.edit_mode == "tercih":
         _render_quick_entry(isimler, sutunlar, gun_detaylari)
-        if isimler:
-            _personal_panel(isimler, gun_detaylari)
-            _weekly_panel(isimler, gun_detaylari, yil, ay, today_date)
 
     # Dynamic column background CSS
     col_bg_css_parts = []

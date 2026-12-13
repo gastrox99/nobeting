@@ -83,8 +83,6 @@ def render_checks(errors, warnings, notes, reasons, flexible, empty):
     if flexible:
         with st.expander(f"Esnek hedeflerden {len(flexible)} sapma · yayını engellemez"):
             st.text("\n".join(flexible))
-    if errors or warnings or notes or flexible:
-        st.markdown("[Listeyi düzenle](#liste-duzenle) · [Ayarlar](#liste-ayarlari)")
 
 
 def paylasim_kontrolleri(bekleyen, eksik_gunler, katsayi_metni):

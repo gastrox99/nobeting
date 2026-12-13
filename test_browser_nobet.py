@@ -819,43 +819,14 @@ def test_renk_secimi_sayfanin_tamamini_yeniden_cizmez(app_url):
             browser.close()
 
 
-def test_kisisel_kurallar_ay_degisiminde_korunur(app_url):
+def test_tercih_tablosunda_kural_panelleri_yok(app_url):
     with sync_playwright() as playwright:
         browser, page = _open_app(playwright, app_url, "Test Ali, Test Ece, Test Can")
         try:
             page.get_by_text("🎨 Tercih Belirle", exact=True).click()
             _wait_idle(page, 1.0)
-            page.get_by_text("Kişisel nöbet sınırları", exact=True).click()
-            _wait_idle(page)
-            form = page.locator('[data-testid="stForm"]').filter(has_text="Nöbet tercih edilen dönem")
-            for label, query, expected in [("Ayda en fazla cuma nöbeti", "0", "0"),
-                                           ("Nöbet tercih edilen dönem", "16", "İkinci yarı (16–ay sonu)")]:
-                box = form.get_by_role("combobox", name=label)
-                box.scroll_into_view_if_needed()
-                box.click()
-                box.fill(query)
-                box.press("Enter")
-                box.press("Tab")
-                expect(box).to_have_value(expected)
-            page.get_by_role("button", name="Sınırları kaydet").click()
-            _wait_idle(page)
-            old = page.locator(".month-bar-title:visible").inner_text()
-            page.get_by_role("button", name="›", exact=True).click()
-            expect(page.locator(".month-bar-title:visible")).not_to_have_text(old)
-            _wait_idle(page)
-            page.get_by_role("tab", name="Takvim").click()
-            from datetime import date
-            from nobet_gunler import TR_AY_ADLARI
-            month, year = page.locator(".month-bar-title:visible").inner_text().split()
-            number = next(k for k, name in TR_AY_ADLARI.items() if name == month)
-            friday = 1 + (4 - date(int(year), number, 1).weekday()) % 7
-            for day, message in [(friday, "cuma nöbeti"), (friday + 1, "2. yarının dışında")]:
-                page.locator(f".st-key-cal_uygun_{day} button:visible").click()
-                dialog = page.get_by_role("dialog")
-                expect(dialog).to_contain_text(message, timeout=12000)
-                page.keyboard.press("Escape")
-                expect(dialog).not_to_be_visible()
-                _wait_idle(page, 1.0)
+            for label in ("Kişisel nöbet sınırları", "Haftalık çalışma kuralları"):
+                expect(page.get_by_text(label, exact=True)).to_have_count(0)
             _no_exception(page)
         finally:
             browser.close()
@@ -871,10 +842,8 @@ def test_liste_islemleri_mobil_ve_masaustu(app_url):
             # Hücre önce güncellenebilir. Eski ve yeni kontrol panelleri kısa süre birlikte kalır.
             _wait_idle(page)
             link = page.get_by_role("link", name="Listeyi düzenle", exact=True)
-            expect(link).to_have_count(1)
-            expect(link).to_have_attribute("href", "#liste-duzenle")
-            link.click()
-            expect(page.locator(".st-key-grid-actions")).to_be_in_viewport()
+            expect(link).to_have_count(0)
+            expect(page.locator('a[href="#liste-ayarlari"]')).to_have_count(0)
             for width in (1600, 390):
                 page.set_viewport_size({"width": width, "height": 844})
                 bar = page.locator(".st-key-grid-actions")

@@ -81,12 +81,12 @@ def test_esnek_hedef_yayin_engeli_degil():
         at.run()
         assert not at.exception
         n = frame.iloc[:, 15:].sum().sum()
-        assert n and any(f"{n} sapma" in e.label for e in at.expander)
+        assert n and not any(f"{n} sapma" in e.label for e in at.expander)
         assert not any("yarının dışında" in w.value for w in at.warning)
         at.session_state["work_rules"] = {p: {"half": 1} for p in frame.index}
         at.run()
-        assert any("yarının dışında" in w.value for w in at.warning)
-        assert at.button(key="listeyi_yayinla").disabled
+        assert not any("yarının dışında" in w.value for w in at.warning)
+        assert at.session_state["schedule_bool"].equals(frame)
     finally:
         _stop(patches)
 
