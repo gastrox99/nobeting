@@ -868,6 +868,10 @@ def test_liste_islemleri_mobil_ve_masaustu(app_url):
             day = _day_button(page, "Test Ali", 0)
             day.click()
             expect(day).to_have_text("✓")
+            link = page.get_by_role("link", name="Listeyi düzenle", exact=True)
+            expect(link).to_have_attribute("href", "#liste-duzenle")
+            link.click()
+            expect(page.locator(".st-key-grid-actions")).to_be_in_viewport()
             for width in (1600, 390):
                 page.set_viewport_size({"width": width, "height": 844})
                 bar = page.locator(".st-key-grid-actions")

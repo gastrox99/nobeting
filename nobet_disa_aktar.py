@@ -680,7 +680,7 @@ def app_base_url():
 def render_toolbar(df_liste, df_stats_load, df_stats_finance, liste_rows, liste_roles,
                    yil, ay, gun_detaylari, isimler, sutunlar, role_names,
                    db_ready, current_owner, save_undo_state, share_check=(), gruplar=None,
-                   publish_errors=(), neighbors=None, fixed_roles=None, pay_context=None):
+                   publish_errors=(), neighbors=None, fixed_roles=None, pay_context=None, coverage_error=None):
     """Dışa aktar / Paylaş / Yedekle düğmelerini çizer."""
     # PNG/Excel/HTML yalnızca butona tıklanınca üretilir (eskiden her nöbet
     # işaretlemesinde matplotlib ile yeniden çiziliyordu). Varsayılan argümanlar
@@ -784,7 +784,12 @@ def render_toolbar(df_liste, df_stats_load, df_stats_finance, liste_rows, liste_
                     placed = [row.get(r) for r in role_names]
                     assigned = set(st.session_state.schedule_bool.index[st.session_state.schedule_bool[col]])
                     if set(placed) != assigned or len(placed) != len(assigned):
-                        errors.append(f"{i}. gün görev yerleri atamalarla uyuşmuyor.")
+                        # Gerçekten boş yerler aynı eksik nöbet uyarısıyla yayın engeli olarak kalır.
+                        occupied = [p for p in placed if p not in (None, "", "-")]
+                        if coverage_error and len(occupied) == len(assigned) and set(occupied) == assigned:
+                            errors.append(coverage_error)
+                        else:
+                            errors.append(f"{i}. gün görev yerleri atamalarla uyuşmuyor.")
                     for r in role_names:
                         p = row.get(r)
                         if p in (fixed_roles or {}) and fixed_roles[p] != place_of_role(r, gruplar):
@@ -793,10 +798,7 @@ def render_toolbar(df_liste, df_stats_load, df_stats_finance, liste_rows, liste_
                     errors.append("Gün sayısı uyuşmuyor.")
                 errors = list(dict.fromkeys(errors))
                 if errors:
-                    st.error("Yayın durduruldu. " + " · ".join(errors[:4]))
-                    if len(errors) > 4:
-                        with st.expander(f"Diğer {len(errors)-4} yayın engeli"):
-                            st.text("\n".join(errors[4:]))
+                    st.error("Yayın durduruldu. [Liste kontrollerine git](#liste-kontrol)")
                 already = (yil, ay) in _published
                 if st.button("📢 Yeniden yayınla" if already else "📢 Listeyi yayınla",
                              type="primary", width="stretch", disabled=bool(errors),

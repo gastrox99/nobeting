@@ -201,8 +201,7 @@ from nobet_analiz import render_analysis_tab, render_role_balance
 from nobet_yil import render_year_summary
 from nobet_onkontrol import (
     ay_sonu_cakismalari, dinlenme_uyarilari, ilk_nobet_gunleri, paylasim_kontrolleri, render_day_availability,
-    onkontrol_uyarilari,
-    render_precheck, monthly_guide,
+    precheck_messages, render_checks, monthly_guide,
 )
 from nobet_ekip import adopt_period_records, ekip_kalan_ozeti, constraints_for_period, rename_in_other_periods, render_team_table, render_pair_matrix, render_fixed_roles, render_place_rules
 from nobet_talepler import (
@@ -671,6 +670,7 @@ def _answer_rename(same):
 # st.expander kapalıyken de içini her çalışmada çizer (14 kişide ~360 öğe, her
 # tıklamada ~160 ms). Bu yüzden başlık bir düğme; açık/kapalı oturumda saklanır
 # ve kapalıyken yalnızca hesaplar yapılır, kutular çizilmez.
+st.markdown('<div id="liste-ayarlari"></div>', unsafe_allow_html=True)
 _settings_panel = st.container(border=True, key="ayarlar-panel")
 _settings_panel.button(
     "⚙️ Ayarlar", key="ayarlar_ac_kapa", on_click=_toggle_settings, type="tertiary",
@@ -1745,6 +1745,7 @@ _talep_slot = st.container(key="talep-yer") if _talep_yer else st.empty()
 if _talep_yer:
     _talep_slot.markdown('<div></div>', unsafe_allow_html=True)  # boş kapsayıcı çizilmez
 
+st.markdown('<div id="liste-duzenle"></div>', unsafe_allow_html=True)
 tab_grid, tab_cal, tab_tools, tab_analysis = st.tabs(["Tablo", "Takvim", "Planlama", "Analiz"])
 
 # ═══════════════════════════════════════════════════════
@@ -1905,14 +1906,11 @@ if sim_clicked:
                         )
 
     if errors:
-        st.error("🚨 Hata(lar) düzeltilmeli:")
         for err in errors:
             st.error(err)
     else:
-        if warnings:
-            st.warning("⚠️ Uyarı(lar):")
-            for warn in warnings:
-                st.warning(warn)
+        for warn in warnings:
+            st.warning(warn)
 
         _new_schedule = run_scheduling_algorithm_v98(
             isimler, sutunlar, df_unwanted, gun_detaylari, min_bosluk,
@@ -2039,7 +2037,7 @@ if _improve_notice:
     else:
         st.info(_lines[0])
 
-_precheck = render_precheck(df_unwanted, sutunlar, kişi_sayısı, min_bosluk,
+_precheck = precheck_messages(df_unwanted, sutunlar, kişi_sayısı, min_bosluk,
                              st.session_state.get('person_limits', {}), gun_detaylari,
                              st.session_state.forbidden_pairs, prev_last_shift)
 
@@ -2059,9 +2057,7 @@ if _incomplete is not None:
             "İsterseniz \"Eksik sonuçla devam et\" ile eksik günler boş kalacak şekilde kullanabilirsiniz; "
             "ya da müsaitlik, dinlenme aralığı, yasak çift ve kişi limitlerini gözden geçirip yeniden deneyin."
             + "".join(
-                f"\n\nOlası neden: {_w}" for _w in onkontrol_uyarilari(
-                    df_unwanted, sutunlar, kişi_sayısı, min_bosluk, st.session_state.get('person_limits', {}),
-                    gun_detaylari)[:1]
+                f"\n\nOlası neden: {_w}" for _w in _precheck[:1]
             )
         )
         for _col, _assigned in _missing:
@@ -2103,11 +2099,11 @@ for col in sutunlar:
     nobetciler = edited_df.index[edited_df[col]].tolist()
 
     if len(nobetciler) > kişi_sayısı:
-        max_person_msg.append(f"🔴 **{gun_no}. Gün**: {len(nobetciler)} kişi atanmış! (Max {kişi_sayısı})")
+        max_person_msg.append(f"**{gun_no}. gün** için {len(nobetciler)} kişi atanmış. En fazla {kişi_sayısı} kişi atanabilir.")
 
     for k in nobetciler:
         if _pref_blocked.at[k, col]:
-            conflict_msg.append(f"❌ **{k}**: {gun_no}. gün izinli ya da müsait değil.")
+            conflict_msg.append(f"**{k}** {gun_no}. gün izinli ya da müsait değil.")
 
         if (gun_no - last_shift_check[k]) <= min_bosluk:
             rest_violation_days.setdefault(k, []).append(gun_no)
@@ -2119,7 +2115,7 @@ for col in sutunlar:
             for j in range(i+1, len(nobetciler)):
                 pair = tuple(sorted((nobetciler[i], nobetciler[j])))
                 if pair in st.session_state.forbidden_pairs:
-                    forbidden_msg.append(f"🚫 **{gun_no}. Gün**: {nobetciler[i]} ve {nobetciler[j]} birlikte çalışamaz!")
+                    forbidden_msg.append(f"**{gun_no}. gün** {nobetciler[i]} ve {nobetciler[j]} birlikte çalışamaz.")
 
 violations += dinlenme_uyarilari(rest_violation_days)
 violations += ay_sonu_cakismalari(
@@ -2132,7 +2128,7 @@ _schedule_empty = not bool(edited_df.values.any())
 _missing_days = [] if _schedule_empty else missing_shift_coverage(edited_df, sutunlar, kişi_sayısı)
 if _missing_days:
     min_person_msg.append(
-        f"🟠 **Eksik nöbetçi** ({len(_missing_days)} gün): "
+        f"**Eksik nöbetçi** ({len(_missing_days)} gün): "
         + ", ".join(f"{gun_detaylari[col]['day_num']} ({assigned}/{kişi_sayısı})" for col, assigned in _missing_days)
     )
 missing_reason_msg = []
@@ -2157,8 +2153,9 @@ for _day, _choices in _day_places.items():
     for _name, _places in _choices.items():
         if not _places:
             _no_place.setdefault(_name, []).append(_day)
+_place_notes = []
 for _name, _days in _no_place.items():
-    st.warning(f"{_name} için {', '.join(map(str, _days))}. günlerde ortak görev yeri yok. "
+    _place_notes.append(f"{_name} için {', '.join(map(str, _days))}. günlerde ortak görev yeri yok. "
                "Bu günlerde atanamaz. Sabit ve tarihli görev yerlerini kontrol edin.")
 
 # Giriş doğrulama uyarıları (yasak çift / limit — bilinmeyen isimler)
@@ -2175,38 +2172,7 @@ for _col, _role, _people in fixed_role_conflicts(edited_df, sutunlar, _fixed_rol
         f"{_role}'e sığmayanlar başka yerde olur. Olmasın isterseniz Birlikte Çalışamayan'da işaretleyin."
     )
 
-if not _schedule_empty:
-    _misses = [f"{p} · {msg}" for p in _work_rules
-               for msg in soft_issues({c for c in sutunlar if edited_df.at[p, c]},
-                                      gun_detaylari, _pl[p], prev_last_shift.get(p))]
-    if _misses:
-        with st.expander(f"Esnek hedeflerden {len(_misses)} sapma · yayını engellemez"):
-            for _msg in _misses:
-                st.text(_msg)
-    for _msg in _soft_notes:
-        st.caption(f"Esnek izin hedefi · {_msg}")
-
-_issue_count = (
-    len(max_person_msg) + len(_missing_days) + len(conflict_msg) + len(forbidden_msg)
-    + len(violations) + len(limit_msg) + len(input_warn_msg)
-)
-if _schedule_empty:
-    # Henüz hiç nöbet yokken her gün için "eksik" uyarısı yerine ne yapılacağını söyle.
-    st.info("Liste boş. İzin ve tercihleri işaretleyin, sonra “Liste oluştur” düğmesine basın.")
-    for m in input_warn_msg: st.warning(m)
-elif _issue_count:
-    with st.expander(f"⚠️ Kontrol: {_issue_count} sorun", expanded=True):
-        for m in max_person_msg: st.error(m)
-        for m in min_person_msg: st.warning(m)
-        for m in missing_reason_msg: st.caption(m)
-        for c in conflict_msg: st.error(c)
-        for f in forbidden_msg: st.error(f)
-        for v in violations: st.info(v)
-        for m in limit_msg: st.warning(m)
-        for m in input_warn_msg: st.warning(m)
-else:
-    if "failed_at" not in _prev_ctx:
-        st.caption(f"✅ Son okumada her gün {kişi_sayısı} kişi. Ay geçişi yayında yeniden denetlenir.")
+_checks_panel = st.container(key="liste-kontrolleri")
 
 # --- VERİ HAZIRLIĞI ---
 # Only regenerate assignments when AI button is clicked, not on manual edits.
@@ -2282,9 +2248,6 @@ if _day_places:
         if _fit is not None:
             _corrections[_i] = _fit
     st.session_state.cached_rows_liste = rows_liste
-    if _place_errors:
-        st.error("Görev yeri kısıtları nedeniyle yayın durduruldu.")
-        st.text("\n".join(_place_errors))
     if _corrections:
         with st.expander("Önerilen görev yerlerini incele"):
             st.dataframe(list(_corrections.values()), hide_index=True)
@@ -2481,6 +2444,7 @@ _publication_errors = render_toolbar(df_liste, df_stats_load, df_stats_finance, 
                gruplar=st.session_state.rol_gruplari,
                pay_context=None if st.session_state.get("ucret_gizli") else
                (gun_detaylari, gunluk_mesai, saat_ucretleri_secili, resmi_tatil_gunleri),
+               coverage_error="Liste boş." if _schedule_empty else next(iter(min_person_msg), None),
                publish_errors=(_place_errors + max_person_msg + min_person_msg + conflict_msg + forbidden_msg + violations
                                + limit_msg + input_warn_msg
                                + (["Liste boş."] if _schedule_empty else [])
@@ -2489,6 +2453,23 @@ _publication_errors = render_toolbar(df_liste, df_stats_load, df_stats_finance, 
                                   or _persist_fp != st.session_state.get("last_saved_fingerprint")
                                   or kayit_durdu_mu(st.session_state, (yil, ay)) else [])),
                neighbors=_prev_ctx.get("neighbors"), fixed_roles=_fixed_roles)
+# Paylaş menüsü de aynı sonuçlara yönlendirir. Yayın denetiminde hiçbir engeli atlama.
+with _checks_panel:
+    _critical = list(dict.fromkeys(_place_errors + conflict_msg + forbidden_msg + violations + max_person_msg))
+    _advice = list(dict.fromkeys((_precheck[1:] if st.session_state.incomplete_simulation else _precheck)
+                                 + _place_notes))
+    _misses = []
+    if not _schedule_empty:
+        _misses = [f"{p} · {msg}" for p in _work_rules
+                   for msg in soft_issues({c for c in sutunlar if edited_df.at[p, c]},
+                                          gun_detaylari, _pl[p], prev_last_shift.get(p))]
+        _advice.extend(_soft_notes)
+    _covered = set(_critical)
+    if _schedule_empty:
+        _covered.add("Liste boş.")
+    _warnings = [m for m in dict.fromkeys(_publication_errors) if m not in _covered]
+    render_checks(_critical, _warnings, _advice, missing_reason_msg, _misses, _schedule_empty)
+
 with tab_tools:
     from nobet_planlama import quality, render_planner
     _pending_month = sum(r["year"] == yil and r["month"] == ay for r in
