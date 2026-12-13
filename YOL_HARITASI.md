@@ -6,6 +6,11 @@
 
 İlk açık iş **3A, talebim yok ve tamamladım durumlarını yanıt vermeyenlerden ayırma**. Önce bu sayfayı, README ve CLAUDE.md içindeki korunan davranışları oku. GitHub'da açık PR'ları, dalın son commit'ini ve son test sonuçlarını kontrol et. Aynı değişikliği iki kez uygulama. Kutular uygulama ve ilgili testler birlikte tamamlanınca işaretlenir. Birleştirme ve canlı kontrol için PR bağlantısını ve GitHub Actions sonucunu esas al. Her PR'da bu notu yapılanlar, test komutu, kalan riskler ve bir sonraki adımla güncelle.
 
+## Yayın düzeltmesi · 11 ve 25 Aralık örneği
+
+- Tam kadrolu günlerde tabloyla uyuşmayan görev satırlarını önizleyip elle eşitle. Atamalar korunur. Eksik veya fazla kişi, kilit, kayıt ve yayın kontrolleri devam eder. Eşitleme yayın yapmaz.
+- `python -m pytest -q test_liste_kontrol.py test_tarihli_yer.py test_yayin.py` ile çift yazılmış ve eski isimli iki gün, diğer günlerin korunması ve ayrı yayın onayı sınanır. Gerçek taslak incelenmedi. Sonraki iş 3A. [Kontroller](https://github.com/gastrox99/nobeting/pulls?q=head%3Acodex%2Fyer-esitle).
+
 ## Son çalışma · 2C
 
 - [2B](https://github.com/gastrox99/nobeting/pull/274) ve [2C](https://github.com/gastrox99/nobeting/pull/275) ana dala alındı. 2C sonrası mobil ve masaüstü testi, hücre değişiminde eski ve yeni bağlantıyı aynı anda gördü. Test, sayfanın yeniden çizilmesini bekleyip bağlantının tek olduğunu, adresini ve tıklama sonucunu denetler. Uygulama davranışı değişmedi.

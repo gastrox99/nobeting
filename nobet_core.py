@@ -997,7 +997,7 @@ def synchronize_changed_role_rows(
         assigned_in_roles = []
         for role_name in role_names:
             person = current_row.get(role_name, "-")
-            if person in assigned_people and person != "-":
+            if person in assigned_people and person != "-" and person not in assigned_in_roles:
                 new_row[role_name] = person
                 assigned_in_roles.append(person)
             else:

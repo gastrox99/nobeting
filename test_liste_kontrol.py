@@ -27,3 +27,34 @@ def test_yayin_engeli_tek_yerde_esnek_hedeften_once():
         assert any("1. gün görev yerleri atamalarla uyuşmuyor" in w.value for w in at.warning)
     finally:
         _stop(patches)
+
+
+def test_iki_gunu_nobetcileri_degistirmeden_esitle_ve_yayinla():
+    published = []
+    at, patches = _app(lambda *a, **k: None, lambda *a, **k: True,
+                       team="Ali, Ayşe, Can, Deniz, Ece, Ela, Oya, Cem",
+                       set_month_published=lambda *a, **k: published.append(a) or True)
+    try:
+        at.session_state["ay_val"] = 12
+        at.run()
+        frame = at.session_state["schedule_bool"]
+        for i in range(len(frame.columns)):
+            frame.iloc[2*(i%4):2*(i%4)+2, i] = True
+        expected = frame.copy()
+        at.run()
+        rows = at.session_state["cached_rows_liste"]
+        roles = at.session_state["cached_role_names"]
+        original = [dict(row) for row in rows]
+        rows[10][roles[1]] = rows[10][roles[0]]
+        rows[24][roles[0]] = "Eski kişi"
+        at.run()
+        assert at.button(key="listeyi_yayinla").disabled
+        next(b for b in at.button if "nöbetçileri koru" in b.label).click().run()
+        assert not at.exception and not published
+        assert at.session_state["schedule_bool"].equals(expected)
+        assert at.session_state["cached_rows_liste"] == original
+        assert not at.button(key="listeyi_yayinla").disabled, [w.value for w in at.warning]
+        at.button(key="listeyi_yayinla").click().run()
+        assert published == [("", 2026, 12, True)]
+    finally:
+        _stop(patches)
