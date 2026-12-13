@@ -868,7 +868,10 @@ def test_liste_islemleri_mobil_ve_masaustu(app_url):
             day = _day_button(page, "Test Ali", 0)
             day.click()
             expect(day).to_have_text("✓")
+            # Hücre önce güncellenebilir. Eski ve yeni kontrol panelleri kısa süre birlikte kalır.
+            _wait_idle(page)
             link = page.get_by_role("link", name="Listeyi düzenle", exact=True)
+            expect(link).to_have_count(1)
             expect(link).to_have_attribute("href", "#liste-duzenle")
             link.click()
             expect(page.locator(".st-key-grid-actions")).to_be_in_viewport()
