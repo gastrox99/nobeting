@@ -216,7 +216,7 @@ def test_buyuk_ekipte_yasak_ikili_listesi_kullanilir():
 
 
 def test_uygulama_surum_denetimini_kullanir():
-    source = Path(__file__).with_name("nobet.py").read_text(encoding="utf-8")
+    source = Path(__file__).with_name("nobet_ui.py").read_text(encoding="utf-8")
     assert "expected_version=_box.get(\"version\"), version_out=_box" in source
     assert "except SaveConflict as _error:" in source
     assert "_auto_improve(_new_schedule)" in source

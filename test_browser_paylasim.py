@@ -410,3 +410,32 @@ def test_kisi_yalniz_kendi_ucret_dokumunu_gorur(shared):
             expect(page.get_by_text("💰 Tahmini nöbet ücretim")).to_have_count(1)
         finally:
             browser.close()
+
+
+def test_takvim_aboneligi_ve_iptal(shared):
+    url, data = shared
+    with sync_playwright() as p:
+        browser, page = _open(p, f"{url}/?paylas={data['permanent']}")
+        try:
+            _choose(page, "Ücret Ali", all_rows=False)
+            expect(page.get_by_text("Takvim aboneliği", exact=True)).to_have_count(0)
+            _enter_pin(page, "2468")
+            page.get_by_text("Takvim aboneliği", exact=True).click()
+            page.get_by_text("Varsa eski abonelik bağlantım kapatılsın").click()
+            page.get_by_role("button", name="Yeni abonelik bağlantısı oluştur").click()
+            link = page.locator("code").filter(has_text="/takvim/").first
+            _wait_idle(page)
+            link.wait_for(state="visible")
+            feed = link.text_content().strip()
+            assert feed.startswith(url + "/takvim/")
+            anonymous = p.request.new_context()
+            response = anonymous.get(feed)
+            assert response.status == 200
+            assert response.text().count("BEGIN:VEVENT") == 12
+            assert "Ücret Veli" not in response.text()
+            page.get_by_role("button", name="Abonelik bağlantısını iptal et").click()
+            page.get_by_text("Bağlantı kapatıldı.", exact=False).wait_for()
+            assert anonymous.get(feed).status == 404
+            anonymous.dispose()
+        finally:
+            browser.close()

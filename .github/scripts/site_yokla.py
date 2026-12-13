@@ -28,3 +28,16 @@ with sync_playwright() as p:
         print("Sayfada hata metni var.")
         sys.exit(1)
     print("Site açıldı.")
+
+    # Çerezsiz ve hiçbir kullanıcının özel bağlantısını içermeyen deneme.
+    client = p.request.new_context()
+    try:
+        probe = client.get(URL + "/takvim/kontrol.ics", timeout=30000)
+        if probe.status == 404 and probe.headers.get("x-nobeting-calendar") == "1":
+            print("Takvim servisi çerezsiz istek alıyor.")
+        else:
+            print(f"::warning::Takvim servisi doğrulanamadı. HTTP {probe.status}")
+    except Exception:
+        print("::warning::Takvim servisine ulaşılamadı.")
+    finally:
+        client.dispose()

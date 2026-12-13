@@ -102,7 +102,7 @@ from nobet_core import (
 
 # Arayüz nobet.py ve bölüm dosyalarına ayrıldı; kaynak denetimleri hepsine bakar.
 APP_FILES = (
-    "nobet.py", "nobet_planlama.py", "nobet_stil.py", "nobet_durum.py", "nobet_paylasim.py", "nobet_disa_aktar.py",
+    "nobet_ui.py", "nobet_planlama.py", "nobet_stil.py", "nobet_durum.py", "nobet_paylasim.py", "nobet_disa_aktar.py",
     "nobet_yedek.py", "nobet_tablo.py", "nobet_takvim.py", "nobet_analiz.py",
     "nobet_ekip.py", "nobet_talepler.py", "nobet_yil.py", "nobet_onkontrol.py", "nobet_pin.py",
 )
@@ -1932,7 +1932,7 @@ class TestBackup(unittest.TestCase):
         self.assertEqual(load_params, (5, "ali@gmail.com"))
 
     def test_yedekle_tusu_kayittan_sonra_calisir(self):
-        source = _app_source("nobet.py")
+        source = _app_source("nobet_ui.py")
         # Yedek, son değişiklik otomatik kaydedildikten sonra alınır.
         self.assertLess(
             source.index('st.error(st.session_state.persistence_error)'),
@@ -2367,7 +2367,7 @@ class TestUiCleanup(unittest.TestCase):
 
 class TestStaleModuleRecovery(unittest.TestCase):
     def test_eski_modul_kalirsa_yenilenip_tekrar_denenir(self):
-        source = _app_source("nobet.py")
+        source = _app_source("nobet_ui.py")
         recovery = source[source.index("for _attempt in range(2):"):source.index("from streamlit_local_storage")]
         self.assertRegex(
             recovery,
@@ -2380,7 +2380,7 @@ class TestStaleModuleRecovery(unittest.TestCase):
         self.assertIn("_load_ui_modules()", recovery)
 
     def test_degisen_cekirdek_moduller_her_calismada_tazelenir(self):
-        source = _app_source("nobet.py")
+        source = _app_source("nobet_ui.py")
         listed = re.search(r"_FRESH_MODULES = \((.*?)\)", source, flags=re.S).group(1)
         # nobet_iyilestir eskiyken İyileştir "ortools yüklü değil" diyordu.
         self.assertEqual(re.findall(r'"(\w+)"', listed), ["nobet_kalicilik", "db", "nobet_gunler", "nobet_ucret", "nobet_algoritma", "nobet_core", "nobet_iyilestir"])
@@ -2396,7 +2396,7 @@ class TestStaleModuleRecovery(unittest.TestCase):
         # Önce gelen modül, sonrakinden isim alırsa canlıda o eski kopyadan okur;
         # yeni isim eksikse sayfa ImportError ile kalır.
         import ast
-        source = _app_source("nobet.py")
+        source = _app_source("nobet_ui.py")
         order = re.findall(r'"(\w+)"', re.search(r"_FRESH_MODULES = \((.*?)\)", source, flags=re.S).group(1))
         for index, name in enumerate(order):
             tree = ast.parse(_app_source(name + ".py"))
@@ -2433,7 +2433,7 @@ class TestStaleModuleRecovery(unittest.TestCase):
         # Sunucuda eski kopya kalırsa, bir modül başka bir arayüz modülünü ondan önce
         # yeniden yüklenmeden içe aktarırsa yeni isimleri bulamaz (canlıda ImportError olmuştu).
         import ast
-        source = _app_source("nobet.py")
+        source = _app_source("nobet_ui.py")
         order = re.findall(r'"(\w+)"', re.search(r"_UI_MODULES = \((.*?)\)", source, flags=re.S).group(1))
         for position, name in enumerate(order):
             for node in ast.walk(ast.parse(_app_source(name + ".py"))):
@@ -2443,7 +2443,7 @@ class TestStaleModuleRecovery(unittest.TestCase):
     def test_tazelenmeyen_yerel_modul_kalmaz(self):
         # Klasör taraması yerine elle tutulan liste: yeni bir .py eklenip listelere
         # yazılmazsa canlıda eski kopyası hafızada kalabilirdi; burada yakalanır.
-        source = _app_source("nobet.py")
+        source = _app_source("nobet_ui.py")
         listed = set()
         for key in ("_FRESH_MODULES", "_UI_MODULES"):
             listed |= set(re.findall(r'"(\w+)"', re.search(key + r" = \((.*?)\)", source, flags=re.S).group(1)))
@@ -2451,14 +2451,14 @@ class TestStaleModuleRecovery(unittest.TestCase):
             path.stem for path in Path(__file__).parent.glob("*.py")
             if not path.name.startswith(("test_", "conftest"))
         }
-        self.assertEqual(local - listed, {"nobet", "nobet_tazele"})
+        self.assertEqual(local - listed, {"nobet", "nobet_ui", "nobet_abonelik", "nobet_tazele"})
 
     def test_tum_arayuz_dosyalari_yeniden_okunur(self):
-        source = _app_source("nobet.py")
+        source = _app_source("nobet_ui.py")
         listed = re.search(r"_UI_MODULES = \((.*?)\)", source, flags=re.S).group(1)
         self.assertEqual(
             sorted(re.findall(r'"(\w+)"', listed)),
-            sorted(name[:-3] for name in APP_FILES if name != "nobet.py"),
+            sorted(name[:-3] for name in APP_FILES if name != "nobet_ui.py"),
         )
 
     def test_yenileme_yeni_fonksiyonlari_getirir(self):
@@ -2755,7 +2755,7 @@ class TestShareLinksDb(unittest.TestCase):
         connect.assert_not_called()
 
     def test_paylasim_sayfasi_giristen_once_ve_salt_okunur(self):
-        source = _app_source("nobet.py")
+        source = _app_source("nobet_ui.py")
         self.assertLess(source.index('st.query_params.get("paylas")'),
                         source.index("AUTH_ENABLED = _auth_configured()"))
         shared = _app_source("nobet_paylasim.py")
@@ -4054,7 +4054,7 @@ class TestTerimAciklamalari(unittest.TestCase):
             captions = [c.value for c in at.caption]
             self.assertTrue(any("HS (hafta sonu/tatil)" in c for c in captions))
             self.assertTrue(any("Müsait Değil: nöbet yazılmaz, mesaiden düşmez" in c for c in captions))
-            self.assertIn("Her gün kaç kişi nöbet tutacak", Path(__file__).with_name("nobet.py").read_text(encoding="utf-8"))
+            self.assertIn("Her gün kaç kişi nöbet tutacak", Path(__file__).with_name("nobet_ui.py").read_text(encoding="utf-8"))
         import streamlit
         streamlit.cache_resource.clear()
 

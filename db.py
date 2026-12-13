@@ -467,6 +467,10 @@ def init_db():
                     CREATE INDEX IF NOT EXISTS history_lookup ON schedule_history(schedule_id,id DESC);
                     ALTER TABLE published_months ADD COLUMN IF NOT EXISTS snapshot JSONB;
                     ALTER TABLE published_months ADD COLUMN IF NOT EXISTS receipts JSONB;
+                    CREATE TABLE IF NOT EXISTS calendar_feeds (
+                        owner TEXT NOT NULL, person TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE,
+                        binding TEXT NOT NULL, PRIMARY KEY (owner, person)
+                    );
                     ALTER TABLE published_months ADD COLUMN IF NOT EXISTS swap_offer JSONB;
                     CREATE TABLE IF NOT EXISTS request_windows (
                         owner TEXT NOT NULL, year INT NOT NULL, month INT NOT NULL,
