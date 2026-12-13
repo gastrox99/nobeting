@@ -680,7 +680,7 @@ def app_base_url():
 def render_toolbar(df_liste, df_stats_load, df_stats_finance, liste_rows, liste_roles,
                    yil, ay, gun_detaylari, isimler, sutunlar, role_names,
                    db_ready, current_owner, save_undo_state, share_check=(), gruplar=None,
-                   publish_errors=(), neighbors=None, fixed_roles=None):
+                   publish_errors=(), neighbors=None, fixed_roles=None, pay_context=None):
     """Dışa aktar / Paylaş / Yedekle düğmelerini çizer."""
     # PNG/Excel/HTML yalnızca butona tıklanınca üretilir (eskiden her nöbet
     # işaretlemesinde matplotlib ile yeniden çiziliyordu). Varsayılan argümanlar
@@ -747,6 +747,7 @@ def render_toolbar(df_liste, df_stats_load, df_stats_finance, liste_rows, liste_
                            "kişiler şablona yazılmaz.")
             render_uzman_birlestirme(liste_rows, liste_roles, yil, ay, gun_detaylari,
                                      owner=current_owner, db_ready=db_ready)
+    errors = list(publish_errors)
     with _share_col:
         with st.popover("🔗 Paylaş", width="stretch"):
             if not db_ready:
@@ -765,7 +766,7 @@ def render_toolbar(df_liste, df_stats_load, df_stats_finance, liste_rows, liste_
                                "Taslağı yeniden yayımlayana kadar ekip son onaylı listeyi görür.")
                     if st.toggle("Yayındaki listeyle karşılaştır", key=f"diff_{yil}_{ay}"):
                         from nobet_planlama import show_diff
-                        show_diff(current_owner,yil,ay,current=liste_rows)
+                        show_diff(current_owner, yil, ay, current=liste_rows, pay_context=pay_context)
                     if st.button("🙈 Yayından kaldır", width="stretch", key="yayindan_kaldir"):
                         if set_month_published(current_owner, yil, ay, False):
                             _published.discard((yil, ay))
@@ -774,7 +775,6 @@ def render_toolbar(df_liste, df_stats_load, df_stats_finance, liste_rows, liste_
                 else:
                     st.warning(f"{TR_AY_ADLARI[ay]} {yil} listesi henüz yayınlanmadı; "
                                "ekip linkte bu ayın listesini ve ücretini görmez (talep gönderebilir).")
-                errors = list(publish_errors)
                 for i, (col, row) in enumerate(zip(sutunlar, liste_rows), 1):
                     when = parse_schedule_import_date(row.get("Tarih")) or {}
                     if (when.get("year"), when.get("month"), when.get("day")) != (yil, ay, i):
@@ -789,8 +789,12 @@ def render_toolbar(df_liste, df_stats_load, df_stats_finance, liste_rows, liste_
                             errors.append(f"{i}. gün {p} sabit görev yerinde değil.")
                 if len(liste_rows) != len(sutunlar):
                     errors.append("Gün sayısı uyuşmuyor.")
+                errors = list(dict.fromkeys(errors))
                 if errors:
                     st.error("Yayın durduruldu. " + " · ".join(errors[:4]))
+                    if len(errors) > 4:
+                        with st.expander(f"Diğer {len(errors)-4} yayın engeli"):
+                            st.text("\n".join(errors[4:]))
                 already = (yil, ay) in _published
                 if st.button("📢 Yeniden yayınla" if already else "📢 Listeyi yayınla",
                              type="primary", width="stretch", disabled=bool(errors),
@@ -815,15 +819,17 @@ def render_toolbar(df_liste, df_stats_load, df_stats_finance, liste_rows, liste_
                         width="stretch",
                     )
                     render_pin_yonetimi(isimler)
-                    if st.button("🔄 Yeni bağlantı oluştur (eskileri çalışmaz)", width="stretch"):
-                        # Eski aylık bağlantılar da kapanır.
-                        if delete_all_share_links(current_owner):
-                            _share_cache["all"] = create_share_link(current_owner, 0, 0)
-                        st.rerun()
-                    if st.button("🚫 Paylaşımı kapat", width="stretch"):
-                        if delete_all_share_links(current_owner):
-                            _share_cache["all"] = None
-                        st.rerun()
+                    with st.expander("Gelişmiş paylaşım ayarları"):
+                        st.caption("Bu işlemler eski ekip bağlantısını ve ona bağlı takvim aboneliklerini geçersiz kılar.")
+                        if st.button("🔄 Yeni bağlantı oluştur (eskileri çalışmaz)", width="stretch"):
+                            # Eski aylık bağlantılar da kapanır.
+                            if delete_all_share_links(current_owner):
+                                _share_cache["all"] = create_share_link(current_owner, 0, 0)
+                            st.rerun()
+                        if st.button("🚫 Paylaşımı kapat", width="stretch"):
+                            if delete_all_share_links(current_owner):
+                                _share_cache["all"] = None
+                            st.rerun()
                 elif st.button("🔗 Bağlantı oluştur", type="primary", width="stretch"):
                     _share_cache["all"] = create_share_link(current_owner, 0, 0)
                     if not _share_cache["all"]:
@@ -866,6 +872,7 @@ def render_toolbar(df_liste, df_stats_load, df_stats_finance, liste_rows, liste_
                 help=f"{TR_AY_ADLARI[ay]} {yil} ayını yedekler. Her ayın tek yedeği olur; tekrar basarsanız eskisinin yerine geçer.",
                 on_click=lambda: st.session_state.update(snapshot_requested=True),
             )
+    return errors
 
 
 def render_excel_import(yil, ay, gun_detaylari, isimler, sutunlar, role_names, save_undo_state):

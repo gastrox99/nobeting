@@ -201,7 +201,7 @@ from nobet_yil import render_year_summary
 from nobet_onkontrol import (
     ay_sonu_cakismalari, dinlenme_uyarilari, ilk_nobet_gunleri, paylasim_kontrolleri, render_day_availability,
     onkontrol_uyarilari,
-    render_precheck,
+    render_precheck, monthly_guide,
 )
 from nobet_ekip import adopt_period_records, ekip_kalan_ozeti, constraints_for_period, rename_in_other_periods, render_team_table, render_pair_matrix, render_fixed_roles
 from nobet_talepler import (
@@ -1947,7 +1947,9 @@ if _improve_notice:
     else:
         st.info(_lines[0])
 
-render_precheck(df_unwanted, sutunlar, kişi_sayısı, min_bosluk, st.session_state.get('person_limits', {}), gun_detaylari)
+_precheck = render_precheck(df_unwanted, sutunlar, kişi_sayısı, min_bosluk,
+                             st.session_state.get('person_limits', {}), gun_detaylari,
+                             st.session_state.forbidden_pairs, prev_last_shift)
 
 _incomplete = st.session_state.incomplete_simulation
 if _incomplete is not None:
@@ -2329,10 +2331,12 @@ _share_check = paylasim_kontrolleri(
     [gun_detaylari[col]["day_num"] for col, _ in _missing_days],
     katsayi_uyarisi(yil, ay) if st.session_state.get("unvan_val", ELLE_UNVAN) != ELLE_UNVAN else None,
 )
-render_toolbar(df_liste, df_stats_load, df_stats_finance, liste_rows, liste_roles,
+_publication_errors = render_toolbar(df_liste, df_stats_load, df_stats_finance, liste_rows, liste_roles,
                yil, ay, gun_detaylari, isimler, sutunlar, role_names,
                _db_ready, current_owner, save_undo_state, share_check=_share_check,
                gruplar=st.session_state.rol_gruplari,
+               pay_context=None if st.session_state.get("ucret_gizli") else
+               (gun_detaylari, gunluk_mesai, saat_ucretleri_secili, resmi_tatil_gunleri),
                publish_errors=(max_person_msg + min_person_msg + conflict_msg + forbidden_msg + violations
                                + limit_msg + input_warn_msg
                                + (["Liste boş."] if _schedule_empty else [])
@@ -2343,13 +2347,11 @@ render_toolbar(df_liste, df_stats_load, df_stats_finance, liste_rows, liste_role
                neighbors=_prev_ctx.get("neighbors"), fixed_roles=_fixed_roles)
 with tab_tools:
     from nobet_planlama import quality, render_planner
-    st.markdown("**Ayın özeti**")
     _pending_month = sum(r["year"] == yil and r["month"] == ay for r in
                          (st.session_state.get("team_requests_all_cache") or (0, []))[1] if r.get("status") == "pending")
     _pub = (yil,ay) in st.session_state.get("share_token_cache",{}).get("published",set())
-    st.caption(f"{len(isimler)} kişi · {int(edited_df.sum().sum())}/{kişi_sayısı*gun_sayisi} atama · "
-               f"{_issue_count} uyarı · {_pending_month} bekleyen talep · "
-               + ("Ekip son yayını görüyor" if _pub else "Taslak"))
+    monthly_guide(yil, ay, _pending_month, _precheck, int(edited_df.sum().sum()),
+                  kişi_sayısı * gun_sayisi, _publication_errors, _pub, _db_ready)
     render_planner(edited_df, (current_owner, _simulation_context()), save_undo_state,
                    st.session_state.get("ay_kilitli") or "failed_at" in _prev_ctx or
                    st.session_state.get("persistence_error") or kayit_durdu_mu(st.session_state,(yil,ay))
@@ -2368,12 +2370,13 @@ with tab_analysis:
     _quality = quality(edited_df, gun_detaylari, df_preferred)
     _gap_days = _quality["En kısa ara"]
     _gap_label = "—" if _gap_days is None else f"{_gap_days} tam gün"
-    _wanted = _quality["Tercih"] if _quality["Tercih"] != "0/0" else "Tercih girilmedi"
+    _wanted = ("Karşılanan tercihler **" + _quality["Tercih"] + "**"
+               if _quality["Tercih"] != "0/0" else "Tercih girilmedi")
     st.markdown(
         f"Nöbet sayısı farkı **{_quality['Toplam farkı']}** · "
         f"Hafta sonu ve tatil farkı **{_quality['Hafta sonu ve tatil farkı']}** · "
         f"En kısa ara **{_gap_label}**  \n"
-        f"Karşılanan tercihler **{_wanted}** · Kaçınılan günlere düşen nöbet **{_quality['Kaçın ihlali']}**"
+        f"{_wanted} · Kaçınılan günlere düşen nöbet **{_quality['Kaçın ihlali']}**"
     )
     st.caption("Farklar, ekrandaki çizelgede en çok ve en az nöbet tutan kişiler arasındadır.")
     render_analysis_tab(isimler, role_names, _prev_ctx, history_special, history_total, history_holiday,
