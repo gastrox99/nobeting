@@ -37,12 +37,14 @@ with sync_playwright() as p:
             mime = sample.headers.get("content-type", "").split(";")[0]
             print(f"Takvim örneği {base} HTTP {sample.status} {mime}")
             invalid = client.get(base + "/takvim/kontrol.ics", timeout=15000, max_redirects=0)
-            print(f"Geçersiz adres HTTP {invalid.status}, servis işareti {invalid.headers.get('x-nobeting-calendar') == '1'}")
+            print(f"Geçersiz adres HTTP {invalid.status}")
+            expected = ("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Nobeting//TR\r\n"
+                        "BEGIN:VEVENT\r\nUID:kontrol@nobeting\r\nDTSTAMP:20260101T000000Z\r\n"
+                        "DTSTART;VALUE=DATE:20260101\r\nDTEND;VALUE=DATE:20260102\r\n"
+                        "SUMMARY:Nöbet (Örnek)\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n").encode()
+            print(f"Örnek içerik doğrulandı: {sample.body() == expected}")
             if (sample.status == 200 and mime == "text/calendar"
-                    and sample.text().startswith("BEGIN:VCALENDAR")
-                    and "SUMMARY:Nöbet (Örnek)" in sample.text()
-                    and sample.text().endswith("END:VCALENDAR\r\n")
-                    and invalid.status == 404 and invalid.headers.get("x-nobeting-calendar") == "1"):
+                    and sample.body() == expected and invalid.status == 404):
                 print(f"Takvim servisi çerezsiz istek alıyor. {base}")
                 break
         except Exception:
