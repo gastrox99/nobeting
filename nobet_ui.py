@@ -383,7 +383,7 @@ CORRUPT_PART_LABELS = {
 }
 CORRUPT_RECOVER_LABEL = "Okunamayan bölümü boşaltıp devam et"
 _BACKUP_HINT = (
-    "Bu ayın yedeği varsa sayfanın altındaki «Yedek ve Excel yükleme» bölümünden "
+    "Bu ayın yedeği varsa sayfanın altındaki «Yedek ve geri yükleme» bölümünden "
     "geri yükleyebilirsiniz"
 )
 
@@ -915,12 +915,13 @@ with (_settings_panel.container(key="ayarlar-icerik") if settings_expanded else 
                 f"bayram {tr_sayi(_rate_info['tatil'])} · bayram gece {tr_sayi(_rate_info['tatil_gece'])} TL/sa "
                 f"({donem_adi(_rate_info['donem'])}, damga vergisi düşülmüş)."
             )
-            if not _rate_info["tam"]:
-                _rate_note += " Bu dönemin katsayısı henüz açıklanmadı; ücret elle girilmedikçe hesaplanmaz."
-            if abs(nobet_ucreti - _rate_info["gunduz"]) > 0.005:
-                _rate_note += " Ücret elle değiştirildi."
             with _ucret_bolumu:
-                st.caption(_rate_note)
+                if abs(nobet_ucreti - _rate_info["gunduz"]) > 0.005:
+                    st.caption("Ücret elle değiştirildi.")
+                if not _rate_info["tam"]:
+                    st.caption("Bu dönemin katsayısı henüz açıklanmadı. Ücret elle girilmedikçe hesaplanmaz.")
+                with st.expander("Katsayı ve saat ücreti ayrıntıları"):
+                    st.caption(_rate_note)
 
         role_names_input = _ayar_kutusu(
             st.text_input, "w_role_names_text", st.session_state.get("role_names_text", ""),
@@ -1010,7 +1011,8 @@ with (_settings_panel.container(key="ayarlar-icerik") if settings_expanded else 
     if settings_expanded and _db_ready and (
         not AUTH_ENABLED or current_owner == normalize_owner_email(os.getenv("ADMIN_EMAIL", ""))
     ):
-        render_recent_errors()
+        with st.expander("Gelişmiş · Teknik kayıtlar"):
+            render_recent_errors()
 
 st.session_state.pop("_ayarlar_kapaniyor", None)
 
@@ -1124,7 +1126,7 @@ if st.session_state.get("settings_corrupt"):
         f"⚠️ Kayıtlı ayarlarda okunamayan bir bölüm var: {_corrupt_labels(st.session_state.settings_corrupt)}. "
         "Ekip ve ayarlar boş gösteriliyor; kayıtlı hâlin üzerine yazılmaması için ayarlar "
         "kaydedilmiyor. Bilgisayara indirdiğiniz tam yedek dosyası varsa sayfanın altındaki "
-        "«Yedek ve Excel yükleme» › «Dosyadan geri yükle» ile geri yükleyebilirsiniz (uygulama "
+        "«Yedek ve geri yükleme» › «Dosyadan geri yükle» ile geri yükleyebilirsiniz (uygulama "
         "içindeki aylık yedekler ekip ve ayarları içermez); yoksa aşağıdan okunamayan bölümü boşaltıp ekibi yeniden girebilirsiniz.",
         _corrupt_labels(st.session_state.settings_corrupt),
         _accept_corrupt_settings,

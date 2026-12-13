@@ -594,7 +594,7 @@ def render_uzman_birlestirme(liste_rows, liste_roles, yil, ay, gun_detaylari, ow
     """
     _render_personel_listesi()
     _kayitli = _kayitli_uzman_listesi(owner, yil, ay) if db_ready else None
-    with st.expander("👥 Uzman listesi ile birleştir" + (" ✓" if _kayitli else "")):
+    with st.expander("👥 Uzman listesi ile birleştir" + (" ✓" if _kayitli else ""), expanded=True):
         if _kayitli:
             st.caption(f"Uzman listesi: {_kayitli[0]} yüklendi. Değiştirmek için yeni dosyayı yükleyin.")
         else:
@@ -702,7 +702,7 @@ def render_toolbar(df_liste, df_stats_load, df_stats_finance, liste_rows, liste_
         return fill_idare_sablonu(_tam_rows, _roles, _yil, _ay)
 
     _share_cache = st.session_state.setdefault("share_token_cache", {})
-    # Excel yükleme seyrek kullanıldığı için Yedek bölümünde (render_excel_import).
+    # Excel aktarımı sayfanın altında ayrı bir bölümde.
     # Kapsayıcı anahtarı (bottom-actions) telefonda dört düğmeyi tek satırda tutar (nobet_stil.py).
     _toolbar = st.container(key="bottom-actions")
     _export_col, _share_col, _pref_col, _snapshot_col, _ = _toolbar.columns([1, 1, 1, 1, 2])
@@ -738,15 +738,17 @@ def render_toolbar(df_liste, df_stats_load, df_stats_finance, liste_rows, liste_
                 st.caption("WhatsApp metni: sağ üstteki simgeyle kopyalayıp yapıştırın. "
                            "Hafta sonu ve tatiller kalın görünür.")
                 st.code(_wa_text, language=None)
-            st.markdown("**İdare ve uzman listesi**")
+            st.markdown("**İdare şablonu**")
             st.download_button("🏥 İdare şablonuna aktar", _idare_bytes, f"idare_sablonu_{yil}_{ay:02d}.xlsx",
                                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                                on_click="ignore", width="stretch")
             if len(liste_roles) > 2:
                 st.caption("⚠️ İdare şablonunda yalnız ilk iki görev sütunu var; 3. ve sonraki "
                            "kişiler şablona yazılmaz.")
-            render_uzman_birlestirme(liste_rows, liste_roles, yil, ay, gun_detaylari,
-                                     owner=current_owner, db_ready=db_ready)
+            if st.toggle("Uzman listesiyle birleştir", key="uzman_birlestir",
+                         help="Personel listesini, bu ayın kayıtlı uzmanlarını ve ortak liste aktarımını açar."):
+                render_uzman_birlestirme(liste_rows, liste_roles, yil, ay, gun_detaylari,
+                                         owner=current_owner, db_ready=db_ready)
     errors = list(publish_errors)
     with _share_col:
         with st.popover("🔗 Paylaş", width="stretch"):
@@ -876,7 +878,7 @@ def render_toolbar(df_liste, df_stats_load, df_stats_finance, liste_rows, liste_
 
 
 def render_excel_import(yil, ay, gun_detaylari, isimler, sutunlar, role_names, save_undo_state):
-    """Daha önce indirilen Excel listesini bu aya yükler (Yedek bölümünde)."""
+    """Daha önce indirilen Excel listesini bu ayın taslağına yükler."""
     st.caption("Daha önce indirilen Excel dosyasını veya aynı formatta hazırladığınız listeyi yükleyin.")
     for _level, _msg in st.session_state.pop("excel_import_messages", []):
         getattr(st, _level)(_msg)

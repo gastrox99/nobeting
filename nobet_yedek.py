@@ -252,16 +252,16 @@ def _history_panel(owner, year, month):
 
 
 def render_backup_section(current_owner, yil, ay, isimler, db_ready=True, excel_import=None):
-    """Yedek bölümü; ``excel_import`` verilirse Excel'den yükleme de burada çizilir.
+    """Excel aktarımını veritabanı yedeklerinden bağımsız tut."""
+    if db_ready:
+        _render_backups(current_owner, yil, ay, isimler)
+    if excel_import is not None:
+        with st.expander("Excel’den yükle"):
+            st.caption("Seçili ayın taslağına nöbet listesi aktarın. Uygulamadan önce değişiklikleri inceleyebilirsiniz.")
+            excel_import()
 
-    Veritabanı yoksa yalnızca Excel'den yükleme gösterilir.
-    """
-    if not db_ready:
-        if excel_import is not None:
-            with st.expander("💾 Yedek ve Excel yükleme", expanded=False):
-                st.markdown("**📂 Excel'den yükle**")
-                excel_import()
-        return
+
+def _render_backups(current_owner, yil, ay, isimler):
     _restored_notice = st.session_state.pop("backup_restored_notice", None)
     _restored_skipped = st.session_state.pop("backup_restored_skipped", None)
     # Yedekteki "son indirme" tarihi, bu yedeği indirmeden önceki tarihtir.
@@ -292,7 +292,7 @@ def render_backup_section(current_owner, yil, ay, isimler, db_ready=True, excel_
             # Bölüm Yedekle tuşunun hemen altında; ayrıca bildirim gerekmez.
             st.success(f"✅ {_snapshot_notice}")
     _backup_hint = backup_reminder(st.session_state.get("last_backup_at"))
-    _backup_label = "💾 Yedek ve Excel yükleme" + (
+    _backup_label = "💾 Yedek ve geri yükleme" + (
         f" — {_backup_hint} Bilgisayara indirmeniz önerilir." if _backup_hint else ""
     )
     with st.expander(_backup_label, expanded=False):
@@ -451,8 +451,3 @@ def render_backup_section(current_owner, yil, ay, isimler, db_ready=True, excel_
                     )
                     if st.button("♻️ Geri yükle", type="primary", disabled=not _confirm, width="stretch"):
                         restore_backup(_parsed_backup, _summary, current_owner, _restore_locked)
-
-        if excel_import is not None:
-            st.divider()
-            st.markdown("**📂 Excel'den yükle**")
-            excel_import()

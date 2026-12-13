@@ -283,8 +283,7 @@ def test_excel_yukleme_bir_kez_islenir_ve_dongu_olmaz(app_url, tmp_path):
         browser, page = _open_app(playwright, app_url, f"{PERSON}, Browser Test Ayşe")
         try:
             assert page.locator("[data-testid='stException']").count() == 0
-            # Excel yükleme sayfanın altındaki Yedek bölümünde.
-            page.locator("summary", has_text="💾 Yedek").click()
+            page.locator("summary", has_text="Excel’den yükle").click()
             page.locator("[data-testid='stFileUploader'] input[type=file]").set_input_files(str(path))
             page.get_by_text("Diğer günler korunacak").wait_for(timeout=20000)
             assert _day_button(page, PERSON, 0).inner_text() != "✓"
@@ -538,7 +537,10 @@ def test_unvan_secilince_saat_ucreti_gelir_ve_elle_degisir(app_url):
             rate = lambda: float(_settings_box(page, "spinbutton", "💰 Saat Ücreti (TL):").input_value())
             auto = rate()
             assert 200 < auto < 400
+            details = page.locator("summary", has_text="Katsayı ve saat ücreti ayrıntıları")
+            details.click()
             expect(page.get_by_text("damga vergisi düşülmüş", exact=False)).to_be_visible()
+            details.click()
             # Elle yazılan ücret sonraki yeniden çizimlerde korunur.
             box = _settings_box(page, "spinbutton", "💰 Saat Ücreti (TL):")
             box.fill("300")

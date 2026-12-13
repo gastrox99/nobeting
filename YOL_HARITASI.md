@@ -4,9 +4,15 @@
 
 ## Buradan devam et
 
-İlk açık iş **2B, gelişmiş ayrıntılar, yedek ve Excel ayrımı, isteğe bağlı uzman birleştirme**. Önce bu sayfayı, README ve CLAUDE.md içindeki korunan davranışları oku. GitHub'da açık PR'ları, dalın son commit'ini ve son test sonuçlarını kontrol et. Aynı değişikliği iki kez uygulama. Kutular uygulama ve ilgili testler birlikte tamamlanınca işaretlenir. Birleştirme ve canlı kontrol için PR bağlantısını ve GitHub Actions sonucunu esas al. Her PR'da bu notu yapılanlar, test komutu, kalan riskler ve bir sonraki adımla güncelle.
+İlk açık iş **2C, uyarıları öncelik sırasına göre birleştir ve ilgili işleme bağlantı ver**. Önce bu sayfayı, README ve CLAUDE.md içindeki korunan davranışları oku. GitHub'da açık PR'ları, dalın son commit'ini ve son test sonuçlarını kontrol et. Aynı değişikliği iki kez uygulama. Kutular uygulama ve ilgili testler birlikte tamamlanınca işaretlenir. Birleştirme ve canlı kontrol için PR bağlantısını ve GitHub Actions sonucunu esas al. Her PR'da bu notu yapılanlar, test komutu, kalan riskler ve bir sonraki adımla güncelle.
 
-## Son çalışma · 2A
+## Son çalışma · 2B
+
+- Sayfanın altındaki Yedek ve geri yükleme ile Excel’den yükle ayrıldı. Çevrimdışıyken yalnız Excel görünür. Dışa aktar → Uzman listesiyle birleştir açılmadan uzman kaydı okunmaz. Mevcut idare şablonu ve personel adları korunur.
+- Analiz → Gelişmiş eşleşme analizi. Ayarlar → Gelişmiş · Teknik kayıtlar eski erişim şartlarını korur. Ücret altında katsayı ayrıntıları katlanır. Elle değişiklik ve eksik katsayı bildirimi görünür. Hesap kuralları değişmedi.
+- Testler için `python -m pytest -q test_gelismis_arayuz.py test_uzman_birlestirme.py test_uzman_kayit_db.py test_yedek_db.py test_acilis_okumalari.py test_hata_kaydi.py test_excel_sisirme.py test_nobet.py::TestFullAppRender test_browser_yedek.py test_browser_nobet.py::test_excel_yukleme_bir_kez_islenir_ve_dongu_olmaz test_browser_nobet.py::test_unvan_secilince_saat_ucreti_gelir_ve_elle_degisir`. [2B kontrolleri](https://github.com/gastrox99/nobeting/pulls?q=is%3Apr+head%3Acodex%2Fgelismis-2b).
+
+## Önceki çalışma · [2A](https://github.com/gastrox99/nobeting/pull/273)
 
 - Tablo → Liste oluştur. Aynı algoritma ve eski kayıt anahtarları kullanılır. Diğer → Sıfırla seçimi henüz veri silmez. Onay ayla sınırlıdır. Yalnız nöbetleri sil veya Tercih ve izinleri de sil seçenekleri geri alınabilir.
 - `python -m pytest -q test_liste_islemleri.py test_browser_nobet.py::test_liste_islemleri_mobil_ve_masaustu test_browser_nobet.py::test_gecmis_ay_kilitli_acilip_tekrar_kilitlenir test_nobet.py::TestFullAppRender test_nobet.py::TestEksikSimulasyonHaberi`. Tarayıcı testi 390 ve 1600 piksel genişlikleri kullanır. [2A test ve birleştirme durumu](https://github.com/gastrox99/nobeting/pulls?q=is%3Apr+head%3Acodex%2Fliste-islemleri-2a).
@@ -56,7 +62,7 @@
 ### 2. Arayüz ve tekrarlar
 
 - [x] 2A. Simülasyon adını Liste oluştur yap. Sıfırla işlemini ikincil menüye al, geri almayı koru. Mobil ve masaüstünde kontrol et.
-- [ ] Eşleşme matrisi, teknik kayıtlar ve katsayı ayrıntılarını ilgili gelişmiş bölümlere taşı. Yedek ve Excel yüklemeyi ayır. Uzman birleştirmeyi isteğe bağlı yap.
+- [x] 2B. Eşleşme matrisi, teknik kayıtlar ve katsayı ayrıntılarını ilgili gelişmiş bölümlere taşı. Yedek ve Excel yüklemeyi ayır. Uzman birleştirmeyi isteğe bağlı yap.
 - [ ] Tekrarlanan bilgileri ve emojileri azalt. Uyarıları tek yerde, önem sırasıyla ve ilgili işleme bağlantıyla göster. Yayın engelleri görünür kalsın.
 
 ### 3. Ekip talepleri
