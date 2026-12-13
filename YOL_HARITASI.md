@@ -4,9 +4,16 @@
 
 ## Buradan devam et
 
-İlk açık iş **2C, uyarıları öncelik sırasına göre birleştir ve ilgili işleme bağlantı ver**. Önce bu sayfayı, README ve CLAUDE.md içindeki korunan davranışları oku. GitHub'da açık PR'ları, dalın son commit'ini ve son test sonuçlarını kontrol et. Aynı değişikliği iki kez uygulama. Kutular uygulama ve ilgili testler birlikte tamamlanınca işaretlenir. Birleştirme ve canlı kontrol için PR bağlantısını ve GitHub Actions sonucunu esas al. Her PR'da bu notu yapılanlar, test komutu, kalan riskler ve bir sonraki adımla güncelle.
+İlk açık iş **3A, talebim yok ve tamamladım durumlarını yanıt vermeyenlerden ayırma**. Önce bu sayfayı, README ve CLAUDE.md içindeki korunan davranışları oku. GitHub'da açık PR'ları, dalın son commit'ini ve son test sonuçlarını kontrol et. Aynı değişikliği iki kez uygulama. Kutular uygulama ve ilgili testler birlikte tamamlanınca işaretlenir. Birleştirme ve canlı kontrol için PR bağlantısını ve GitHub Actions sonucunu esas al. Her PR'da bu notu yapılanlar, test komutu, kalan riskler ve bir sonraki adımla güncelle.
 
-## Son çalışma · 2B
+## Son çalışma · 2C
+
+- Taslak kontrolleri tek bölümde. Önce yayın engelleri, ardından ön kontrol ve esnek sapmalar görünür. Eksik gün gerekçeleri açılabilir. Paylaş menüsü bu bölüme, bölüm de listeye ve ayarlara bağlanır. Kalıcı kayıt ve veri kaybı uyarıları işlem yanında kalır.
+- Boş görev yerleri eksik nöbetle aynı uyarıyı verir. Atanan kişi ile görev satırı gerçekten farklıysa ek engel korunur. Yayın engellerinin tümü `render_toolbar` tarafından kontrol edilir. `render_checks` sadece gösterim içindir.
+- `python -m pytest -q test_liste_kontrol.py test_esnek.py test_kisisel_sinirlar.py test_aylik_rehber.py test_onkontrol.py test_nobet.py::TestFullAppRender test_nobet.py::TestEksikSimulasyonHaberi test_yayin.py test_tarihli_yer.py test_browser_nobet.py::test_liste_islemleri_mobil_ve_masaustu`. [2C test ve birleştirme kaydı](https://github.com/gastrox99/nobeting/pulls?q=is%3Apr+head%3Acodex%2Fliste-kontrol-2c).
+- 3A için mevcut talep gönderimi ve durum ekranlarını birlikte incele. Daha önce verilmiş yanıtın düzenlenmesi, boş yanıt ve çoklu cihazdan aynı ayı açma davranışlarını test et.
+
+## Önceki çalışma · 2B
 
 - Sayfanın altındaki Yedek ve geri yükleme ile Excel’den yükle ayrıldı. Çevrimdışıyken yalnız Excel görünür. Dışa aktar → Uzman listesiyle birleştir açılmadan uzman kaydı okunmaz. Mevcut idare şablonu ve personel adları korunur.
 - Analiz → Gelişmiş eşleşme analizi. Ayarlar → Gelişmiş · Teknik kayıtlar eski erişim şartlarını korur. Ücret altında katsayı ayrıntıları katlanır. Elle değişiklik ve eksik katsayı bildirimi görünür. Hesap kuralları değişmedi.
@@ -63,7 +70,7 @@
 
 - [x] 2A. Simülasyon adını Liste oluştur yap. Sıfırla işlemini ikincil menüye al, geri almayı koru. Mobil ve masaüstünde kontrol et.
 - [x] 2B. Eşleşme matrisi, teknik kayıtlar ve katsayı ayrıntılarını ilgili gelişmiş bölümlere taşı. Yedek ve Excel yüklemeyi ayır. Uzman birleştirmeyi isteğe bağlı yap.
-- [ ] Tekrarlanan bilgileri ve emojileri azalt. Uyarıları tek yerde, önem sırasıyla ve ilgili işleme bağlantıyla göster. Yayın engelleri görünür kalsın.
+- [x] 2C. Tekrarlanan bilgileri ve emojileri azalt. Uyarıları tek yerde, önem sırasıyla ve ilgili işleme bağlantıyla göster. Yayın engelleri görünür kalsın.
 
 ### 3. Ekip talepleri
 

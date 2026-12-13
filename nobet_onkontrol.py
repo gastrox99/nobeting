@@ -52,18 +52,39 @@ def onkontrol_uyarilari(df_unwanted, columns, kisi_sayisi, min_bosluk, person_li
     return warnings
 
 
-def render_precheck(df_unwanted, columns, kisi_sayisi, min_bosluk, person_limits, gun_detaylari=None, pairs=(), previous=None):
-    """Sorun yoksa hiçbir şey göstermez."""
+def precheck_messages(df_unwanted, columns, kisi_sayisi, min_bosluk, person_limits, gun_detaylari=None, pairs=(), previous=None):
+    """Ön kontrol sonuçlarını yayın engellerinden ayrı hesapla."""
     warnings = onkontrol_uyarilari(df_unwanted, columns, kisi_sayisi, min_bosluk, person_limits, gun_detaylari)
     warnings.extend(rule_conflicts(df_unwanted, columns, kisi_sayisi, min_bosluk, person_limits or {},
                                    gun_detaylari, pairs, previous or {}))
-    if warnings:
-        st.warning("Liste oluşturmadan önce kontrol edin\n\n"
-                   + "\n\n".join(f"- {md_kacis(w)}" for w in warnings[:8]))
-        if len(warnings) > 8:
-            with st.expander("Diğer ön kontrol uyarıları"):
-                st.text("\n".join(warnings[8:]))
-    return warnings
+    return list(dict.fromkeys(warnings))
+
+
+def render_checks(errors, warnings, notes, reasons, flexible, empty):
+    """Show publication blockers first. Suggestions never affect publication."""
+    st.markdown('<div id="liste-kontrol"></div>', unsafe_allow_html=True)
+    if empty:
+        st.info("Liste boş. İzin ve tercihleri işaretleyin, sonra “Liste oluştur” düğmesine basın.")
+    if errors or warnings:
+        with st.expander("Yayın engelleri", expanded=True):
+            for msg in errors:
+                st.error(msg)
+            for msg in warnings:
+                st.warning(msg)
+            if reasons:
+                with st.expander(f"Eksik günlerin nedenleri ({len(reasons)})"):
+                    for msg in reasons:
+                        st.caption(msg)
+    if notes:
+        st.warning("Ön kontrol\n\n" + "\n\n".join(f"- {md_kacis(m)}" for m in notes[:8]))
+        if len(notes) > 8:
+            with st.expander(f"Diğer {len(notes) - 8} ön kontrol uyarısı"):
+                st.text("\n".join(notes[8:]))
+    if flexible:
+        with st.expander(f"Esnek hedeflerden {len(flexible)} sapma · yayını engellemez"):
+            st.text("\n".join(flexible))
+    if errors or warnings or notes or flexible:
+        st.markdown("[Listeyi düzenle](#liste-duzenle) · [Ayarlar](#liste-ayarlari)")
 
 
 def paylasim_kontrolleri(bekleyen, eksik_gunler, katsayi_metni):
