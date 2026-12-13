@@ -4,9 +4,15 @@
 
 ## Buradan devam et
 
-İlk açık iş **1E, kişisel kuralların uygunluk, eksik nöbet ve adalet raporlarında açıklanması**. Önce bu sayfayı, README ve CLAUDE.md içindeki korunan davranışları oku. GitHub'da açık PR'ları, dalın son commit'ini ve son test sonuçlarını kontrol et. Aynı değişikliği iki kez uygulama. Kutular uygulama ve ilgili testler birlikte tamamlanınca işaretlenir. Birleştirme ve canlı kontrol için PR bağlantısını ve GitHub Actions sonucunu esas al. Her PR'da bu notu yapılanlar, test komutu, kalan riskler ve bir sonraki adımla güncelle.
+İlk açık iş **2, Simülasyon adını Liste oluştur olarak değiştirip Sıfırla işlemini ikincil menüye taşıma**. Önce bu sayfayı, README ve CLAUDE.md içindeki korunan davranışları oku. GitHub'da açık PR'ları, dalın son commit'ini ve son test sonuçlarını kontrol et. Aynı değişikliği iki kez uygulama. Kutular uygulama ve ilgili testler birlikte tamamlanınca işaretlenir. Birleştirme ve canlı kontrol için PR bağlantısını ve GitHub Actions sonucunu esas al. Her PR'da bu notu yapılanlar, test komutu, kalan riskler ve bir sonraki adımla güncelle.
 
-## Son çalışma · 1D
+## Son çalışma · 1E
+
+- Takvim → 👥 ve eksik nöbet satırlarında izin, müsait olmama, izin çevresi, dönem ve ay geçişi dinlenmesi ayrılır. Esnek hedefler uygun kişiler listesinden kimseyi çıkarmaz. Yalnız adayın eklenmesiyle artacak sapmalar gösterilir. Analiz → Nöbet farkını açıkla bölümünde kişisel sınırla çakışan günler ve mevcut sapmalar sayılır. Bunlar son çizelge üzerinden yapılan hesaplar, algoritmanın karar anı kaydı tutulmuyor.
+- Chromium'da aynı kişiye sıfır cuma ve esnek ikinci yarı seçip ay değiştiren test eklendi. Çalıştırmak için `python -m pytest -q test_browser_nobet.py::test_kisisel_kurallar_ay_degisiminde_korunur`. Diğer testler için `python -m pytest -q test_kural_etkisi.py test_kisisel_sinirlar.py test_yil.py test_izin_araligi.py test_onkontrol.py test_tarihli_yer.py test_esnek.py test_nobet.py::TestFullAppRender test_nobet.py::TestMissingDayExplanation test_nobet.py::TestUiCleanup`. [1E test ve birleştirme kaydı](https://github.com/gastrox99/nobeting/pulls?q=is%3Apr+head%3Acodex%2Fkural-etkisi-1e).
+- 2. adımda kullanıcıya görünen metinler ve test seçicileri birlikte değişmeli. Kalıcı anahtarları koru. Sıfırlama onayı, kilitli ay ve geri alma davranışını tarayıcıda doğrula.
+
+## Önceki çalışma · [1D](https://github.com/gastrox99/nobeting/pull/271)
 
 - Tablo → Tercih Belirle → Kişisel nöbet sınırları. Dönem 1–15 veya 16–ay sonu. Yeni dönem tercihi varsayılan olarak esnektir. Eski beş sınır zorunlu kalır. Altı hedef ayrı ayrı esnek seçilebilir. İzin günü, ekip dinlenmesi ve görev yerleri korunur.
 - `work_rules` içinde seçili esnek alanlar `soft_` öneki taşır. İzin tamponları komşu aylarla hesaplanır. `add_work_constraints` cezaları ile `soft_issues` açıklamaları aynı birimleri sayar. Her fazla cuma, eksik tam hafta sonu, kısa dinlenme aralığı, dönem dışı veya izin tamponundaki nöbet ilgili hedef için bir sapmadır. Komşu ayda düzeltilmesi gereken nöbetler ayrıca belirtilir. Esnek sapmalar yayını durdurmaz. Onarımda en az değişiklik önceliği sürer.
@@ -40,7 +46,7 @@
 - [x] 1B. İzin öncesi ve sonrası ayrı tampon günler. Ay sınırlarını ve ardışık izinleri test et. Müsait değil ile ücret hesabındaki izni karıştırma.
 - [x] 1C. Tarih aralığına göre izin verilen görev yerleri. Sabit yer, kapasite, elle düzenleme ve Excel ile çakışmaları göster.
 - [x] 1D. Ayın ilk ve ikinci yarısı tercihi, her kişisel hedef için zorunlu veya esnek seçimi. Esnek ihlalleri say ve açıkla. Ekip genelindeki zorunlu kurallar gevşetilmez.
-- [ ] 1E. Günlük uygunluk, eksik nöbet açıklaması ve adalet raporunda kişisel kuralların etkisini göster. Çoklu kural çakışması ve ay geçişini tarayıcıda dene.
+- [x] 1E. Günlük uygunluk, eksik nöbet açıklaması ve adalet raporunda kişisel kuralların etkisini göster. Çoklu kural çakışması ve ay geçişini tarayıcıda dene.
 
 ### 2. Arayüz ve tekrarlar
 

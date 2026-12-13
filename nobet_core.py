@@ -34,7 +34,7 @@ from nobet_ucret import (  # noqa: F401
     ayarlardaki_saat_ucretleri, kisi_ucret_dokumu, _unvan, _DONEM_ADI,
 )
 from nobet_algoritma import (  # noqa: F401
-    work_rule_issues, together_partners, together_split_count, _together_count, special_cap, has_total_limit,
+    work_rule_issues, soft_issues, together_partners, together_split_count, _together_count, special_cap, has_total_limit,
     special_capped_people, _balance_fridays, _balance_holidays, _balance_specials,
     prior_weekend_weeks, _no_new_back_to_back_weekends, _balance_by_swaps, _fill_open_days,
     _is_special_day, is_friday_column, _find_valid_group, _pick_varied_group, pair_repeat_excess,
@@ -481,9 +481,34 @@ def missing_shift_coverage(schedule, columns, required_people):
 MISSING_DAY_FREE_LABEL = "uygun, elle atanabilir"
 
 
+def flexible_notes(schedule, col, details, candidates, limits, previous):
+    """Explain marginal changes without changing the actual list of eligible people."""
+    notes = []
+    for p in candidates:
+        rule = (limits or {}).get(p, {})
+        if not any(k.startswith("soft_") for k in rule):
+            continue
+        current = {c for c in schedule if schedule.at[p, c]}
+        prev = (previous or {}).get(p)
+        for key, value in rule.items():
+            if key not in {"soft_half", "soft_leave_blocked", "soft_max_fridays",
+                           "soft_free_weekends", "soft_rest_days"}:
+                continue
+            target = {key: value}
+            if "next_first" in rule:
+                target["next_first"] = rule["next_first"]
+            before = soft_issues(current, details, target, prev)
+            after = soft_issues(current | {col}, details, target, prev)
+            # One shift can increase each target by at most one, even when it splits a short rest.
+            if len(after) > len(before):
+                msg = next(m for m in after if m not in before)
+                notes.append(f"{p} · {msg}")
+    return notes
+
+
 def explain_missing_day(schedule, col, gun_detaylari, df_unwanted_bool, min_bosluk,
                         person_limits=None, forbidden_pairs=None, initial_last_shift=None,
-                        day_places=None, place_groups=()):
+                        day_places=None, place_groups=(), preferences=None, following=None):
     """Eksik nöbetçili bir gün için atanmamış her kişinin neden uygun olmadığını döner.
 
     Sonuç sıralı (neden, [açıklamalı isimler]) listesidir. "uygun" grubundaki
@@ -493,14 +518,32 @@ def explain_missing_day(schedule, col, gun_detaylari, df_unwanted_bool, min_bosl
     initial = initial_last_shift or {}
     day = gun_detaylari[col]["day_num"]
     assigned = [p for p in schedule.index if bool(schedule.at[p, col])]
-    groups = {"unwanted": [], "rest": [], "limit": [], "forbidden": [], "place": [], "free": []}
+    groups = {"leave": [], "unavailable": [], "unwanted": [], "rest": [], "limit": [], "forbidden": [], "place": [], "free": []}
     for person in schedule.index:
         if person in assigned:
+            continue
+        rule = limits.get(person, {})
+        if preferences is not None and person in preferences.index and col in preferences:
+            code = preferences.at[person, col]
+            if code in (PREF_LEAVE, PREF_UNAVAILABLE):
+                groups["leave" if code == PREF_LEAVE else "unavailable"].append(person)
+                continue
+        reasons = []
+        if col in rule.get("leave_blocked", ()):
+            reasons.append("izin çevresi")
+        if rule.get("half") and (day <= 15) != (rule["half"] == 1):
+            reasons.append(f"{rule['half']}. yarının dışında")
+        nxt = (following or {}).get(person, rule.get("next_first"))
+        gap = max(min_bosluk, rule.get("rest_days", 0))
+        group = "limit" if reasons else "rest"
+        if nxt is not None and len(gun_detaylari) - day + nxt <= gap:
+            reasons.append(f"sonraki ayın {nxt}. günü nöbetli, {gap} gün dinlenme gerekli")
+        if reasons:
+            groups[group].append(f"{person} ({', '.join(reasons)})")
             continue
         if person in df_unwanted_bool.index and col in df_unwanted_bool.columns and bool(df_unwanted_bool.at[person, col]):
             groups["unwanted"].append(person)
             continue
-        rule = limits.get(person, {})
         if "max_fridays" in rule or rule.get("free_weekends") or rule.get("rest_days"):
             current = {c for c in schedule if schedule.at[person, c]}
             issues = work_rule_issues(current | {col}, gun_detaylari, rule, initial.get(person), rule.get("next_first"))
@@ -548,6 +591,7 @@ def explain_missing_day(schedule, col, gun_detaylari, df_unwanted_bool, min_bosl
                 continue
         groups["free"].append(person)
     labels = [
+        ("leave", "izinli"), ("unavailable", "müsait değil"),
         ("unwanted", "izinli / müsait değil"),
         ("rest", "dinlenmede"),
         ("limit", "nöbet limitinde"),
