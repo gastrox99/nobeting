@@ -424,6 +424,9 @@ def _render_list(_owner, _year, _month, _person, _pin_digest=None):
     if _person and _ucret_kilidi_acik(_owner, _person, _pin_digest):
         if _stamp and _pin_digest:
             _swap_reply(_owner, _year, _month, _stamp, _person, _pin_digest)
+        if _pin_digest:
+            from nobet_abonelik import render_subscription
+            render_subscription(_owner, _person, _pin_digest)
         _render_pay(_owner, _year, _month, _person, _rows, _roles)
         _render_my_year(_owner, _person, tuple(sorted(_updated)))
         _cihazda_kilitle(_person)

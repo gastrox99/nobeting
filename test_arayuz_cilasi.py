@@ -72,6 +72,6 @@ def test_terimler_tutarli_kacin_ve_gorev_yerleri():
     from nobet_core import PREFERENCE_GRID_STATES, SETTINGS_FIELD_LABELS
     assert not any("Kaçınma" in s["description"] for s in PREFERENCE_GRID_STATES)
     assert SETTINGS_FIELD_LABELS["role_names"] == "görev yerleri"
-    kaynak = Path(__file__).with_name("nobet.py").read_text(encoding="utf-8")
+    kaynak = Path(__file__).with_name("nobet_ui.py").read_text(encoding="utf-8")
     assert "🏷️ Görev yerleri:" in kaynak and "Görev İsimleri" not in kaynak
     assert "kullanıma hazır değil" not in kaynak
