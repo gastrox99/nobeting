@@ -107,6 +107,7 @@ def test_basili_tutulan_hucre_yeniden_cizimde_kaybolmaz(app_url):  # noqa: F811
         try:
             _wait_idle(page)
             target = _day_button(page, "Basılı Ayşe", 0)
+            original = target.element_handle()
             box = target.bounding_box()
             page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
             page.mouse.down()
@@ -127,6 +128,7 @@ def test_basili_tutulan_hucre_yeniden_cizimde_kaybolmaz(app_url):  # noqa: F811
             )
             page.mouse.up()
             _wait_idle(page)
+            assert original.evaluate("button => button.isConnected")
             assert [_cell(page, "Basılı Ayşe", day) for day in (0, 2)] == ["✓", "✓"]
             _no_exception(page)
         finally:
