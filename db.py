@@ -467,6 +467,7 @@ def init_db():
                     CREATE INDEX IF NOT EXISTS history_lookup ON schedule_history(schedule_id,id DESC);
                     ALTER TABLE published_months ADD COLUMN IF NOT EXISTS snapshot JSONB;
                     ALTER TABLE published_months ADD COLUMN IF NOT EXISTS receipts JSONB;
+                    ALTER TABLE published_months ADD COLUMN IF NOT EXISTS swap_offer JSONB;
                     CREATE TABLE IF NOT EXISTS request_windows (
                         owner TEXT NOT NULL, year INT NOT NULL, month INT NOT NULL,
                         first_day DATE NOT NULL, last_day DATE NOT NULL,
@@ -1451,7 +1452,7 @@ def set_month_published(owner, year, month, published, expected_version=FORCE, n
                         ON CONFLICT(owner,year,month) DO UPDATE SET
                           snapshot=EXCLUDED.snapshot || jsonb_build_object('previous_rows',
                               published_months.snapshot->'rows_liste_json'),
-                          receipts=NULL, published_at=clock_timestamp()
+                          receipts=NULL, swap_offer=NULL, published_at=clock_timestamp()
                     """, (owner, year, month, owner, year, month, otomatik_kayit_adi(year, month)))
                 else:
                     cur.execute(
@@ -1964,6 +1965,68 @@ def load_backup_snapshot(snapshot_id, owner=""):
     finally:
         if conn is not None:
             conn.close()
+
+
+def swap_offer(owner, year, month, stamp=None):
+    rows = _metadata("""SELECT published_at, swap_offer FROM published_months
+                     WHERE owner=%s AND year=%s AND month=%s""", (owner, year, month))
+    if rows and (stamp is None or rows[0][0] == stamp):
+        return rows[0][1]
+
+
+def swap_action(owner, year, month, action, offer_id=None, person=None, digest=None, cells=None):
+    """Her yayın için tek açık becayiş. Kararlar aynı satırda sırayla işlenir."""
+    import secrets
+    key = owner, year, month
+    conn = _connect()
+    try:
+        with conn, conn.cursor() as cur:
+            cur.execute("""SELECT swap_offer, snapshot->'data_rows',
+                        (clock_timestamp() AT TIME ZONE 'Europe/Istanbul')::date
+                        FROM published_months WHERE owner=%s AND year=%s AND month=%s
+                        AND snapshot IS NOT NULL FOR UPDATE""", key)
+            row = cur.fetchone()
+            if not row:
+                return None
+            offer, rows, today = row
+            if action == "send":
+                if offer or not cells or len(cells) != 2:
+                    return None
+                (a, x), (b, y) = cells
+                shifts = {(p, c) for p, c, active in rows if active}
+                if (a == b or x == y or (a, x) not in shifts or (b, y) not in shifts
+                        or (a, y) in shifts or (b, x) in shifts):
+                    return None
+                offer = {"id": secrets.token_hex(16), "cells": cells, "votes": {}}
+            elif not offer or offer["id"] != offer_id:
+                return None
+            if action != "cancel":
+                people = [p for p, c in offer["cells"]]
+                if any(date(year, month, int(c.split()[0])) <= today for p, c in offer["cells"]):
+                    return None
+                cur.execute("SELECT value FROM app_settings WHERE key=%s FOR SHARE", (settings_key(owner),))
+                settings = cur.fetchone()
+                pins = (json.loads(settings[0]).get("share_pins") or {}) if settings else {}
+                if not all(pins.get(p) for p in people):
+                    return None
+                version = hashlib.sha256(json.dumps([pins[p] for p in people]).encode()).hexdigest()
+                votes = offer["votes"]
+                if action == "send":
+                    offer["pin_version"] = version
+                elif version != offer["pin_version"] or "no" in votes.values():
+                    return None
+                elif action in ("yes", "no"):
+                    if person not in people or person in votes or pins[person] != digest:
+                        return None
+                    votes[person] = action
+                elif action != "take" or not all(votes.get(p) == "yes" for p in people):
+                    return None
+            value = None if action in ("take", "cancel") else json.dumps(offer)
+            cur.execute("""UPDATE published_months SET swap_offer=%s
+                           WHERE owner=%s AND year=%s AND month=%s""", (value, *key))
+            return offer
+    finally:
+        conn.close()
 
 
 # Yüklendiği andaki dosya zamanı: nobet_tazele.py bu farklılaşınca modülü yeniden

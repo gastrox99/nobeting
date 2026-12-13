@@ -483,3 +483,99 @@ def test_yonetici_takvim_ve_okudum(owner):
     at.button[1].click().run()
     assert not at.exception
     assert db.request_window(owner, 2027, 1) is None
+
+
+def test_becayis_iki_pin_ve_ayni_yayin(owner):
+    frame = pd.DataFrame([[True, False], [False, True]], index=["Ali", "Ece"], columns=["1 Per", "2 Cum"])
+    assert db.save_schedule("Otomatik_2099_01", 2099, 1, list(frame.index), frame,
+                            owner=owner, expected_version=db.FORCE)
+    k = owner, 2099, 1
+    assert db.set_month_published(*k, True)
+    cells = [["Ali", "1 Per"], ["Ece", "2 Cum"]]
+    def send():
+        return db.swap_action(*k, "send", cells=cells)
+    assert not send()
+    assert db.save_app_settings({"share_pins": {"Ali":"a", "Ece":"e"}}, owner=owner, expected_version=db.FORCE)
+    assert not db.swap_action(*k, "send", cells=[["Ali","2 Cum"],["Ece","1 Per"]])
+    offer = send()
+    assert not send()
+    def reply(person, pin, vote="yes"):
+        return db.swap_action(*k, vote, offer["id"], person, pin)
+    assert not reply("Ali", "e")
+    assert not reply("X", "x")
+    assert reply("Ali", "a")
+    assert not reply("Ali", "a")
+    assert not db.swap_action(*k, "take", offer["id"])
+    assert reply("Ece", "e", "no")
+    assert not db.swap_action(*k, "take", offer["id"])
+    assert db.swap_action(*k, "cancel", offer["id"])
+    old = offer
+    offer = send()
+    assert not db.swap_action(*k, "yes", old["id"], "Ali", "a")
+    assert reply("Ece", "e") and reply("Ali", "a")
+    assert db.swap_action(*k, "take", offer["id"])
+    assert not db.swap_action(*k, "take", offer["id"])
+    offer = send()
+    assert db.set_month_published(*k, True)
+    assert not reply("Ali", "a")
+
+
+def test_becayis_ekip_ekrani(owner):
+    from streamlit.testing.v1 import AppTest
+    from nobet_pin import pin_ozeti
+
+    frame = pd.DataFrame([[True, False], [False, True]], index=["Ali", "Ece"], columns=["1 Per", "2 Cum"])
+    from nobet_core import request_open_months
+    year, month = request_open_months(now_tr().date())[1]
+    k = owner, year, month
+    assert db.save_schedule(f"Otomatik_{year}_{month:02d}", year, month, list(frame.index), frame,
+                            owner=owner, expected_version=db.FORCE)
+    assert db.set_month_published(*k, True)
+    pins = {"Ali": pin_ozeti("1234"), "Ece": pin_ozeti("5678")}
+    assert db.save_app_settings({"share_pins": pins, "team":"Ali, Ece"}, owner=owner, expected_version=db.FORCE)
+    assert db.swap_action(*k, "send", cells=[["Ali","1 Per"],["Ece","2 Cum"]])
+    token = db.create_share_link(owner, 0, 0)
+    from pathlib import Path
+    for person, pin, choice in [("Ali", "1234", "kabul et"), ("Ece", "5678", "reddet")]:
+        at = AppTest.from_file(str(Path(__file__).with_name("nobet.py")), default_timeout=90)
+        at.query_params["paylas"] = token
+        at.run()
+        at.selectbox(key="paylasim_kisi").select(person).run()
+        assert not any(b.label.startswith("Takas teklifini") for b in at.button)
+        at.text_input(key="pin_giris_" + person).set_value(pin)
+        next(b for b in at.button if b.label == "Aç").click().run()
+        assert not at.exception
+        next(b for b in at.button if b.label == "Takas teklifini " + choice).click().run()
+        assert not at.exception
+    assert db.swap_offer(*k)["votes"] == {"Ali":"yes", "Ece":"no"}
+
+
+def test_yonetici_onayli_becayisi_sadece_taslaga_alir(owner):
+    from streamlit.testing.v1 import AppTest
+    from test_planlama import fixture
+    from nobet_planlama import solve
+
+    f, args = fixture()
+    k = owner, 2099, 1
+    assert db.save_schedule("Otomatik_2099_01", 2099, 1, list(f.index), f,
+                            owner=owner, expected_version=db.FORCE)
+    assert db.set_month_published(*k, True)
+    pins = {p: p + "_ozet" for p in f.index}
+    assert db.save_app_settings({"share_pins": pins}, owner=owner, expected_version=db.FORCE)
+    new, _ = solve(f, "Becayiş", swap=("C", f.columns[2]), **args)
+    cells = [[p, c] for c in f for p in f.index if f.at[p, c] and not new.at[p, c]]
+    offer = db.swap_action(*k, "send", cells=cells)
+    for p, c in cells:
+        assert db.swap_action(*k, "yes", offer["id"], p, pins[p])
+    at = AppTest.from_string(f"""
+from test_planlama import fixture
+from nobet_planlama import pending_swap
+f, args = fixture()
+args["period"] = (2099, 1)
+pending_swap({owner!r}, f, args, lambda: None)
+""", default_timeout=30).run()
+    next(b for b in at.button if b.label.startswith("Kuralları denetle")).click().run()
+    assert not at.exception
+    assert at.session_state["schedule_bool"].equals(new)
+    assert db.swap_offer(*k) is None
+    assert db.load_schedule("Otomatik_2099_01", 2099, 1, owner=owner, published_only=True)[1].equals(f)

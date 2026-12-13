@@ -71,6 +71,7 @@ def app_url():
 
 def displayed_total(page):
     """Copy the visible Nöbet Yükü grid and read its Toplam column."""
+    page.get_by_role("tab", name="Analiz", exact=True).click()
     heading = page.get_by_text("Nöbet Yükü", exact=True)
     table = heading.locator("xpath=following::div[@data-testid='stDataFrame'][1]")
     table.scroll_into_view_if_needed()
@@ -86,6 +87,7 @@ def displayed_total(page):
     # Toplam (see the Nöbet Yükü dataframe in nobet.py).
     person_row = next(row for row in rows if row and row[0] == PERSON)
     assert len(person_row) > 1, f"Grid copy did not include Toplam: {text!r}"
+    page.get_by_role("tab", name="Tablo", exact=True).click()
     return int(person_row[1])
 
 
@@ -347,14 +349,17 @@ def test_simulasyon_takvim_ve_analiz_karanlik_modda_hatasiz(app_url):
             page.get_by_role("button", name="⚡ Simülasyon").click()
             _wait_idle(page)
             _no_exception(page)
-            page.get_by_role("tab", name="📅 Takvim Görünümü").click()
+            page.get_by_role("tab", name="Takvim").click()
             _wait_idle(page, 1.0)
             page.get_by_role("combobox", name="Kişiye göre filtrele:").click()
             page.get_by_role("option", name="Sim Ali").click()
+            page.keyboard.press("Escape")  # Çoklu seçim menüsü açıkken sekmeler erişim ağacından gizlenir.
             page.get_by_text("Tercih Başarısı").wait_for()
             _wait_idle(page)
             _no_exception(page)
-            page.get_by_text("📊 Analiz", exact=True).scroll_into_view_if_needed()
+            page.get_by_role("tab", name="Analiz", exact=True).click()
+            page.get_by_text("Nöbet Yükü", exact=True).wait_for()
+            page.get_by_text("Tercih Özeti", exact=True).wait_for()
             _no_exception(page)
             # Günlük Liste sekmesi kaldırıldı; görev yeri takvimde değişir.
             assert page.get_by_role("tab", name="📋 Günlük Liste").count() == 0
@@ -428,7 +433,7 @@ def test_ekip_degisince_nobet_ve_gorev_yerleri_korunur(app_url):
             cell.click()
             cell.get_by_text("·").wait_for()
             _wait_idle(page)
-            page.get_by_role("tab", name="📅 Takvim Görünümü").click()
+            page.get_by_role("tab", name="Takvim").click()
             page.locator(".st-key-cal_swap_1 button, [class*='st-key-cal_swap_1'] button").first.click()
             _wait_idle(page)
             before = _whatsapp_first_day(page)

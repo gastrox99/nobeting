@@ -2359,7 +2359,7 @@ class TestUiCleanup(unittest.TestCase):
     def test_disa_aktar_menusu_ve_sekmeler(self):
         self.assertIn('st.popover("📤 Dışa aktar"', self.source)
         self.assertNotIn("dl1, dl2, dl3, dl4, dl5, dl6", self.source)
-        self.assertIn('st.subheader("📊 Analiz")', self.source)
+        self.assertIn("with tab_analysis:", self.source)
         self.assertNotIn('"📋 Günlük Liste"', self.source)
         self.assertNotIn("Görev Yerlerini Düzenle", self.source)
         self.assertNotIn('st.header("📅 Nöbet Çizelgesi")', self.source)
@@ -3977,8 +3977,12 @@ class TestFullAppRender(unittest.TestCase):
             at.run()
             self.assertEqual(
                 [t.label for t in at.tabs],
-                ["🗂️ Tablo Görünümü", "📅 Takvim Görünümü", "Planlama"],
+                ["Tablo", "Takvim", "Planlama", "Analiz"],
             )
+            self.assertTrue(any("Nöbet Yükü" in m.value for m in at.tabs[3].markdown))
+            self.assertTrue(any("Tercih girilmedi" in m.value for m in at.tabs[3].markdown))
+            self.assertFalse(any(b.label.startswith("🤖") for b in at.tabs[3].button))
+            self.assertTrue(any(b.label.startswith("🤖") for b in at.tabs[2].button))
             self.assertTrue(any(e.label.startswith("💾 Yedek") for e in at.expander))
             steps = [
                 lambda: next(b for b in at.button if b.label == "⚡ Simülasyon").click(),

@@ -196,7 +196,7 @@ from nobet_disa_aktar import render_excel_import, render_toolbar
 from nobet_yedek import finish_daily_snapshot, render_backup_section, run_requested_snapshot, take_daily_snapshot
 from nobet_tablo import render_grid_tab
 from nobet_takvim import render_calendar_tab
-from nobet_analiz import render_analysis_tab
+from nobet_analiz import render_analysis_tab, render_role_balance
 from nobet_yil import render_year_summary
 from nobet_onkontrol import (
     ay_sonu_cakismalari, dinlenme_uyarilari, ilk_nobet_gunleri, paylasim_kontrolleri, render_day_availability,
@@ -1707,7 +1707,7 @@ _talep_slot = st.container(key="talep-yer") if _talep_yer else st.empty()
 if _talep_yer:
     _talep_slot.markdown('<div></div>', unsafe_allow_html=True)  # boş kapsayıcı çizilmez
 
-tab_grid, tab_cal, tab_tools = st.tabs(["🗂️ Tablo Görünümü", "📅 Takvim Görünümü", "Planlama"])
+tab_grid, tab_cal, tab_tools, tab_analysis = st.tabs(["Tablo", "Takvim", "Planlama", "Analiz"])
 
 # ═══════════════════════════════════════════════════════
 # TAB 1: TABLO GÖRÜNÜMü (nobet_tablo.py)
@@ -2342,7 +2342,6 @@ render_toolbar(df_liste, df_stats_load, df_stats_finance, liste_rows, liste_role
                                   or kayit_durdu_mu(st.session_state, (yil, ay)) else [])),
                neighbors=_prev_ctx.get("neighbors"), fixed_roles=_fixed_roles)
 with tab_tools:
-    from nobet_yil import render_balance
     from nobet_planlama import quality, render_planner
     st.markdown("**Ayın özeti**")
     _pending_month = sum(r["year"] == yil and r["month"] == ay for r in
@@ -2351,7 +2350,6 @@ with tab_tools:
     st.caption(f"{len(isimler)} kişi · {int(edited_df.sum().sum())}/{kişi_sayısı*gun_sayisi} atama · "
                f"{_issue_count} uyarı · {_pending_month} bekleyen talep · "
                + ("Ekip son yayını görüyor" if _pub else "Taslak"))
-    st.dataframe(pd.DataFrame([quality(edited_df,gun_detaylari,df_preferred)]),hide_index=True)
     render_planner(edited_df, (current_owner, _simulation_context()), save_undo_state,
                    st.session_state.get("ay_kilitli") or "failed_at" in _prev_ctx or
                    st.session_state.get("persistence_error") or kayit_durdu_mu(st.session_state,(yil,ay))
@@ -2362,8 +2360,30 @@ with tab_tools:
                    previous=prev_last_shift, fixed=_fixed_roles, groups=st.session_state.rol_gruplari,
                    today=today_date, period=(yil,ay), history=history_total,
                    together=st.session_state.get("together_pairs",set()))
+    render_role_balance(isimler, role_names)
+
+with tab_analysis:
+    from nobet_yil import render_balance
+    st.markdown(f"**{TR_AY_ADLARI[ay]} {yil} · Aylık dağılım**")
+    _quality = quality(edited_df, gun_detaylari, df_preferred)
+    _gap_days = _quality["En kısa ara"]
+    _gap_label = "—" if _gap_days is None else f"{_gap_days} tam gün"
+    _wanted = _quality["Tercih"] if _quality["Tercih"] != "0/0" else "Tercih girilmedi"
+    st.markdown(
+        f"Nöbet sayısı farkı **{_quality['Toplam farkı']}** · "
+        f"Hafta sonu ve tatil farkı **{_quality['Hafta sonu ve tatil farkı']}** · "
+        f"En kısa ara **{_gap_label}**  \n"
+        f"Karşılanan tercihler **{_wanted}** · Kaçınılan günlere düşen nöbet **{_quality['Kaçın ihlali']}**"
+    )
+    st.caption("Farklar, ekrandaki çizelgede en çok ve en az nöbet tutan kişiler arasındadır.")
+    render_analysis_tab(isimler, role_names, _prev_ctx, history_special, history_total, history_holiday,
+                        df_stats_load, df_stats_finance, pair_display, df_liste, liste_rows, liste_roles,
+                        yil, ay, zorunlu_saat, arife_gunleri, edited_df, reasons=_missing_day_reasons)
     if _db_ready:
-        render_balance(current_owner,yil,ay,isimler,st.session_state.get("holidays_by_period",{}))
+        _holidays = st.session_state.get("holidays_by_period", {})
+        render_balance(current_owner, yil, ay, isimler, _holidays)
+        render_year_summary(current_owner, yil, isimler, _holidays)
+
 st.session_state.history_dirty = _persist_fp != st.session_state.get("last_saved_fingerprint")
 render_backup_section(
     current_owner, yil, ay, isimler, _db_ready,
@@ -2372,22 +2392,12 @@ render_backup_section(
     ),
 )
 
-st.divider()
-
-# Görev yeri değişimi takvim görünümündeki 🔄 ile yapılır; altta doğrudan Analiz.
-st.subheader("📊 Analiz")
-render_analysis_tab(isimler, role_names, _prev_ctx, history_special, history_total, history_holiday,
-                    df_stats_load, df_stats_finance, pair_display, df_liste, liste_rows, liste_roles,
-                    yil, ay, zorunlu_saat, arife_gunleri, edited_df, reasons=_missing_day_reasons)
-
 _uygun_gun = st.session_state.pop("uygun_gun", None)
 _uygun_sutun = next((c for c in sutunlar if gun_detaylari[c]["day_num"] == _uygun_gun), None)
 if _uygun_sutun is not None and _uygun_sutun in edited_df.columns:
     render_day_availability(
         _uygun_gun, _uygun_sutun, _uygun_sutun.split()[-1], edited_df, gun_detaylari, df_unwanted, min_bosluk,
         st.session_state.get("person_limits", {}), st.session_state.get("forbidden_pairs", []), prev_last_shift)
-if _db_ready:
-    render_year_summary(current_owner, yil, isimler, st.session_state.get("holidays_by_period", {}))
 finish_daily_snapshot(_daily_thread)
 
 _render_version_footer()

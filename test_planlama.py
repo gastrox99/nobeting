@@ -92,3 +92,17 @@ def test_forbidden_places_and_cross_month():
 def test_same_place_slot_order_is_not_a_change():
     row = {"Tarih":"01.01.2027 Cum","AYB 1":"A","AYB 2":"B"}
     assert differences([row],[{**row,"AYB 1":"B","AYB 2":"A"}]) == []
+
+
+def test_onayli_teklif_baska_takasla_degistirilemez():
+    from nobet_planlama import checked_swap
+    f, args = fixture()
+    new, _ = solve(f, "Becayiş", swap=("C", f.columns[2]), **args)
+    cells = [[p, c] for c in f for p in f.index if f.at[p, c] and not new.at[p, c]]
+    assert checked_swap(f, cells, args).equals(new)
+    assert checked_swap(new, cells, args) is None
+    args["locks"].add(tuple(cells[0]))
+    assert checked_swap(f, cells, args) is None
+    args["locks"].clear()
+    args["blocked"].at[cells[0][0], cells[1][1]] = True
+    assert checked_swap(f, cells, args) is None
