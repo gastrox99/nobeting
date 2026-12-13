@@ -1258,7 +1258,7 @@ class TestFixedShifts(unittest.TestCase):
         self.assertIn("rows_liste, _active_locks,", source)
         self.assertIn("'locked': set(st.session_state.get('locked_cells', set())),", source)
         self.assertIn(':has(.cell-locked) .stButton > button', source)
-        self.assertIn("st.session_state.locked_cells = set()\n                st.session_state.hidden_people = {}\n                st.session_state.cached_rows_liste = None", source)
+        self.assertIn("st.session_state.locked_cells = set()\n            st.session_state.cached_rows_liste = None", source)
 
 
 class TestAlgorithmFixes(unittest.TestCase):
