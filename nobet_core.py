@@ -34,7 +34,7 @@ from nobet_ucret import (  # noqa: F401
     ayarlardaki_saat_ucretleri, kisi_ucret_dokumu, _unvan, _DONEM_ADI,
 )
 from nobet_algoritma import (  # noqa: F401
-    together_partners, together_split_count, _together_count, special_cap, has_total_limit,
+    work_rule_issues, together_partners, together_split_count, _together_count, special_cap, has_total_limit,
     special_capped_people, _balance_fridays, _balance_holidays, _balance_specials,
     prior_weekend_weeks, _no_new_back_to_back_weekends, _balance_by_swaps, _fill_open_days,
     _is_special_day, is_friday_column, _find_valid_group, _pick_varied_group, pair_repeat_excess,
@@ -499,6 +499,15 @@ def explain_missing_day(schedule, col, gun_detaylari, df_unwanted_bool, min_bosl
         if person in df_unwanted_bool.index and col in df_unwanted_bool.columns and bool(df_unwanted_bool.at[person, col]):
             groups["unwanted"].append(person)
             continue
+        rule = limits.get(person, {})
+        if "max_fridays" in rule or rule.get("free_weekends") or rule.get("rest_days"):
+            current = {c for c in schedule if schedule.at[person, c]}
+            issues = work_rule_issues(current | {col}, gun_detaylari, rule, initial.get(person), rule.get("next_first"))
+            existing = work_rule_issues(current, gun_detaylari, rule, initial.get(person), rule.get("next_first"))
+            new_issues = [msg for msg in issues if msg not in existing]
+            if new_issues:
+                groups["limit"].append(f"{person} ({new_issues[0]})")
+                continue
         near = [
             gun_detaylari[other]["day_num"] for other in schedule.columns
             if other != col and other in gun_detaylari and bool(schedule.at[person, other])
@@ -867,6 +876,11 @@ def assignment_warnings(
 
     warnings = []
     day = day_details[column]["day_num"]
+    rule = (person_limits or {}).get(person, {})
+    min_rest = max(min_rest, rule.get("rest_days", 0))
+    if "max_fridays" in rule or rule.get("free_weekends"):
+        assigned = {c for c in schedule if schedule.at[person, c]}
+        warnings.extend(f"{person}: {msg}" for msg in work_rule_issues(assigned, day_details, {**rule, "rest_days": 0}))
 
     nearby_days = sorted(
         day_details[other]["day_num"]
@@ -1692,6 +1706,21 @@ def _aliases(value):
     }
 
 
+def _work_rules(value):
+    if not isinstance(value, dict):
+        return None
+    bounds = {"max_fridays": (0, 5), "free_weekends": (1, 5), "rest_days": (1, 7)}
+    valid = {}
+    for person, entry in value.items():
+        if not isinstance(person, str) or not person.strip() or not isinstance(entry, dict):
+            continue
+        rule = {k: entry[k] for k, (lo, hi) in bounds.items()
+                if type(entry.get(k)) is int and lo <= entry[k] <= hi}
+        if rule:
+            valid[person] = rule
+    return valid
+
+
 def _weekly_rules(value):
     if not isinstance(value, dict):
         return None
@@ -1753,6 +1782,7 @@ APP_SETTINGS_FIELDS = {
     "open_months": ("open_months", _period_list),
     "carried_backups": ("telafi_devir", _telafi_devri),
     "personnel": ("personel_text", _text),
+    "work_rules": ("work_rules", _work_rules),
     "weekly_rules": ("weekly_rules", _weekly_rules),
     "share_pins": ("share_pins", _share_pins),
 }
@@ -1796,6 +1826,7 @@ SETTINGS_FIELD_LABELS = {
     "fixed_roles_by_period": "aylık sabit görev yerleri", "balance_history": "önceki aylarla dengele",
     "name_aliases": "ad değişiklikleri", "last_backup": "son yedek",
     "open_months": "açılan aylar", "carried_backups": "devreden telafi", "personnel": "personel listesi",
+    "work_rules": "kişisel nöbet sınırları",
     "weekly_rules": "haftalık çalışma kuralları",
     "share_pins": "paylaşım PIN'leri",
 }

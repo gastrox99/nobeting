@@ -1081,5 +1081,61 @@ def run_scheduling_core(isimler, sutunlar, df_unwanted_bool, gun_detaylari,
     return best_schedule, best_score
 
 
+def full_weekends(details):
+    """Only count Saturday and Sunday pairs wholly inside the selected month."""
+    days = {info["day_num"]: c for c, info in details.items()}
+    return [(c, days[d + 1]) for d, c in days.items()
+            if details[c].get("weekday") == 5 and d + 1 in days]
+
+
+def work_rule_issues(assigned, details, rule, previous=None, following=None):
+    """Evaluate a person's assignments, including adjacent months when supplied."""
+    issues = []
+    if "max_fridays" in rule:
+        # The personal cap applies even to public holidays, unlike the fairness metric.
+        count = sum(details[c].get("weekday") == 4 for c in assigned)
+        if count > rule["max_fridays"]:
+            issues.append(f"{count} cuma nöbeti var, sınır {rule['max_fridays']}.")
+    if rule.get("free_weekends"):
+        free = sum(a not in assigned and b not in assigned for a, b in full_weekends(details))
+        if free < rule["free_weekends"]:
+            issues.append(f"{free} tam hafta sonu boş, en az {rule['free_weekends']} gerekli.")
+    gap = rule.get("rest_days", 0)
+    if gap and assigned:
+        days = sorted(details[c]["day_num"] for c in assigned)
+        if previous is not None and days[0] - previous <= gap:
+            issues.append(f"Önceki ayın son nöbeti ile {days[0]}. gün arasında {gap} tam gün dinlenme yok.")
+        for a, b in zip(days, days[1:]):
+            if b - a <= gap:
+                issues.append(f"{a}. ve {b}. gün arasında {gap} tam gün dinlenme yok.")
+        if following is not None and len(details) - days[-1] + following <= gap:
+            issues.append(f"{days[-1]}. gün ile sonraki ayın ilk nöbeti arasında {gap} tam gün dinlenme yok.")
+    return issues
+
+
+def add_work_constraints(model, x, person, details, rule, previous=None):
+    """Shared hard constraints for generation, repair, improvements and swaps."""
+    if "max_fridays" in rule:
+        model.add(sum(x[person, c] for c, info in details.items()
+                      if info.get("weekday") == 4) <= rule["max_fridays"])
+    if rule.get("free_weekends"):
+        worked = []
+        for a, b in full_weekends(details):
+            flag = model.new_bool_var("")
+            model.add_max_equality(flag, [x[person, a], x[person, b]])
+            worked.append(flag)
+        model.add(sum(worked) <= len(worked) - rule["free_weekends"])
+    gap = rule.get("rest_days", 0)
+    if gap:
+        cols = sorted(details, key=lambda c: details[c]["day_num"])
+        for i, c in enumerate(cols):
+            day = details[c]["day_num"]
+            if previous is not None and day - previous <= gap:
+                model.add(x[person, c] == 0)
+            if "next_first" in rule and len(cols) - day + rule["next_first"] <= gap:
+                model.add(x[person, c] == 0)
+            model.add(sum(x[person, d] for d in cols[i:i + gap + 1]) <= 1)
+
+
 # Damga en sonda: yükleme yarıda kalırsa sonraki çalışma yeniden dener (nobet_tazele.py).
 _nobet_loaded_stamp = os.stat(__file__).st_mtime_ns

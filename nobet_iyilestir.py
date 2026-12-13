@@ -19,6 +19,7 @@ import os
 
 import pandas as pd
 
+from nobet_algoritma import add_work_constraints
 from nobet_core import (
     alternate_day_chains, has_total_limit, is_friday_column, pair_repeat_allowed, pair_repeat_excess, prior_weekend_weeks, special_cap, spread_targets,
     together_split_count,
@@ -277,6 +278,7 @@ def improve_schedule(current, people, columns, df_unwanted_bool, gun_detaylari, 
 
     # Kurallar: simülasyonla aynı. Kilitli nöbet her zaman kalır.
     for p in people:
+        add_work_constraints(model, x, p, gun_detaylari, person_limits.get(p, {}), initial_last_shift.get(p))
         for c in columns:
             if (p, c) in fixed:
                 model.Add(x[p, c] == 1)

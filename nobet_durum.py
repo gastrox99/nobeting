@@ -97,6 +97,8 @@ def apply_renames(renames):
     kaydedilir ve o aylar açılırken güncel ada çevrilir.
     """
     st.session_state.name_aliases = record_renames(st.session_state.get("name_aliases"), renames)
+    if st.session_state.get("work_rules"):
+        st.session_state.work_rules = {renames.get(p, p): v for p, v in st.session_state.work_rules.items()}
     if st.session_state.get("weekly_rules"):
         st.session_state.weekly_rules = {renames.get(p, p): v for p, v in st.session_state.weekly_rules.items()}
     if st.session_state.get("share_pins"):

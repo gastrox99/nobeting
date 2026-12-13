@@ -993,6 +993,9 @@ with (_settings_panel.container(key="ayarlar-icerik") if settings_expanded else 
         _p: _v for _p, _v in person_limits.items()
         if has_total_limit(_v) or _v.get("max_special", 999) < 999
     }
+    _work_rules = {p: rule for p, rule in (st.session_state.get("work_rules") or {}).items() if p in isimler}
+    for _p, _rule in _work_rules.items():
+        person_limits.setdefault(_p, {}).update(_rule)
     st.session_state.person_limits = person_limits
     st.session_state.lim_unknown_names = _lim_unknown
     if settings_expanded and _lim_errors:
@@ -1749,9 +1752,25 @@ for person in isimler:
 _pref_blocked = df_unwanted.copy()
 for _p, _first in st.session_state.next_month_first_shift.items():
     if _p in isimler:
-        for _c in sutunlar[max(0, gun_sayisi - min_bosluk):]:
-            if gun_sayisi - gun_detaylari[_c]["day_num"] + _first <= min_bosluk:
+        _gap = max(min_bosluk, _work_rules.get(_p, {}).get("rest_days", 0))
+        if _p in _work_rules and _work_rules[_p].get("rest_days"):
+            st.session_state.person_limits[_p]["next_first"] = _first
+        for _c in sutunlar[max(0, gun_sayisi - _gap):]:
+            if gun_sayisi - gun_detaylari[_c]["day_num"] + _first <= _gap:
                 df_unwanted.at[_p, _c] = True
+
+
+def _personal_issues(schedule):
+    from nobet_algoritma import work_rule_issues
+    messages = []
+    for name, rule in _work_rules.items():
+        assigned = {c for c in schedule if schedule.at[name, c]}
+        if rule.get("rest_days", 0) <= min_bosluk:
+            rule = {**rule, "rest_days": 0}
+        for msg in work_rule_issues(assigned, gun_detaylari, rule, prev_last_shift.get(name),
+                                    st.session_state.next_month_first_shift.get(name)):
+            messages.append(f"{name} · {msg}")
+    return messages
 
 
 def _missing_day_reasons(schedule, col):
@@ -1860,6 +1879,26 @@ if sim_clicked:
         if _new_schedule is not None:
             with st.spinner("Eksik ya da toplam farkı için çözücü deneniyor..."):
                 _new_schedule, _auto_improved = _auto_improve(_new_schedule)
+        if _new_schedule is not None and _work_rules:
+            from datetime import date as _date
+            from nobet_planlama import solve
+            _issues = _personal_issues(_new_schedule)
+            if _issues or missing_shift_coverage(_new_schedule, sutunlar, kişi_sayısı):
+                # Preserve as much of the generated plan as possible, never relax a hard limit.
+                _groups = st.session_state.rol_gruplari
+                _new_schedule, _notice = solve(
+                    _new_schedule, "Onar", details=gun_detaylari, blocked=df_unwanted, preferences=df_preferred,
+                    gap=min_bosluk, count=kişi_sayısı, locks=active_locks(
+                        st.session_state.get("locked_cells"), st.session_state.schedule_bool),
+                    limits=st.session_state.person_limits, pairs=st.session_state.forbidden_pairs,
+                    previous=prev_last_shift, fixed=active_fixed_roles(
+                        st.session_state.get("fixed_roles"), isimler, role_names, _groups),
+                    groups=_groups, today=_date.min, period=(yil, ay), history=history_total,
+                    together=st.session_state.get("together_pairs", set()))
+                if _new_schedule is None:
+                    st.error(_notice + " Mevcut çizelge korundu.")
+                    if _issues:
+                        st.text("İlk denemedeki ihlaller\n" + "\n".join(_issues[:5]))
         if _new_schedule is not None:
             _missing = missing_shift_coverage(_new_schedule, sutunlar, kişi_sayısı)
             if _missing:
@@ -2058,6 +2097,8 @@ limit_msg = build_limit_violation_messages(
     edited_df, isimler, _pl,
     [c for c in sutunlar if gun_detaylari[c]["weekend"] or gun_detaylari[c]["holiday"]],
 )
+
+limit_msg.extend(_personal_issues(edited_df))
 
 # Giriş doğrulama uyarıları (yasak çift / limit — bilinmeyen isimler)
 _fp_unk = st.session_state.get('fp_unknown_names', [])
