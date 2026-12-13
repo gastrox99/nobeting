@@ -103,9 +103,31 @@ export default function (component) {
   host.__paint = () => {
     const cur = host.__nobet.data;
     if (root.__html !== cur.html) {
-      root.innerHTML = cur.html;
+      // Aynı ay ve ekipte düğmeleri yerinde tut. Yeniden çizim, basış ile
+      // click arasında DOM düğmesini söküp bekleyen dokunuşu düşürmesin.
+      const axes = JSON.stringify([cur.period, cur.mode, cur.people, cur.cols]);
+      if (root.__axes !== axes) {
+        root.innerHTML = cur.html;
+        root.__axes = axes;
+      } else {
+        const next = document.createElement("div");
+        next.innerHTML = cur.html;
+        root.firstElementChild.replaceWith(next.firstElementChild.cloneNode(true));
+        for (let i = 1; i < next.children.length; i++) {
+          const row = root.children[i], fresh = next.children[i];
+          row.firstElementChild.replaceWith(fresh.firstElementChild.cloneNode(true));
+          for (let j = 1; j < fresh.children.length; j++) {
+            const cell = row.children[j], updated = fresh.children[j];
+            cell.firstElementChild.className = updated.firstElementChild.className;
+            const mark = cell.querySelector(".grid-sembol");
+            const symbol = updated.querySelector(".grid-sembol").textContent;
+            if (mark.textContent !== symbol) mark.textContent = symbol;
+          }
+        }
+      }
       root.__html = cur.html;
     }
+    root.querySelectorAll(".grid-bekliyor").forEach(b => b.classList.remove("grid-bekliyor"));
     for (const t of host.__pending) {
       const i = cur.people.indexOf(t.p);
       const j = cur.cols.indexOf(t.c);
