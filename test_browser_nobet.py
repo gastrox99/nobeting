@@ -814,3 +814,37 @@ def test_renk_secimi_sayfanin_tamamini_yeniden_cizmez(app_url):
             _no_exception(page)
         finally:
             browser.close()
+
+
+def test_kisisel_kurallar_ay_degisiminde_korunur(app_url):
+    with sync_playwright() as playwright:
+        browser, page = _open_app(playwright, app_url, "Test Ali, Test Ece, Test Can")
+        try:
+            page.get_by_text("🎨 Tercih Belirle", exact=True).click()
+            page.get_by_text("Kişisel nöbet sınırları", exact=True).click()
+            page.get_by_role("combobox", name="Ayda en fazla cuma nöbeti").click()
+            page.get_by_role("option", name="0", exact=True).click()
+            page.get_by_role("combobox", name="Nöbet tercih edilen dönem").click()
+            page.get_by_role("option", name="İkinci yarı (16–ay sonu)").click()
+            page.get_by_role("button", name="Sınırları kaydet").click()
+            _wait_idle(page)
+            old = page.locator(".month-bar-title:visible").inner_text()
+            page.get_by_role("button", name="›", exact=True).click()
+            expect(page.locator(".month-bar-title:visible")).not_to_have_text(old)
+            _wait_idle(page)
+            page.get_by_role("tab", name="Takvim").click()
+            from datetime import date
+            from nobet_gunler import TR_AY_ADLARI
+            month, year = page.locator(".month-bar-title:visible").inner_text().split()
+            number = next(k for k, name in TR_AY_ADLARI.items() if name == month)
+            friday = 1 + (4 - date(int(year), number, 1).weekday()) % 7
+            for day, message in [(friday, "cuma nöbeti"), (friday + 1, "2. yarının dışında")]:
+                page.locator(f".st-key-cal_uygun_{day} button:visible").click()
+                dialog = page.get_by_role("dialog")
+                expect(dialog).to_contain_text(message, timeout=12000)
+                page.keyboard.press("Escape")
+                expect(dialog).not_to_be_visible()
+                _wait_idle(page, 1.0)
+            _no_exception(page)
+        finally:
+            browser.close()

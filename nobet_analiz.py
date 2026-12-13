@@ -7,6 +7,7 @@ from nobet_core import (
     ELLE_UNVAN, MISSING_DAY_FREE_LABEL, TR_AY_ADLARI, active_fixed_roles, build_person_ics, distribute_roles, escape_html,
     katsayi_uyarisi, most_paired, place_of_role, preference_summary, tr_sayi,
 )
+from nobet_algoritma import soft_issues, work_rule_issues
 from nobet_durum import save_undo_state
 from nobet_gunler import ARIFE_MESAI_SAATI
 
@@ -27,7 +28,7 @@ def _highlight_extremes(column):
     ]
 
 
-def explain_load(schedule, person, limits, locked, preferences, history, reasons):
+def explain_load(schedule, person, limits, locked, preferences, history, reasons, details=None, previous=None):
     """Son çizelgede sınanabilir, tek nöbetlik değişiklikleri sayar."""
     totals = schedule.sum(axis=1)
     base, extra = divmod(int(totals.sum()), len(totals))
@@ -60,6 +61,26 @@ def explain_load(schedule, person, limits, locked, preferences, history, reasons
     lines = [f"{person} için {count} nöbet. {int(totals.sum())} görev {len(totals)} kişiye eşit bölünürse "
              f"kişi başına {base} nöbet düşer, {extra} görev artar.",
              f"{fixed} kilitli nöbet · {requested} tercih edilen gün · kişisel alt sınır {minimum}."]
+    rule = limits.get(person, {})
+    if details and rule:
+        assigned = {c for c in schedule if schedule.at[person, c]}
+        prev = (previous or {}).get(person)
+        violations = work_rule_issues(assigned, details, rule, prev, rule.get("next_first"))
+        violations.extend(f"{c} izin çevresinde." for c in rule.get("leave_blocked", ()) if c in assigned)
+        misses = soft_issues(assigned, details, rule, prev)
+        if violations:
+            lines.append("Zorunlu kişisel kural ihlalleri · " + " ".join(violations))
+        if misses:
+            lines.append(f"Esnek hedeflerden {len(misses)} sapma · " + " ".join(misses))
+        if any(k in rule for k in ("half", "leave_blocked", "max_fridays", "rest_days", "free_weekends")):
+            blocked = 0
+            for c in schedule:
+                if c in assigned:
+                    continue
+                trial = work_rule_issues(assigned | {c}, details, rule, prev, rule.get("next_first"))
+                blocked += int(c in rule.get("leave_blocked", ()) or any(m not in violations for m in trial))
+            lines.append(f"Boş günlerin {blocked} tanesine nöbet eklemek zorunlu kişisel sınırla çakışır. "
+                         "Aynı günlerde başka engeller de olabilir.")
     if person in history:
         lines.append(f"Geçmiş yükün beklenen paydan farkı {history[person]:+.2f}. Negatif değer ek nöbet önceliğini artırır.")
     if lower:
@@ -77,7 +98,7 @@ def explain_load(schedule, person, limits, locked, preferences, history, reasons
 
 def render_analysis_tab(isimler, role_names, prev_ctx, history_special, history_total, history_holiday,
                         df_stats_load, df_stats_finance, pair_display, df_liste, liste_rows, liste_roles,
-                        yil, ay, zorunlu_saat, arife_gunleri, edited_df, reasons=None):
+                        yil, ay, zorunlu_saat, arife_gunleri, edited_df, reasons=None, details=None, previous=None):
     # ── Analiz — yatay dağılım ───────────────────────────────────────────────────
 
     # Satır 1: Nöbet Yükü  |  Kişisel Detay
@@ -89,7 +110,7 @@ def render_analysis_tab(isimler, role_names, prev_ctx, history_special, history_
             selected = st.selectbox("Yükü incelenecek kişi", isimler, key="load_person")
             for line in explain_load(edited_df, selected, st.session_state.get("person_limits", {}),
                                      st.session_state.get("locked_cells") or set(), st.session_state.pref_df,
-                                     history_total, reasons):
+                                     history_total, reasons, details, previous):
                 st.text(line)
             st.caption("Simülasyon yükü, tercihleri, hafta sonlarını ve dinlenmeyi birlikte değerlendirir. Bu açıklama son çizelgeyi inceler. Olası devirlerde görev yeri ve diğer denge ölçülerini ayrıca kontrol edin.")
         if history_special:

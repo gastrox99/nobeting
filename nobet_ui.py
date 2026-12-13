@@ -158,7 +158,7 @@ for _attempt in range(2):
             run_scheduling_core,
             schedule_fingerprint,
             missing_shift_coverage,
-            explain_missing_day,
+            explain_missing_day, flexible_notes,
             MISSING_DAY_FREE_LABEL,
             format_missing_day_reason,
             synchronize_changed_role_rows,
@@ -1817,13 +1817,21 @@ def _missing_day_reasons(schedule, col):
         schedule, col, gun_detaylari, df_unwanted, min_bosluk,
         st.session_state.get("person_limits", {}),
         st.session_state.get("forbidden_pairs", []),
-        prev_last_shift, _day_places, _yer_gruplari,
+        prev_last_shift, _day_places, _yer_gruplari, st.session_state.pref_df, st.session_state.next_month_first_shift,
     )
 
 
-def _missing_day_reason_text(schedule, col):
+def _missing_day_reason_text(schedule, col, hide_if_free=False):
     """Eksik nöbetçili gün için kimin neden atanamadığını tek satırda anlatır."""
-    return format_missing_day_reason(_missing_day_reasons(schedule, col))
+    reasons = _missing_day_reasons(schedule, col)
+    free = dict(reasons).get(MISSING_DAY_FREE_LABEL, ())
+    notes = flexible_notes(schedule, col, gun_detaylari, free, st.session_state.person_limits, prev_last_shift)
+    if hide_if_free and free and len(reasons) == 1 and not notes:
+        return ""
+    text = format_missing_day_reason(reasons)
+    if notes:
+        text += " · Atamayı engellemeyen esnek sapmalar · " + " / ".join(notes)
+    return text
 
 
 def _simulation_context():
@@ -2127,11 +2135,10 @@ if _missing_days:
     )
 missing_reason_msg = []
 for col, assigned in _missing_days:
-    _reasons = _missing_day_reasons(edited_df, col)
-    # Herkes uygunsa neden satırı gürültü olur (elle atanabilir).
-    if not _reasons or any(_label != MISSING_DAY_FREE_LABEL for _label, _ in _reasons):
+    _summary = _missing_day_reason_text(edited_df, col, hide_if_free=True)
+    if _summary:
         missing_reason_msg.append(
-            f"**{gun_detaylari[col]['day_num']}. gün** — {format_missing_day_reason(_reasons)}"
+            f"**{gun_detaylari[col]['day_num']}. gün** — {_summary}"
         )
 
 # Kişisel limit ihlali kontrolü
@@ -2516,7 +2523,8 @@ with tab_analysis:
     st.caption("Farklar, ekrandaki çizelgede en çok ve en az nöbet tutan kişiler arasındadır.")
     render_analysis_tab(isimler, role_names, _prev_ctx, history_special, history_total, history_holiday,
                         df_stats_load, df_stats_finance, pair_display, df_liste, liste_rows, liste_roles,
-                        yil, ay, zorunlu_saat, arife_gunleri, edited_df, reasons=_missing_day_reasons)
+                        yil, ay, zorunlu_saat, arife_gunleri, edited_df, reasons=_missing_day_reasons,
+                        details=gun_detaylari, previous=prev_last_shift)
     if _db_ready:
         _holidays = st.session_state.get("holidays_by_period", {})
         render_balance(current_owner, yil, ay, isimler, _holidays)
@@ -2536,7 +2544,7 @@ if _uygun_sutun is not None and _uygun_sutun in edited_df.columns:
     render_day_availability(
         _uygun_gun, _uygun_sutun, _uygun_sutun.split()[-1], edited_df, gun_detaylari, df_unwanted, min_bosluk,
         st.session_state.get("person_limits", {}), st.session_state.get("forbidden_pairs", []), prev_last_shift,
-        _day_places, _yer_gruplari)
+        _day_places, _yer_gruplari, st.session_state.pref_df, st.session_state.next_month_first_shift)
 finish_daily_snapshot(_daily_thread)
 
 _render_version_footer()

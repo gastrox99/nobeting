@@ -3,7 +3,7 @@
 import streamlit as st
 
 from nobet_algoritma import _is_special_day, is_friday_column, full_weekends
-from nobet_core import MISSING_DAY_FREE_LABEL, explain_missing_day, md_kacis
+from nobet_core import MISSING_DAY_FREE_LABEL, explain_missing_day, flexible_notes, md_kacis
 from nobet_gunler import _column_day
 
 _EN_FAZLA_GUN = 8
@@ -99,29 +99,37 @@ def _uygunluk_sirasi(schedule, col, gun_detaylari, kisiler):
 
 
 def gun_uygunlari(schedule, col, gun_detaylari, df_unwanted, min_bosluk,
-                  person_limits=None, forbidden_pairs=None, initial_last_shift=None, day_places=None, place_groups=()):
+                  person_limits=None, forbidden_pairs=None, initial_last_shift=None, day_places=None, place_groups=(),
+                  preferences=None, following=None):
     """Takvimde bir güne basınca: o günün nöbetçileri, o güne yazılabilecek kişiler (en uygundan başlayarak)
     ve diğerlerinin neden uygun olmadığı. Çizelgeyi değiştirmez."""
     nobetciler = [p for p in schedule.index if bool(schedule.at[p, col])]
     nedenler = explain_missing_day(schedule, col, gun_detaylari, df_unwanted, min_bosluk,
-                                   person_limits, forbidden_pairs, initial_last_shift, day_places, place_groups)
+                                   person_limits, forbidden_pairs, initial_last_shift, day_places, place_groups,
+                                   preferences, following)
     uygun = next((names for label, names in nedenler if label == MISSING_DAY_FREE_LABEL), [])
     return (nobetciler, _uygunluk_sirasi(schedule, col, gun_detaylari, uygun),
             [(label, names) for label, names in nedenler if label != MISSING_DAY_FREE_LABEL])
 
 
 def render_day_availability(gun, sutun, gun_adi, schedule, gun_detaylari, df_unwanted, min_bosluk,
-                            person_limits, forbidden_pairs, initial_last_shift, day_places=None, place_groups=()):
+                            person_limits, forbidden_pairs, initial_last_shift, day_places=None, place_groups=(),
+                            preferences=None, following=None):
     """Takvimde güne basılınca açılan pencere: o gün kim uygun, kim neden değil (yalnız gösterir)."""
     @st.dialog(f"{gun}. gün {gun_adi}: kim uygun?")
     def _pencere():
         nobetciler, uygun, nedenler = gun_uygunlari(schedule, sutun, gun_detaylari, df_unwanted, min_bosluk,
-                                                    person_limits, forbidden_pairs, initial_last_shift, day_places, place_groups)
+                                                    person_limits, forbidden_pairs, initial_last_shift, day_places, place_groups,
+                                                    preferences, following)
         st.markdown("**Nöbetçi:** " + (", ".join(nobetciler) if nobetciler else "yok"))
         if uygun:
             st.markdown("**Yazılabilir (en uygundan başlayarak):** " + ", ".join(uygun))
         else:
             st.markdown("**Yazılabilir:** kimse yok")
+        notes = flexible_notes(schedule, sutun, gun_detaylari, uygun, person_limits, initial_last_shift)
+        if notes:
+            st.caption("Atamaya engel olmayan ek esnek hedef sapmaları")
+            st.text("\n".join(notes))
         for label, names in nedenler:
             st.markdown(f"- {label}: {', '.join(md_kacis(_n) for _n in names)}")
         st.caption("Şu anki listeye ve ayarlara göre; yalnız gösterir, hiçbir şeyi değiştirmez. "
