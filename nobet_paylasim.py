@@ -160,7 +160,7 @@ def _ucret_kilidi_acik(_owner, _person, _digest):
     # "Bu cihazda kilitle" sonrası çerez (bağlantı açılışında okunmuş) bu oturumda geçmez.
     _kilitli = st.session_state.setdefault("paylasim_pin_kilitli", set())
     if _person not in _kilitli and _token and (
-        _acik.get(_person) == _token or (_hatirlanan and hmac.compare_digest(_hatirlanan, _token))
+        _acik.get(_person) == _token or (isinstance(_hatirlanan, str) and hmac.compare_digest(_hatirlanan, _token))
     ):
         _acik[_person] = _token
         return True
@@ -419,7 +419,11 @@ def _render_list(_owner, _year, _month, _person, _pin_digest=None):
             f"nobet_{_year}_{_month:02d}.ics", "text/calendar",
             on_click="ignore", width="stretch",
         )
+    if _stamp and _person and _pin_digest:
+        st.caption("Becayiş tekliflerini görmek için aşağıdan ücret PIN’inle giriş yap.")
     if _person and _ucret_kilidi_acik(_owner, _person, _pin_digest):
+        if _stamp and _pin_digest:
+            _swap_reply(_owner, _year, _month, _stamp, _person, _pin_digest)
         _render_pay(_owner, _year, _month, _person, _rows, _roles)
         _render_my_year(_owner, _person, tuple(sorted(_updated)))
         _cihazda_kilitle(_person)
@@ -734,3 +738,38 @@ def _shared_rows(_owner, year, month):
     if _schedule is not None and not _schedule.empty:
         return _rows_from_schedule(_schedule, year, month), ["Nöbetçiler"], _schedule, _prefs
     return None, None, _schedule, _prefs
+
+
+def _swap_reply(owner, year, month, stamp, person, digest):
+    key = owner, year, month
+    try:
+        offer = db.swap_offer(*key, stamp=stamp)
+        if not offer:
+            return
+        cells = offer["cells"]
+        people = [p for p, _ in cells]
+        if person not in people:
+            return
+        i = people.index(person)
+        other, new = cells[1-i]
+        st.text(f"Becayiş · {other} ile değişim · {cells[i][1]} → {new}")
+        votes = offer["votes"]
+        if "no" in votes.values():
+            st.info("Teklif reddedildi. Yayın değişmedi.")
+        elif person in votes:
+            st.info("Kabul ettin. Yönetici yeni listeyi yayımlayana kadar mevcut nöbetin geçerli.")
+        elif date(year, month, min(int(c.split()[0]) for _, c in cells)) <= now_tr().date():
+            st.info("Teklifin süresi doldu.")
+        else:
+            st.caption("Yanıtını değiştiremezsin. Takas ancak yeni liste yayımlandığında geçerli olur.")
+            with st.form("swap_" + offer["id"] + person):
+                yes = st.form_submit_button("Takas teklifini kabul et")
+                no = st.form_submit_button("Takas teklifini reddet")
+            if yes or no:
+                if db.swap_action(*key, "yes" if yes else "no", offer["id"], person, digest):
+                    st.rerun()
+                else:
+                    st.warning("Teklif veya PIN değişti. Yanıt kaydedilmedi.")
+    except Exception as error:
+        log_unexpected("Becayiş yanıtı", error)
+        st.warning("Becayiş durumu alınamadı.")

@@ -174,9 +174,18 @@ def render_planner(frame, context, undo, disabled, **args):
     )
     action = st.selectbox(
         "Planlama aracı",
-        ["En az değişiklikle onar", "Üç planı karşılaştır", "Becayiş bul"],
+        ["En az değişiklikle onar", "Üç planı karşılaştır", "Becayiş bul", "Becayiş teklif et", "Bekleyen becayiş"],
         key="plan_operation",
     )
+    owner = context[0]
+    if state.pop("swap_applied", None) == (owner, *args["period"]):
+        st.success("Becayiş taslağa işlendi. Ekibin görmesi için kontrol edip yayımlayın.")
+    if action == "Bekleyen becayiş":
+        if disabled:
+            st.warning("Ay kilitli veya kayıt bekliyor.")
+        else:
+            pending_swap(owner, frame, args, undo)
+        return
     swap = None
     modes = ["Onar"]
     if action.startswith("Becayiş"):
@@ -271,6 +280,22 @@ def render_planner(frame, context, undo, disabled, **args):
         st.success("Bu çözüm mevcut listeyle aynı.")
         return
     st.dataframe(pd.DataFrame(changes), hide_index=True)
+    if action == "Becayiş teklif et":
+        import db
+        st.caption("Ayda aynı anda bir teklif açık olabilir. İki kişinin de PIN’i olmalı. "
+                   "Ekip bağlantısında Nöbet Listesi → Ücretim ve yıllık özetim bölümünden yanıt verilir. "
+                   "Yanıtları Bekleyen becayiş aracından izleyin. Otomatik mesaj gönderilmez.")
+        if st.button("İki kişinin onayına sun"):
+            cells = [[p, c] for c in frame for p in frame.index if frame.at[p, c] and not new.at[p, c]]
+            try:
+                if db.swap_action(owner, *args["period"], "send", cells=cells):
+                    st.success("Teklif ekip bağlantısında iki kişinin yanıtına açıldı.")
+                else:
+                    st.warning("Açık teklif, iki kişinin PIN’leri ve yayımlanan listedeki nöbetleri kontrol edin.")
+            except Exception as error:
+                db.log_unexpected("Becayiş teklifi", error)
+                st.error("Teklif kaydedilemedi.")
+        return
     if st.button("Seçilen planı taslağa uygula", key="plan_apply", type="primary"):
         undo()
         state.schedule_bool = new.copy()
@@ -297,3 +322,62 @@ def show_diff(owner, year, month, current=None, person=None):
         st.caption("Nöbet günleri ve görev yerleri aynı.")
     else:
         st.dataframe(pd.DataFrame(changes), hide_index=True)
+
+
+def checked_swap(frame, cells, args):
+    """Sadece onaylanan dört hücreyi değiştir, güncel kurallarla yeniden çöz."""
+    (a, x), (b, y) = cells
+    if any(p not in frame.index or c not in frame for p, c in cells):
+        return None
+    changed = {(a, x), (b, y), (a, y), (b, x)}
+    if (len(changed) != 4 or changed.intersection(args["locks"])
+            or not frame.at[a, x] or not frame.at[b, y] or frame.at[a, y] or frame.at[b, x]):
+        return None
+    for _, c in cells:
+        if date(*args["period"], args["details"][c]["day_num"]) <= args["today"]:
+            return None
+    candidate = frame.copy()
+    for p, c in changed:
+        candidate.at[p, c] = not frame.at[p, c]
+    frozen = {(p, c) for p in frame.index for c in frame}
+    result, _ = solve(candidate, "Onar", **{**args, "locks": frozen})
+    return result
+
+
+def pending_swap(owner, frame, args, undo):
+    import db
+    key = owner, *args["period"]
+    try:
+        offer = db.swap_offer(*key)
+        if not offer:
+            st.info("Bu ay bekleyen teklif yok. Becayiş teklif et ile öneri oluşturabilirsiniz.")
+            return
+        labels = {"yes": "Kabul", "no": "Ret"}
+        votes = offer["votes"]
+        cells = offer["cells"]
+        for i, (person, day) in enumerate(cells):
+            st.text(f"{person} · {day} → {cells[1-i][1]} · {labels.get(votes.get(person), 'Bekleniyor')}")
+        oid = offer["id"]
+        if st.button("Teklifi kapat", key="cancel_" + oid):
+            db.swap_action(*key, "cancel", oid)
+            st.rerun()
+        if not all(votes.get(p) == "yes" for p, _ in cells):
+            st.caption("Yanıtları güncellemek için yenileyin. Ret varsa teklifi kapatın.")
+            st.button("Yanıtları yenile", key="refresh_" + oid)
+            return
+        if st.button("Kuralları denetle ve taslağa uygula", key="take_" + oid):
+            candidate = checked_swap(frame, cells, args)
+            if candidate is None:
+                st.warning("Güncel kurallar veya taslak bu takasa uygun değil. Teklif uygulanmadı.")
+            elif db.swap_action(*key, "take", oid):
+                undo()
+                st.session_state.schedule_bool = candidate.copy()
+                st.session_state.should_regenerate_assignments = False
+                st.session_state.pop("plans", None)
+                st.session_state.swap_applied = key
+                st.rerun()
+            else:
+                st.warning("Teklif, tarih veya PIN değişti. Taslak korunuyor.")
+    except Exception as error:
+        db.log_unexpected("Becayiş kontrolü", error)
+        st.error("Becayiş işlemi tamamlanamadı. Güncel durumu kontrol edin.")
