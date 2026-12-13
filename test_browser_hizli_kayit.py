@@ -107,9 +107,14 @@ def test_basili_tutulan_hucre_yeniden_cizimde_kaybolmaz(app_url):  # noqa: F811
         try:
             _wait_idle(page)
             target = _day_button(page, "Basılı Ayşe", 0)
+            target.scroll_into_view_if_needed()
             original = target.element_handle()
             box = target.bounding_box()
             page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+            assert original.evaluate("""b => {
+                const r = b.getBoundingClientRect();
+                return b.contains(document.elementFromPoint(r.x+r.width/2, r.y+r.height/2));
+            }""")
             page.mouse.down()
             # Başka bir hücre için dokunuşu sayfanın kendi yoluyla gönderir; sunucu işleyip tabloyu yeniden çizer.
             before = page.evaluate("document.querySelector('.nobet-grid').__html")
@@ -126,7 +131,10 @@ def test_basili_tutulan_hucre_yeniden_cizimde_kaybolmaz(app_url):  # noqa: F811
                     return host.__repaint === true || host.__nobet.data.html !== before;
                 }""", arg=before,
             )
+            # Üstte bir uyarı satırı belirse bile ilk hücre seçilmeli.
+            page.locator(".nobet-grid").evaluate("e => e.style.transform = 'translateY(48px)'")
             page.mouse.up()
+            page.locator(".nobet-grid").evaluate("e => e.style.transform = ''")
             _wait_idle(page)
             assert original.evaluate("button => button.isConnected")
             assert [_cell(page, "Basılı Ayşe", day) for day in (0, 2)] == ["✓", "✓"]

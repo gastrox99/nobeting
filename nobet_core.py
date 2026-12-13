@@ -1692,6 +1692,15 @@ def _aliases(value):
     }
 
 
+def _weekly_rules(value):
+    if not isinstance(value, dict):
+        return None
+    return {name: codes for name, codes in value.items()
+            if isinstance(name, str) and name.strip() and isinstance(codes, list)
+            and len(codes) == 7 and all(type(v) is int and v in (0, 1, 2, 4) for v in codes)
+            and any(codes)}
+
+
 def _share_pins(value):
     """{kişi: "tuz$özet"} biçimindeki paylaşım PIN özetlerini doğrular (PIN'in kendisi saklanmaz)."""
     if not isinstance(value, dict):
@@ -1744,6 +1753,7 @@ APP_SETTINGS_FIELDS = {
     "open_months": ("open_months", _period_list),
     "carried_backups": ("telafi_devir", _telafi_devri),
     "personnel": ("personel_text", _text),
+    "weekly_rules": ("weekly_rules", _weekly_rules),
     "share_pins": ("share_pins", _share_pins),
 }
 
@@ -1786,6 +1796,7 @@ SETTINGS_FIELD_LABELS = {
     "fixed_roles_by_period": "aylık sabit görev yerleri", "balance_history": "önceki aylarla dengele",
     "name_aliases": "ad değişiklikleri", "last_backup": "son yedek",
     "open_months": "açılan aylar", "carried_backups": "devreden telafi", "personnel": "personel listesi",
+    "weekly_rules": "haftalık çalışma kuralları",
     "share_pins": "paylaşım PIN'leri",
 }
 

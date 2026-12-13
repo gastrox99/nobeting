@@ -77,7 +77,23 @@ export default function (component) {
       host.__pressedAt = 0;
       if (host.__repaint) { host.__repaint = false; host.__paint(); }
     }, 0);
-    root.addEventListener('pointerdown', () => { host.__pressedAt = Date.now(); });
+    // Sayfa dokunuş sırasında kayarsa pointerup yine basılan düğmeye gelir.
+    // Kullanıcının kendisi sürüklerse yakalamayı bırak, normal kaydırma çalışsın.
+    root.addEventListener('pointerdown', (event) => {
+      const button = event.target.closest('button[data-i]');
+      if (!button || !event.isPrimary || event.button !== 0) return;
+      host.__pressedAt = Date.now();
+      host.__press = [event.clientX, event.clientY, root.__axes];
+      button.setPointerCapture(event.pointerId);
+    });
+    root.addEventListener('pointermove', (event) => {
+      const button = event.target.closest('button[data-i]');
+      if (!button || !button.hasPointerCapture(event.pointerId) || !host.__press) return;
+      const [x, y] = host.__press;
+      if (Math.hypot(event.clientX - x, event.clientY - y) > 10) {
+        button.releasePointerCapture(event.pointerId);
+      }
+    });
     // Bırakma tablonun dışında olsa da yakalansın (belge düzeyinde dinlenir).
     document.addEventListener('pointerup', release, true);
     document.addEventListener('pointercancel', release, true);
@@ -85,6 +101,8 @@ export default function (component) {
       const button = event.target.closest('button[data-i]');
       if (!button) return;
       const cur = host.__nobet;
+      if (event.detail && host.__press && host.__press[2] !==
+          JSON.stringify([cur.data.period, cur.data.mode, cur.data.people, cur.data.cols])) return;
       host.__seq += 1;
       host.__pending.push({
         id: Date.now().toString(36) + '-' + host.__seq + '-' + Math.random().toString(36).slice(2, 6),
@@ -330,6 +348,8 @@ def render_grid_tab(isimler, sutunlar, gun_detaylari, yil, ay, today_date, ui,
 
     if st.session_state.edit_mode == "tercih":
         _render_quick_entry(isimler, sutunlar, gun_detaylari)
+        if isimler:
+            _weekly_panel(isimler, gun_detaylari, yil, ay, today_date)
 
     # Dynamic column background CSS
     col_bg_css_parts = []
@@ -630,4 +650,72 @@ def _render_quick_entry(isimler, sutunlar, gun_detaylari):
             f"✅ {_person}: {_changed} gün {_kind.replace(' (sil)', '')} olarak işaretlendi. "
             "Beğenmezseniz ↩️ Geri ile alabilirsiniz.",
         )
+        st.rerun()
+
+
+def weekly_preview(rules, prefs, shifts, details, year, month, today):
+    """Kayıtlı şablonlardan yalnızca gelecekteki boş hücreleri seç."""
+    updates, conflicts = [], []
+    for person in prefs.index:
+        codes = rules.get(person)
+        if not codes or person not in shifts.index:
+            continue
+        for col in prefs:
+            day = date(year, month, details[col]["day_num"])
+            value = codes[day.weekday()]
+            if day <= today or not value or prefs.at[person, col] == value:
+                continue
+            if prefs.at[person, col] or shifts.at[person, col]:
+                conflicts.append((person, col))
+            else:
+                updates.append((person, col, value))
+    return updates, conflicts
+
+
+def _weekly_panel(team, details, year, month, today):
+    state = st.session_state
+    rules = state.get("weekly_rules") or {}
+    if not st.toggle("Haftalık çalışma kuralları", key="weekly_open"):
+        return
+    st.caption("Şablon kişiyle birlikte saklanır. Her ay önizleyip uygulayın. Müsait değil kesin engeldir. "
+               "Tercih ve kaçın mümkün olduğunca gözetilir. Tüm günleri serbest kaydetmek şablonu siler.")
+    labels = {0: "Serbest", 1: "Tercih", 2: "Kaçın", 4: "Müsait değil"}
+    weekdays = ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar"]
+    person = st.selectbox("Kural sahibi", team, key="weekly_person")
+    existing = rules.get(person, [0] * 7)
+    with st.form(f"weekly_edit_{person}_{year}_{month}_{existing}"):
+        values = []
+        for i, day in enumerate(weekdays):
+            if i in (0, 4):
+                cols = st.columns(4 if i == 0 else 3)
+            values.append(cols[i % 4].selectbox(day, list(labels), index=list(labels).index(existing[i]),
+                                               format_func=labels.get, key=f"weekly_{person}_{i}_{existing}"))
+        if st.form_submit_button("Şablonu kaydet"):
+            updated = dict(rules)
+            if any(values):
+                updated[person] = values
+            else:
+                updated.pop(person, None)
+            state.weekly_rules = updated
+            st.rerun()
+    if not any(p in rules for p in team):
+        return
+    st.caption("Yalnız kayıtlı şablonlar kullanılır. Bugün ve geçmiş günler, mevcut nöbetler, izinler ve "
+               "tercihler korunur. Şablonu silmek önceden işlenen günleri değiştirmez.")
+    scope = st.radio("Uygulanacak kişiler", ["Seçili kişi", "Tüm ekip"], horizontal=True, key="weekly_scope")
+    active = rules if scope == "Tüm ekip" else {person: rules.get(person)}
+    changes, conflicts = weekly_preview(active, state.pref_df, state.schedule_bool, details, year, month, today)
+    if conflicts:
+        st.text("Korunan günler · " + ", ".join(f"{p} {c}" for p, c in conflicts))
+    if not changes:
+        st.caption("Bu seçim için işlenecek yeni gün yok.")
+        return
+    st.dataframe(pd.DataFrame([{"Kişi": p, "Gün": c, "Kural": labels[v]} for p, c, v in changes]),
+                 hide_index=True, width="stretch")
+    import hashlib
+    signature = hashlib.sha256(repr((year, month, changes)).encode()).hexdigest()
+    if st.button(f"{month:02d}/{year} için {len(changes)} hücreye uygula", key="weekly_apply_" + signature):
+        save_undo_state()
+        for p, c, v in changes:
+            state.pref_df.at[p, c] = v
         st.rerun()
