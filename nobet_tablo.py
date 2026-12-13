@@ -349,6 +349,7 @@ def render_grid_tab(isimler, sutunlar, gun_detaylari, yil, ay, today_date, ui,
     if st.session_state.edit_mode == "tercih":
         _render_quick_entry(isimler, sutunlar, gun_detaylari)
         if isimler:
+            _personal_panel(isimler, gun_detaylari)
             _weekly_panel(isimler, gun_detaylari, yil, ay, today_date)
 
     # Dynamic column background CSS
@@ -718,4 +719,44 @@ def _weekly_panel(team, details, year, month, today):
         save_undo_state()
         for p, c, v in changes:
             state.pref_df.at[p, c] = v
+        st.rerun()
+
+
+def _personal_panel(team, details):
+    from nobet_algoritma import full_weekends
+    if not st.toggle("Kişisel nöbet sınırları", key="personal_limits_open"):
+        return
+    rules = st.session_state.get("work_rules") or {}
+    st.caption(f"Bu sınırlar her ay geçerlidir. Bu ay {len(full_weekends(details))} tam hafta sonu var. "
+               "Yalnız aynı ay içindeki cumartesi ve pazarın ikisi de nöbetsizse boş sayılır. "
+               "Cuma sınırına resmî tatiller de dahildir. Ekip dinlenme süresi azaltılamaz.")
+    rows = [{"Kişi": p, "En çok cuma": str(rules[p].get("max_fridays", "—")),
+             "Boş hafta sonu": rules[p].get("free_weekends", 0),
+             "Dinlenme (gün)": str(rules[p].get("rest_days", "Ekip"))} for p in team if p in rules]
+    if rows:
+        st.dataframe(pd.DataFrame(rows), hide_index=True)
+    p = st.selectbox("Sınır konacak kişi", team, key="work_rule_owner")
+    rule = rules.get(p, {})
+    with st.form(f"work_limits_{p}_{sorted(rule.items())}"):
+        cap = st.selectbox("Ayda en fazla cuma nöbeti", ["Sınırsız", 0, 1, 2, 3, 4, 5],
+                           index=rule.get("max_fridays", -1) + 1)
+        free = st.selectbox("Ayda en az boş hafta sonu", list(range(6)), index=rule.get("free_weekends", 0))
+        rest = st.selectbox("En az tam dinlenme günü", ["Ekip kuralı", *range(1, 8)],
+                            index=rule.get("rest_days", 0))
+        save = st.form_submit_button("Sınırları kaydet")
+        clear = st.form_submit_button("Bu kişinin sınırlarını kaldır")
+    if save or clear:
+        updated = dict(rules)
+        values = {}
+        if isinstance(cap, int):
+            values["max_fridays"] = cap
+        if free:
+            values["free_weekends"] = free
+        if isinstance(rest, int):
+            values["rest_days"] = rest
+        if values and not clear:
+            updated[p] = values
+        else:
+            updated.pop(p, None)
+        st.session_state.work_rules = updated
         st.rerun()

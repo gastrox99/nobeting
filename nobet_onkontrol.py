@@ -2,7 +2,7 @@
 """Simülasyondan önce: girilen izin ve limitlerle liste çıkabilir mi? (yalnız sayar, hiçbir şeyi değiştirmez)"""
 import streamlit as st
 
-from nobet_algoritma import _is_special_day, is_friday_column
+from nobet_algoritma import _is_special_day, is_friday_column, full_weekends
 from nobet_core import MISSING_DAY_FREE_LABEL, explain_missing_day, md_kacis
 from nobet_gunler import _column_day
 
@@ -162,6 +162,20 @@ def rule_conflicts(blocked, columns, count, gap, limits, details, pairs, previou
     """Only report necessary conditions that fail. Never relax a rule."""
     available = []
     warnings = []
+    if details:
+        weekends = full_weekends(details)
+        for p in blocked.index:
+            required = limits.get(p, {}).get("free_weekends", 0)
+            if required > len(weekends):
+                warnings.append(f"{p} için {required} boş hafta sonu isteniyor ama ayda yalnız "
+                                f"{len(weekends)} tam hafta sonu var. Kişisel nöbet sınırlarını kontrol edin.")
+        fridays = [c for c in columns if details[c].get("weekday") == 4]
+        if any("max_fridays" in v for v in limits.values()):
+            capacity = sum(min(limits.get(p, {}).get("max_fridays", 5),
+                               sum(not blocked.at[p, c] for c in fridays)) for p in blocked.index)
+            if capacity < count * len(fridays):
+                warnings.append(f"Cuma günleri için {count * len(fridays)} nöbet gerekiyor. Uygun günler "
+                                f"ve cuma sınırlarıyla en fazla {capacity} nöbet karşılanabilir.")
     for col in columns:
         day = _column_day(col)
         special = details and col in details and _is_special_day(details[col])
@@ -170,7 +184,8 @@ def rule_conflicts(blocked, columns, count, gap, limits, details, pairs, previou
             cap = limits.get(p, {})
             if (blocked.at[p, col] or cap.get("max", 999) == 0
                     or (special and cap.get("max_special", 999) == 0)
-                    or (previous.get(p) is not None and day - previous[p] <= gap)):
+                    or (details and details[col].get("weekday") == 4 and cap.get("max_fridays") == 0)
+                    or (previous.get(p) is not None and day - previous[p] <= max(gap, cap.get("rest_days", 0)))):
                 continue
             free.add(p)
         available.append(free)
@@ -196,11 +211,12 @@ def rule_conflicts(blocked, columns, count, gap, limits, details, pairs, previou
     for p in blocked.index:
         minimum = limits.get(p, {}).get("min", 0)
         if minimum:
-            last = -gap
+            personal_gap = max(gap, limits[p].get("rest_days", 0))
+            last = -personal_gap
             total = 0
             for col, free in zip(columns, available):
                 day = _column_day(col)
-                if p in free and day - last > gap:
+                if p in free and day - last > personal_gap:
                     total += 1
                     last = day
             total = min(total, limits[p].get("max", 999))

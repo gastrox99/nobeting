@@ -4,6 +4,7 @@ from datetime import date
 import pandas as pd
 import streamlit as st
 
+from nobet_algoritma import add_work_constraints
 from nobet_core import infer_place_groups, place_of_role, parse_schedule_import_date, special_cap
 
 
@@ -95,6 +96,7 @@ def solve(
             model.add(sum(x[p, c] for p in people if fixed.get(p) == place) <= len(slots))
     for p in people:
         lim = limits.get(p, {})
+        add_work_constraints(model, x, p, details, lim, previous.get(p))
         total = sum(x[p, c] for c in cols)
         sp = sum(x[p, c] for c in special)
         model.add_linear_constraint(total, lim.get("min", 0), lim.get("max", 999))
