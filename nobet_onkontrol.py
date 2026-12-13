@@ -52,12 +52,18 @@ def onkontrol_uyarilari(df_unwanted, columns, kisi_sayisi, min_bosluk, person_li
     return warnings
 
 
-def render_precheck(df_unwanted, columns, kisi_sayisi, min_bosluk, person_limits, gun_detaylari=None):
+def render_precheck(df_unwanted, columns, kisi_sayisi, min_bosluk, person_limits, gun_detaylari=None, pairs=(), previous=None):
     """Sorun yoksa hiçbir şey göstermez."""
     warnings = onkontrol_uyarilari(df_unwanted, columns, kisi_sayisi, min_bosluk, person_limits, gun_detaylari)
+    warnings.extend(rule_conflicts(df_unwanted, columns, kisi_sayisi, min_bosluk, person_limits or {},
+                                   gun_detaylari, pairs, previous or {}))
     if warnings:
         st.warning("🔎 Ön kontrol (olası sorunlar; simülasyon çalıştırmadan görünür):\n\n"
-                   + "\n\n".join(f"- {w}" for w in warnings))
+                   + "\n\n".join(f"- {md_kacis(w)}" for w in warnings[:8]))
+        if len(warnings) > 8:
+            with st.expander("Diğer ön kontrol uyarıları"):
+                st.text("\n".join(warnings[8:]))
+    return warnings
 
 
 def paylasim_kontrolleri(bekleyen, eksik_gunler, katsayi_metni):
@@ -150,3 +156,82 @@ def dinlenme_uyarilari(ihlaller):
         f"{'günler' if len(days) > 1 else 'gün'} dinlenme kuralına uymuyor."
         for person, days in ihlaller.items()
     ]
+
+
+def rule_conflicts(blocked, columns, count, gap, limits, details, pairs, previous):
+    """Only report necessary conditions that fail. Never relax a rule."""
+    available = []
+    warnings = []
+    for col in columns:
+        day = _column_day(col)
+        special = details and col in details and _is_special_day(details[col])
+        free = set()
+        for p in blocked.index:
+            cap = limits.get(p, {})
+            if (blocked.at[p, col] or cap.get("max", 999) == 0
+                    or (special and cap.get("max_special", 999) == 0)
+                    or (previous.get(p) is not None and day - previous[p] <= gap)):
+                continue
+            free.add(p)
+        available.append(free)
+        if len(free) < count and (~blocked[col]).sum() >= count:
+            warnings.append(f"{day}. gün için ay geçişi dinlenmesi ve üst sınırlar sonrası "
+                            f"{len(free)}/{count} kişi uygun. Önceki ayı ve kişi limitlerini kontrol edin.")
+        if len(free) == count:
+            for a, b in sorted(pairs):
+                if a in free and b in free:
+                    warnings.append(f"{day}. gün yalnız {count} kişi uygun ama {a} ile {b} yasak ikili. "
+                                    "O gün için başka bir uygun kişi gerekiyor.")
+                    break
+    size = min(gap + 1, len(columns))
+    if size > 1:
+        for i in range(len(columns) - size + 1):
+            window = available[i:i + size]
+            pool = set.union(*window)
+            if min(map(len, window)) >= count and len(pool) < size * count:
+                warnings.append(f"{_column_day(columns[i])}–{_column_day(columns[i+size-1])}. günlerde "
+                                f"{gap} tam gün dinlenme için {size * count} farklı kişi gerekli, "
+                                f"{len(pool)} kişi uygun. Bu aralık için ek personel planlayın.")
+                break
+    for p in blocked.index:
+        minimum = limits.get(p, {}).get("min", 0)
+        if minimum:
+            last = -gap
+            total = 0
+            for col, free in zip(columns, available):
+                day = _column_day(col)
+                if p in free and day - last > gap:
+                    total += 1
+                    last = day
+            total = min(total, limits[p].get("max", 999))
+            if total < minimum:
+                warnings.append(f"{p} için alt sınır {minimum}, uygun günler ve dinlenmeyle en fazla "
+                                f"{total} nöbet mümkün. Kişi limitlerini ve izinleri kontrol edin.")
+    return warnings
+
+
+def monthly_guide(year, month, pending, warnings, assigned, required, errors, published, online):
+    steps = ["1 · Talepler", "2 · Kurallar", "3 · Çizelge", "4 · Yayın"]
+    next_step = 0 if pending else 1 if warnings else 2 if assigned != required or errors else 3
+    with st.expander(f"Aylık hazırlık rehberi · {month:02}/{year} · Önerilen adım {steps[next_step]}"):
+        choice = st.radio("Hazırlık adımı", steps, horizontal=True, index=next_step,
+                          key=f"guide_{year}_{month}_{next_step}", label_visibility="collapsed")
+        if choice == steps[0]:
+            st.write(f"Bu ay {pending} bekleyen talep var." if online else "Talepler çevrimdışı kontrol edilemiyor.")
+            st.caption("Ekip listesini kontrol edin. Talepleri inceleyip Tercihler üzerinden izinleri doğrulayın.")
+        elif choice == steps[1]:
+            if warnings:
+                st.caption(f"{len(warnings)} olası engel var. Ön kontroldeki günleri ve kişi limitlerini inceleyin.")
+            else:
+                st.caption("Ön kontrolde belirgin çakışma yok. Simülasyonla kuralların birlikte sağlandığını kontrol edin.")
+        elif choice == steps[2]:
+            st.write(f"{assigned}/{required} atama")
+            st.caption("Simülasyon ile başlayın." if not assigned else
+                       "Tablo ve görev yerlerini kontrol edin. Eksikler için aşağıdan En az değişiklikle onar aracını seçin.")
+        elif not online:
+            st.warning("Yayın için veritabanı bağlantısı gerekli.")
+        elif errors:
+            st.warning(f"{len(errors)} yayın engeli var. Ayrıntılar için Paylaş bölümünü açın.")
+        else:
+            st.caption("Paylaş bölümünde yayındaki listeyle karşılaştırın, etkilenen kişileri inceleyip yeniden yayınlayın."
+                       if published else "Analiz sekmesinde dağılımı inceleyin. Ardından Paylaş bölümünden listeyi yayınlayın.")

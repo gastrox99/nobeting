@@ -37,7 +37,7 @@ def test_calendar(monkeypatch):
         assert db.set_month_published(owner,y,m,True)
         old = client.get(url)
         assert old.headers["content-type"].startswith("text/calendar")
-        assert "Ece" not in old.text and "Ali" not in old.text and "AYB" in old.text
+        assert "Ece" not in old.text and "Ali" not in old.text and "SUMMARY:Nöbet — AYB" in old.text
         assert old.text.count("BEGIN:VEVENT") == 1
         save(2)
         assert old.text == client.get(url).text

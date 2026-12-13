@@ -304,7 +304,7 @@ def render_planner(frame, context, undo, disabled, **args):
         st.rerun()
 
 
-def show_diff(owner, year, month, current=None, person=None):
+def show_diff(owner, year, month, current=None, person=None, pay_context=None):
     from db import publication_rows, log_unexpected
 
     try:
@@ -321,6 +321,14 @@ def show_diff(owner, year, month, current=None, person=None):
     if not changes:
         st.caption("Nöbet günleri ve görev yerleri aynı.")
     else:
+        if current is not None and person is None:
+            summary = publication_impact(old, new, changes, pay_context)
+            st.markdown(f"**{len(summary)} kişi etkileniyor**")
+            st.dataframe(pd.DataFrame(summary), hide_index=True)
+            if pay_context is not None:
+                st.caption("Tahmini fark iki listeye de güncel ücret ve mesai ayarları uygulanarak hesaplanır. "
+                           "Mesai bilgisi olmayanların farkı boş bırakılır.")
+            st.caption("Gün ve görev yeri değişiklikleri")
         st.dataframe(pd.DataFrame(changes), hide_index=True)
 
 
@@ -381,3 +389,26 @@ def pending_swap(owner, frame, args, undo):
     except Exception as error:
         db.log_unexpected("Becayiş kontrolü", error)
         st.error("Becayiş işlemi tamamlanamadı. Güncel durumu kontrol edin.")
+
+
+def publication_impact(before, after, changes, pay_context=None):
+    """Compare assignments at current rates, including moves with zero net shifts."""
+    from nobet_core import haftalik_ucret_saatleri
+
+    def days(rows, name):
+        return sorted({(parse_schedule_import_date(row.get("Tarih", "")) or {}).get("day", i + 1)
+                       for i, row in enumerate(rows)
+                       if any(p == name for key, p in row.items() if key != "Tarih")})
+
+    result = []
+    for name in sorted({change["Kişi"] for change in changes}):
+        old, new = days(before, name), days(after, name)
+        item = {"Kişi": name, "Önce": len(old), "Sonra": len(new), "Nöbet farkı": len(new) - len(old)}
+        if pay_context is not None:
+            details, hours, rates, holidays = pay_context
+            def amount(shifts):
+                lines = haftalik_ucret_saatleri(details, shifts, hours[name], rates, holidays)[3]
+                return sum(value for _, _, value in lines.values())
+            item["Ücret farkı (TL)"] = round(amount(new) - amount(old), 2) if name in hours else None
+        result.append(item)
+    return result
