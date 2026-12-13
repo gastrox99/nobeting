@@ -3046,6 +3046,11 @@ def _ics_fold(line):
     return "\r\n ".join(out)
 
 
+def shift_title(unit):
+    unit = (unit or "").strip()
+    return f"Nöbet ({unit})" if unit and unit != "-" else "Nöbet"
+
+
 def build_person_ics(person, rows, role_names, yil, ay, gruplar=None):
     """Kişinin nöbetlerini telefon takvimine eklenecek .ics olarak üretir.
 
@@ -3088,7 +3093,7 @@ def build_person_ics(person, rows, role_names, yil, ay, gruplar=None):
             f"DTSTAMP:{stamp}",
             f"DTSTART;VALUE=DATE:{start:%Y%m%d}",
             f"DTEND;VALUE=DATE:{end:%Y%m%d}",
-            f"SUMMARY:{_ics_escape('Nöbet — ' + unit)}",
+            f"SUMMARY:{_ics_escape(shift_title(unit))}",
             f"DESCRIPTION:{_ics_escape(description)}",
             "TRANSP:OPAQUE",
             # Tüm gün etkinliği gece yarısı başlar; -6 saat = önceki gün 18:00.

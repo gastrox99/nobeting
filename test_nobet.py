@@ -1973,8 +1973,8 @@ class TestShareAndCalendar(unittest.TestCase):
         self.assertEqual(lines.count("BEGIN:VEVENT"), 2)
         self.assertIn("DTSTART;VALUE=DATE:20261003", lines)
         self.assertIn("DTEND;VALUE=DATE:20261004", lines)
-        self.assertIn("SUMMARY:Nöbet — AYB", lines)
-        self.assertIn("SUMMARY:Nöbet — GYB", lines)
+        self.assertIn("SUMMARY:Nöbet (AYB)", lines)
+        self.assertIn("SUMMARY:Nöbet (GYB)", lines)
         self.assertIn("DESCRIPTION:Görev yeri: AYB\\nBirlikte: Ayşe (GYB)", lines)
         uids = [l for l in lines if l.startswith("UID:")]
         self.assertEqual(len(set(uids)), 2)
