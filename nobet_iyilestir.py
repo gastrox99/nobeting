@@ -430,7 +430,10 @@ def improve_schedule(current, people, columns, df_unwanted_bool, gun_detaylari, 
     if broken:
         return improved, {**before, "rule_breaking": broken}, {**after, "rule_breaking": 0}
     worse = not respects_priorities(before, after)
-    if worse or weighted_score(after) >= weighted_score(before):
+    # Yalnız ekranda görünmeyen "aya yayılma" ölçüsü iyileşiyorsa liste değişmez; yoksa her
+    # basışta adalet sayıları aynı kalırken onlarca nöbetin yeri oynuyordu.
+    visible_gain = any(after.get(name, 0) < before.get(name, 0) for name in WEIGHTS if name != "spread")
+    if worse or not visible_gain or weighted_score(after) >= weighted_score(before):
         return None, before, before
     return improved, before, after
 

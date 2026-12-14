@@ -622,3 +622,22 @@ def test_hafta_ici_bos_gun_hafta_sonu_sinirliya_hafta_sonu_yuklemez():
     assert before["unfilled"] == 1
     assert improved is not None and after["unfilled"] == 0
     assert _special_count(improved, "K2", cols, gd) == 0
+
+
+def test_yalniz_aya_yayilma_iyilesiyorsa_liste_degismez():
+    # 8 kişi, günde 2: ilk basış görünür ölçüleri düzeltir; sonraki basışlar yalnız
+    # görünmeyen "spread" ölçüsü için onlarca nöbetin yerini oynatıyordu.
+    gd, cols, names = _month(team=8)
+    schedule = pd.DataFrame(False, index=names, columns=cols)
+    for j, c in enumerate(cols):
+        schedule.at[names[(2 * j) % 8], c] = True
+        schedule.at[names[(2 * j + 1) % 8], c] = True
+    unwanted = pd.DataFrame(False, index=names, columns=cols)
+    first, _, _ = improve_schedule(schedule, names, cols, unwanted, gd, 1, 2, time_limit=3)
+    assert first is not None
+    for _ in range(2):
+        again, before, after = improve_schedule(first, names, cols, unwanted, gd, 1, 2, time_limit=3)
+        if again is None:
+            continue
+        assert any(after[k] < before[k] for k in after if k != "spread"), (before, after)
+        first = again
