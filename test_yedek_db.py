@@ -368,9 +368,10 @@ def test_bozuk_uzman_listesi_olan_yedek_reddedilir(owner):
 
 
 def test_surum_etiketi_once_islem_adini_gosterir():
-    from datetime import datetime
+    from datetime import datetime, timezone
+
     from nobet_yedek import _history_label
-    when = datetime(2026, 12, 14, 13, 5, 9)
+    when = datetime(2026, 12, 14, 13, 5, 9, tzinfo=timezone.utc)
     assert _history_label(7, when, "iPhone · Safari · oturum ab12cd · işlem: İyileştir") == \
         "#7 · 14.12.2026 13:05:09 · İyileştir · iPhone · Safari · oturum ab12cd"
     # İşlem adı olmayan eski kayıtlar olduğu gibi görünür.
