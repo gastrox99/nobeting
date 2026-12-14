@@ -222,6 +222,8 @@ def test_dogru_pin_cihazda_hatirlanir_sahte_cerez_acmaz(shared):
             _wait_idle(page)
             expect(page.get_by_text("🔒 Ücretim ve yıllık özetim")).to_have_count(0)
             expect(page.get_by_text("📆")).to_have_count(1)
+            expect(page.get_by_text("Takvim aboneliği", exact=True)).to_be_visible()
+            expect(page.get_by_text("Takvim aboneliği ve becayiş için", exact=False)).to_have_count(0)
             # Çerezi bozuk bir değerle değiştirmek ücreti açmaz.
             for cookie in page.context.cookies():
                 if cookie["name"].startswith("nobet_pin_"):
@@ -420,6 +422,7 @@ def test_takvim_aboneligi_ve_iptal(shared):
             _choose(page, "Ücret Ali", all_rows=False)
             expect(page.get_by_text("Takvim aboneliği", exact=True)).to_have_count(0)
             _enter_pin(page, "2468")
+            expect(page.get_by_text("📅 Bu ayı indir (.ics) · Tek seferlik", exact=True)).to_be_visible()
             page.get_by_text("Takvim aboneliği", exact=True).click()
             page.get_by_text("Varsa eski abonelik bağlantım kapatılsın").click()
             page.get_by_role("button", name="Yeni abonelik bağlantısı oluştur").click()
