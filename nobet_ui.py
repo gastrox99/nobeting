@@ -2286,6 +2286,9 @@ elif (
         st.session_state.last_saved_fingerprint = _persist_fp
         st.session_state.last_saved_core_fingerprint = _core_fp
         update_persistence_feedback(st.session_state, True)
+        if st.session_state.get("swap_take_pending"):
+            from nobet_planlama import finish_pending_swap
+            finish_pending_swap(st.session_state, current_owner, (yil, ay), st.session_state.schedule_bool)
         # Yedek bölümü bu çalışmada eski dosyayla çizildi; yeniden çiz.
         if st.session_state.pop("backup_bytes", None) is not None:
             st.rerun()
