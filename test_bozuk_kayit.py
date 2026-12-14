@@ -284,7 +284,10 @@ def test_uygulama_onaylaninca_bozuk_alan_bos_kabul_edilip_bilinen_surumle_yazili
     at, patches = _app(_corrupt_month_loader(_october_columns()), save, team="Ali, Ayşe")
     try:
         at.run()
-        # Tercih modu (varsayılan): kayıt normalde mod değişene kadar ertelenir;
+        # Ayda nöbet olduğu için açılış Nöbet Ata modunda (UX-8); tercih moduna geçilir.
+        assert at.session_state["edit_mode"] == "atama"
+        at.radio(key="mode_radio").set_value("🎨 Tercih Belirle").run()
+        # Tercih modu: kayıt normalde mod değişene kadar ertelenir;
         # onaydan sonra ertelenmemeli, bu arada girilen tercih de yazılmalı.
         assert at.session_state["edit_mode"] == "tercih"
         column = _set_preference(at)
