@@ -58,7 +58,7 @@ def test_siradaki_nobet_yer_adi_yazar():
     assert "AYB 2" not in next_shift_text(sonuc, date(2026, 10, 1))
 
 
-def _takvim_ac(yer_metni):
+def _takvim_ac(yer_metni, kisi=None):
     """Uygulamayı 9 kişiyle açar, her güne 4 nöbetçi koyar; (düğme adları, sayfa metni) döner."""
     import re
     from pathlib import Path
@@ -78,6 +78,8 @@ def _takvim_ac(yer_metni):
         at = AppTest.from_file(str(Path(__file__).with_name("nobet.py")), default_timeout=180)
         at.session_state["isimler_text"] = ", ".join(f"A{i}" for i in range(1, 10))
         at.session_state["role_names_text"] = yer_metni
+        if kisi:
+            at.session_state["kisi_sayisi_val"] = kisi
         at.session_state["storage_init"] = {}
         at.session_state["yil_val"], at.session_state["ay_val"] = 2026, 10
         at.run()
@@ -103,6 +105,14 @@ def test_takvim_iki_yerde_yuva_numarasi_yok_degistir_duymesi_var():
 def test_takvim_tek_yerde_etiket_ve_degistir_duymesi_yok():
     dugmeler, metin, sizan = _takvim_ac("AYB:4")
     assert sizan == [] and "AYB" not in metin
+    assert "🔄" not in dugmeler
+
+
+def test_tek_yer_adi_ve_kisi_sayisi_tek_yer_gibi_gorunur():
+    # "AYB" yazıp günde 4 kişi seçmek "AYB:4" ile aynı olmalı ("Görev1" gibi yerler çıkmamalı).
+    dugmeler, metin, sizan = _takvim_ac("AYB", kisi=4)
+    import re
+    assert sizan == [] and "AYB" not in metin and not re.search(r"Görev\d", metin)
     assert "🔄" not in dugmeler
 
 

@@ -1219,6 +1219,17 @@ def normalize_role_places(text):
     return {"names": names, "groups": groups, "total": len(names), "notes": notes}
 
 
+def single_place_with_count(text, count):
+    """Tek görev yeri ("AYB") ve günde birden çok kişi seçildiyse onu "AYB:count" sayar.
+
+    Yoksa "AYB, Görev1, Görev2" gibi anlamsız yerler çıkıyordu. Diğer yazımlarda None döner.
+    """
+    raw = [part.strip() for part in (text or "").split(",") if part.strip()]
+    if ":" in (text or "") or len(raw) != 1 or count < 2:
+        return None
+    return normalize_role_places(f"{raw[0]}:{count}")
+
+
 def place_of_role(role, groups):
     """Yuvanın ("AYB 2") görev yerini ("AYB") verir; yuvası olmayan ad aynen döner."""
     for place, slots in groups or []:

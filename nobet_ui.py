@@ -114,6 +114,7 @@ for _attempt in range(2):
             apply_app_settings,
             normalize_role_names,
             normalize_role_places,
+            single_place_with_count,
             collapse_place_columns,
             detect_renames,
             align_rows_to_roles,
@@ -903,7 +904,7 @@ with (_settings_panel.container(key="ayarlar-icerik") if settings_expanded else 
         st.session_state.role_names_text = role_names_input
 
         # Aynı ad iki kez ya da "Tarih" yazılırsa kişiler listeden kayboluyordu.
-        _yerler = normalize_role_places(role_names_input)
+        _yerler = normalize_role_places(role_names_input) or single_place_with_count(role_names_input, kişi_sayısı)
         if _yerler:
             role_names = _yerler["names"]
             if settings_expanded and _yerler["notes"]:
