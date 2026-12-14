@@ -182,6 +182,9 @@ def test_ucret_pin_olmadan_ve_yanlis_pinle_acilmaz(shared):
         try:
             # PIN'i hiç tanımlanmamış kişi: ücret ve yıl özeti yok, nöbet listesi var.
             _choose(page, "Bugün Ali", all_rows=False)
+            page.get_by_text("Takvim aboneliği", exact=True).click()
+            page.get_by_role("button", name="Yeni abonelik bağlantısı oluştur").click()
+            page.locator("code").filter(has_text="/takvim/").first.wait_for()
             page.get_by_text("🔒 Ücretim ve yıllık özetim").click()
             expect(page.get_by_text("liste sahibinden PIN isteyin")).to_be_visible()
             expect(page.get_by_text("💰 Tahmini nöbet ücretim")).to_have_count(0)
@@ -420,11 +423,10 @@ def test_takvim_aboneligi_ve_iptal(shared):
         browser, page = _open(p, f"{url}/?paylas={data['permanent']}")
         try:
             _choose(page, "Ücret Ali", all_rows=False)
-            expect(page.get_by_text("Takvim aboneliği", exact=True)).to_have_count(0)
-            _enter_pin(page, "2468")
+            expect(page.get_by_text("Takvim aboneliği", exact=True)).to_be_visible()
             expect(page.get_by_text("📅 Bu ayı indir (.ics) · Tek seferlik", exact=True)).to_be_visible()
             page.get_by_text("Takvim aboneliği", exact=True).click()
-            page.get_by_text("Varsa eski abonelik bağlantım kapatılsın").click()
+            expect(page.get_by_text("Aboneliklerimi yönet", exact=True)).to_have_count(0)
             page.get_by_role("button", name="Yeni abonelik bağlantısı oluştur").click()
             link = page.locator("code").filter(has_text="/takvim/").first
             _wait_idle(page)
@@ -436,6 +438,8 @@ def test_takvim_aboneligi_ve_iptal(shared):
             assert response.status == 200
             assert response.text().count("BEGIN:VEVENT") == 12
             assert "Ücret Veli" not in response.text()
+            _enter_pin(page, "2468")
+            page.get_by_text("Aboneliklerimi yönet", exact=True).click()
             page.get_by_role("button", name="Abonelik bağlantısını iptal et").click()
             page.get_by_text("Bağlantı kapatıldı.", exact=False).wait_for()
             assert anonymous.get(feed).status == 404

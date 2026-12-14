@@ -173,7 +173,7 @@ def _ucret_kilidi_acik(_owner, _person, _digest):
     _yer = st.empty()
     with _yer.expander("🔒 Ücretim ve yıllık özetim", expanded=False):
         if not _digest:
-            st.info("Ücret, yıllık özet ve takvim aboneliği için liste sahibinden PIN isteyin.")
+            st.info("Ücret ve yıllık özet için liste sahibinden PIN isteyin.")
             return False
         _siniri, _anahtar = _pin_siniri(), (_owner, _person)
         _bekle = _siniri.kalan(_anahtar, time.time())
@@ -210,53 +210,68 @@ def _ucret_kilidi_acik(_owner, _person, _digest):
     return True
 
 
-def render_subscription(owner, person, digest):
-    """PIN açıldıktan sonra kişisel bağlantı yönetimi, ücret bölümünden bağımsız görünür."""
+def render_subscription(owner, person, share):
+    """Kalıcı ekip bağlantısından, ücret kilidinden bağımsız abonelik."""
     import nobet_abonelik as feed
     from nobet_disa_aktar import app_base_url
-    if not digest or not st.toggle("Takvim aboneliği", key="subscription_" + person):
+    if not st.toggle("Takvim aboneliği", key="subscription_" + person):
         return
-    st.caption("Önceki, mevcut ve sonraki ayın yayımlanan nöbetleri gösterilir. "
-               "Yenileme sıklığını takvim uygulaman belirler. Acil değişikliklerde ekip listesini kontrol et.")
-    st.warning("Bağlantıyı bilen herkes nöbet günlerini ve görev yerlerini görür. "
+    st.caption("Önceki, mevcut ve sonraki ayın yayımlanan nöbetleri otomatik güncellenir. "
+               "Yenileme sıklığını takvim uygulaman belirler. Her cihaz için ayrı bağlantı oluşturabilirsin.")
+    st.warning("Bağlantıyı bilen herkes seçilen kişinin nöbet günlerini ve görev yerlerini görebilir. "
                "PIN veya ekip bağlantısı değişirse yeniden abone ol.")
     with st.form("feed_" + person):
-        confirm = st.checkbox("Varsa eski abonelik bağlantım kapatılsın")
         create = st.form_submit_button("Yeni abonelik bağlantısı oluştur")
-        revoke = st.form_submit_button("Abonelik bağlantısını iptal et")
-    if not (create or revoke):
-        return
-    if not confirm:
-        st.info("İşlem için eski bağlantının kapatılmasını onayla.")
+    if not create:
         return
     base = app_base_url()
-    if create and not base.startswith(("https://", "http://localhost:", "http://127.0.0.1:")):
+    if not base.startswith(("https://", "http://localhost:", "http://127.0.0.1:")):
         st.error("Güvenli uygulama adresi alınamadı.")
         return
-    if create:
-        # Cloud yenilemesinde sunucu ve arayüz modülün farklı kopyalarını
-        # kullanabilir. Sabit Cloud adresinde çalışan örnek rota belirleyici.
-        if not feed.active and base.rstrip("/") not in (feed.CLOUD, feed.CLOUD + "/~/+"):
-            st.error("Bu sunucuda abonelik etkin değil. Mevcut bağlantın değiştirilmedi.")
-            return
-        base = feed.subscription_base(base)
-        if not base:
-            st.error("Takvim adresi şu an doğrulanamadı. Mevcut bağlantın değiştirilmedi. "
-                     "Daha sonra tekrar dene veya takvim dosyasını indir.")
-            return
+    if not feed.active and base.rstrip("/") not in (feed.CLOUD, feed.CLOUD + "/~/+"):
+        st.error("Bu sunucuda abonelik etkin değil.")
+        return
+    base = feed.subscription_base(base)
+    if not base:
+        st.error("Takvim adresi şu an doğrulanamadı. Daha sonra tekrar dene veya takvim dosyasını indir.")
+        return
     try:
-        result = feed.change_feed(owner, person, digest, revoke=revoke)
+        result = feed.create_feed(owner, person, share)
     except Exception:
         st.error("Abonelik işlemi tamamlanamadı.")
         return
     if not result:
-        st.warning("Güncel ekip bağlantısı ve PIN ile tekrar giriş yap.")
-    elif revoke:
-        st.success("Bağlantı kapatıldı. Eski kayıtları kaldırmak için cihazdan da aboneliği sil.")
-    else:
-        st.caption("Bu adres yalnız şimdi gösterilir. Takvim uygulamanda abonelik adresi olarak ekle. "
-                   "Aynı nöbetleri ayrıca dosyadan aktarırsan çift görünebilir.")
-        st.code(f"{base}/takvim/{result}.ics", language=None)
+        st.warning("Güncel ekip bağlantısından adını tekrar seç.")
+        return
+    token, number = result
+    st.caption(f"Abonelik #{number} · Bu adres yalnız şimdi gösterilir. Takvim uygulamanda abonelik "
+               "adresi olarak ekle. Aynı nöbetleri dosyadan da aktarırsan çift görünebilir.")
+    st.code(f"{base}/takvim/{token}.ics", language=None)
+
+
+def _manage_subscriptions(owner, person, digest):
+    import nobet_abonelik as feed
+    if not st.toggle("Aboneliklerimi yönet", key="manage_" + person):
+        return
+    try:
+        numbers = feed.manage_feeds(owner, person, digest)
+        if numbers is None:
+            st.warning("Güncel PIN ile tekrar giriş yap.")
+            return
+        if not numbers:
+            st.caption("Etkin abonelik yok.")
+            return
+        panel = st.empty()
+        with panel.form("revoke_" + person):
+            number = st.selectbox("Kapatılacak abonelik", numbers, format_func=lambda n: f"Abonelik #{n}")
+            revoke = st.form_submit_button("Abonelik bağlantısını iptal et")
+        if revoke:
+            if feed.manage_feeds(owner, person, digest, number):
+                panel.success("Bağlantı kapatıldı. Eski kayıtları kaldırmak için cihazdan da aboneliği sil.")
+            else:
+                st.warning("Bağlantı kapatılamadı. Sayfayı yenile.")
+    except Exception:
+        st.error("Abonelik işlemi tamamlanamadı.")
 
 
 def _cihazda_kilitle(_person):
@@ -319,7 +334,8 @@ def render_shared_view(token, db_ready):
     with _tab_request:
         _render_request_form(_owner, _person)
     with _tab_list:
-        _render_list(_owner, _year, _month, _person, _pin_ozeti_of(_owner, _person))
+        _render_list(_owner, _year, _month, _person, _pin_ozeti_of(_owner, _person),
+                     token if (_year, _month) == (0, 0) else None)
     # Sekmelerden sonra yazılır: üstte geçici bir öğe sekmeleri ilk sekmeye döndürürdü.
     if _person and _person != st.session_state.paylasim_ad_kayitli:
         st.session_state.paylasim_ad_kayitli = _person
@@ -339,7 +355,7 @@ def _team_of(_owner):
     ))
 
 
-def _render_list(_owner, _year, _month, _person, _pin_digest=None):
+def _render_list(_owner, _year, _month, _person, _pin_digest=None, _share=None):
     _months = _cached_shared_months(_owner)
     # Yalnız liste sahibinin yayınladığı aylar görünür (liste hazırlanırken yarım nöbetler gizli kalır).
     _updated = {(_y, _m): _t for _y, _m, _t, _pub in _months if _pub}
@@ -468,20 +484,20 @@ def _render_list(_owner, _year, _month, _person, _pin_digest=None):
             f"nobet_{_year}_{_month:02d}.ics", "text/calendar",
             on_click="ignore", width="stretch",
         )
+    if _person and _share:
+        render_subscription(_owner, _person, _share)
     _calendar_hint = st.empty()
     if _person and _ucret_kilidi_acik(_owner, _person, _pin_digest):
-        if _pin_digest:
-            render_subscription(_owner, _person, _pin_digest)
+        if _pin_digest and _share:
+            _manage_subscriptions(_owner, _person, _pin_digest)
         if _stamp and _pin_digest:
             _swap_reply(_owner, _year, _month, _stamp, _person, _pin_digest)
         _render_pay(_owner, _year, _month, _person, _rows, _roles)
         _render_my_year(_owner, _person, tuple(sorted(_updated)))
         _cihazda_kilitle(_person)
-    elif _person and _pin_digest:
-        _calendar_hint.caption("Takvim aboneliği ve becayiş için Ücretim ve yıllık özetim bölümünü aç. "
-                               "Ücret PIN’ini girip Aç’a bas.")
-    elif _person:
-        _calendar_hint.caption("Takvim aboneliği için liste sahibinden ücret PIN’i iste.")
+    elif _person and _share:
+        _calendar_hint.caption("Abonelik oluşturmak için PIN gerekmez. İptal ve becayiş için "
+                               "Ücretim ve yıllık özetim bölümünü ücret PIN’inle aç.")
     st.caption("Son yayımlanan liste gösteriliyor.")
 
 

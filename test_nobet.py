@@ -2383,12 +2383,12 @@ class TestStaleModuleRecovery(unittest.TestCase):
         source = _app_source("nobet_ui.py")
         listed = re.search(r"_FRESH_MODULES = \((.*?)\)", source, flags=re.S).group(1)
         # nobet_iyilestir eskiyken İyileştir "ortools yüklü değil" diyordu.
-        self.assertEqual(re.findall(r'"(\w+)"', listed), ["nobet_kalicilik", "db", "nobet_gunler", "nobet_ucret", "nobet_kurallar", "nobet_dengeleme", "nobet_gecmis", "nobet_algoritma", "nobet_core", "nobet_adalet", "nobet_iyilestir"])
+        self.assertEqual(re.findall(r'"(\w+)"', listed), ["nobet_kalicilik", "db", "nobet_gunler", "nobet_ucret", "nobet_kurallar", "nobet_dengeleme", "nobet_gecmis", "nobet_algoritma", "nobet_core", "nobet_adalet", "nobet_iyilestir", "nobet_abonelik"])
         self.assertLess(source.index("\n_fresh_modules()\n"), source.index("for _attempt in range(2):"))
         # Tazeleme kilit altında nobet_tazele.py'de; davranışı test_tazele.py dener.
         self.assertIn("fresh_modules(_FRESH_MODULES, force=force)", source)
         for name in ("db.py", "nobet_kalicilik.py", "nobet_gunler.py", "nobet_ucret.py", "nobet_algoritma.py", "nobet_core.py",
-                     "nobet_kurallar.py", "nobet_gecmis.py", "nobet_dengeleme.py", "nobet_adalet.py", "nobet_iyilestir.py"):
+                     "nobet_kurallar.py", "nobet_gecmis.py", "nobet_dengeleme.py", "nobet_adalet.py", "nobet_iyilestir.py", "nobet_abonelik.py"):
             self.assertTrue(_app_source(name).rstrip().endswith(
                 "_nobet_loaded_stamp = os.stat(__file__).st_mtime_ns"), name)
 
@@ -2451,7 +2451,7 @@ class TestStaleModuleRecovery(unittest.TestCase):
             path.stem for path in Path(__file__).parent.glob("*.py")
             if not path.name.startswith(("test_", "conftest"))
         }
-        self.assertEqual(local - listed, {"nobet", "nobet_ui", "nobet_abonelik", "nobet_tazele"})
+        self.assertEqual(local - listed, {"nobet", "nobet_ui", "nobet_tazele"})
 
     def test_tum_arayuz_dosyalari_yeniden_okunur(self):
         source = _app_source("nobet_ui.py")

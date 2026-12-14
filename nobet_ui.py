@@ -38,7 +38,7 @@ _UI_MODULES = (
 
 # Sıra önemli: db ve nobet_core, nobet_kalicilik'ten; nobet_core, nobet_gunler/nobet_ucret/nobet_algoritma'dan;
 # nobet_iyilestir nobet_core'dan isim alır.
-_FRESH_MODULES = ("nobet_kalicilik", "db", "nobet_gunler", "nobet_ucret", "nobet_kurallar", "nobet_dengeleme", "nobet_gecmis", "nobet_algoritma", "nobet_core", "nobet_adalet", "nobet_iyilestir")
+_FRESH_MODULES = ("nobet_kalicilik", "db", "nobet_gunler", "nobet_ucret", "nobet_kurallar", "nobet_dengeleme", "nobet_gecmis", "nobet_algoritma", "nobet_core", "nobet_adalet", "nobet_iyilestir", "nobet_abonelik")
 
 
 def _fresh_modules(force=False):

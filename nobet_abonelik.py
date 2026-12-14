@@ -1,6 +1,7 @@
 """Yalnız yayımlanan aylardan kişisel takvim üretir."""
 import hashlib
 import json
+import os
 import re
 import secrets
 from datetime import date, timedelta
@@ -12,7 +13,7 @@ import db
 from nobet_core import (_ics_escape, _ics_fold, _row_day_and_weekday, now_tr, resolve_alias,
                         infer_place_groups, place_of_role, shift_title)
 
-active = False
+active = globals().get("active", False)
 
 
 def _hash(value):
@@ -21,11 +22,26 @@ def _hash(value):
 
 def _identity(settings, person):
     team = [p.strip() for p in (settings.get("team") or "").split(",")]
-    return (settings.get("share_pins") or {}).get(person) if person in team else None
+    if not person or person not in team:
+        return None
+    return (settings.get("share_pins") or {}).get(person) or ""
 
 
-def change_feed(owner, person, digest, revoke=False):
-    """Bağlantının yalnızca özeti saklanır. PIN ve ekip bağlantısı değişirse geçersizleşir."""
+def create_feed(owner, person, share):
+    """Kalıcı ekip bağlantısıyla yeni bir abonelik aç. Mevcutları değiştirme."""
+    if not share:
+        return None
+    return _feeds(owner, person, share=share)
+
+
+def manage_feeds(owner, person, digest, revoke_id=None):
+    """PIN doğrulanmış oturumda yalnızca geçerli bağlantı numaralarını yönet."""
+    if not digest:
+        return None
+    return _feeds(owner, person, digest=digest, revoke_id=revoke_id)
+
+
+def _feeds(owner, person, *, share=None, digest=None, revoke_id=None):
     conn = db._connect()
     try:
         with conn, conn.cursor() as cur:
@@ -33,17 +49,28 @@ def change_feed(owner, person, digest, revoke=False):
                            WHERE a.key=%s AND s.owner=%s AND s.year=0 AND s.month=0 FOR SHARE""",
                         (db.settings_key(owner), owner))
             row = cur.fetchone()
-            if not row or not digest or _identity(json.loads(row[0]), person) != digest:
+            if not row:
                 return None
-            if revoke:
-                cur.execute("DELETE FROM calendar_feeds WHERE owner=%s AND person=%s", (owner, person))
-                return True
-            token = secrets.token_urlsafe(32)
-            cur.execute("""INSERT INTO calendar_feeds(owner,person,token_hash,binding)
-                           VALUES (%s,%s,%s,%s) ON CONFLICT(owner,person) DO UPDATE
-                           SET token_hash=excluded.token_hash, binding=excluded.binding""",
-                        (owner, person, _hash(token), _hash(row[1] + ":" + digest)))
-            return token
+            pin = _identity(json.loads(row[0]), person)
+            if pin is None:
+                return None
+            binding = _hash(row[1] + ":" + pin)
+            if share and share == row[1]:
+                token = secrets.token_urlsafe(32)
+                cur.execute("""INSERT INTO calendar_feeds(owner,person,token_hash,binding)
+                               VALUES (%s,%s,%s,%s) RETURNING id""",
+                            (owner, person, _hash(token), binding))
+                return token, cur.fetchone()[0]
+            if not digest or pin != digest:
+                return None
+            args = (owner, person, binding)
+            if revoke_id is not None:
+                cur.execute("""DELETE FROM calendar_feeds WHERE owner=%s AND person=%s
+                               AND binding=%s AND id=%s""", (*args, revoke_id))
+                return cur.rowcount == 1
+            cur.execute("""SELECT id FROM calendar_feeds WHERE owner=%s AND person=%s
+                           AND binding=%s ORDER BY id DESC""", args)
+            return [r[0] for r in cur.fetchall()]
     finally:
         conn.close()
 
@@ -66,7 +93,7 @@ def _calendar(token):
     person, binding, share, raw = records[0][:4]
     settings = json.loads(raw)
     pin = _identity(settings, person)
-    if not pin or binding != _hash(share + ":" + pin):
+    if pin is None or binding != _hash(share + ":" + pin):
         return None
     team = [p.strip() for p in settings["team"].split(",")]
 
@@ -137,3 +164,5 @@ def calendar_response(request):
 
 
 routes = [Route("/takvim/{token}.ics", calendar_response, methods=["GET"])]
+
+_nobet_loaded_stamp = os.stat(__file__).st_mtime_ns
