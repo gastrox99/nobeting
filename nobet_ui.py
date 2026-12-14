@@ -1957,6 +1957,8 @@ if st.session_state.pop("run_improve", False):
 _improve_notice = st.session_state.pop("improve_notice", None)
 if _improve_notice:
     _kind, _lines = _improve_notice
+    # Sonuç mesajı telefonda ekranın altında kalıyordu; kısa bildirim üstte görünür.
+    st.toast("✨ Liste iyileştirildi. Ayrıntı tablonun altında." if _kind == "success" else _lines[0])
     if _kind == "success":
         st.success(
             "✨ Liste iyileştirildi: " + ", ".join(_lines) + ". Beğenmezseniz ↩️ Geri ile dönebilirsiniz."
