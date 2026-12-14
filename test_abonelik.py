@@ -62,8 +62,8 @@ def test_calendar(monkeypatch):
         assert feed.manage_feeds(owner,"Ali","abc",second)
         assert client.get(new).status_code == 404
         assert client.get(url).status_code == 200
-        settings("def")
-        assert client.get(url).status_code == 404
+        settings("def")                       # PIN değişse de abonelik sürer (kullanıcı kararı, 14 Ara)
+        assert client.get(url).status_code == 200
         newest, _ = link()
         db.delete_all_share_links(owner)
         assert client.get(newest).status_code == 404
@@ -131,3 +131,51 @@ render_subscription("test", "Ada", "digest")
     monkeypatch.setattr(feed, "subscription_base", lambda base: None)
     app.button[0].click().run()
     assert len(calls) == 1 and app.error
+
+
+@pytest.mark.skipif(not os.getenv("TEST_DATABASE_URL"), reason="PostgreSQL gerekli")
+def test_pin_ve_ad_degisince_abonelik_kopmaz(monkeypatch):
+    # İnceleme R3 (INC-3): PIN verilince/değişince ya da ad düzeltilince adres 404 dönüyordu.
+    monkeypatch.setenv("DATABASE_URL", os.environ["TEST_DATABASE_URL"])
+    assert db.init_db()
+    owner = uuid.uuid4().hex
+    y, m = now_tr().year, now_tr().month
+    team = ["Ali", "Ece"]
+    f = pd.DataFrame([[True, False], [False, True]], index=team, columns=["1 Pzt", "2 Sal"])
+    assert db.save_schedule(f"Otomatik_{y}_{m:02d}", y, m, team, f,
+                            rows_liste=[{"Tarih": f"01.{m:02}.{y}", "AYB": "Ali"}],
+                            owner=owner, expected_version=db.FORCE)
+    assert db.set_month_published(owner, y, m, True)
+
+    def settings(**values):
+        assert db.save_app_settings({"team": "Ali, Ece", **values}, owner, expected_version=db.FORCE)
+
+    settings()                                    # Ali'nin henüz PIN'i yok
+    share = db.create_share_link(owner, 0, 0)
+    old_token, _ = feed.create_feed(owner, "Ali", share)
+    settings(share_pins={"Ali": "pin1"})
+    new_token, number = feed.create_feed(owner, "Ali", share)
+    for token in (old_token, new_token):
+        settings(share_pins={"Ali": "pin1"})
+        assert "BEGIN:VEVENT" in feed._calendar(token)
+        settings(share_pins={"Ali": "pin2"})       # yönetici PIN'i değiştirdi
+        assert "BEGIN:VEVENT" in feed._calendar(token)
+    assert number in feed.manage_feeds(owner, "Ali", "pin2")
+    assert feed.manage_feeds(owner, "Ali", "pin2", number)   # iptal yine PIN'le
+    assert feed._calendar(new_token) is None
+    # Ad düzeltmesi: eski ad yeni ada bağlanır.
+    assert db.save_app_settings({"team": "Ali Veli, Ece", "share_pins": {"Ali Veli": "pin2"},
+                                 "name_aliases": {"Ali": "Ali Veli"}}, owner, expected_version=db.FORCE)
+    assert "BEGIN:VEVENT" in feed._calendar(old_token)
+    assert old_token and feed.manage_feeds(owner, "Ali Veli", "pin2")
+    # Ekip bağlantısı yenilenince eski adres boş kalmaz, yenileme notu gösterir.
+    db.create_share_link(owner, 0, 0)
+    stale = (feed._calendar(old_token) or "").replace("\r\n ", "")
+    assert "yenileyin" in stale and stale.count("BEGIN:VEVENT") == 1
+
+
+def test_takvim_rotasi_modul_yenilenince_guncel_kodu_calistirir(monkeypatch):
+    # İnceleme R3 (MIM-1): st.App rota listesini açılışta bir kez alır.
+    route = feed.routes[0]
+    monkeypatch.setattr(feed, "calendar_response", lambda request: "yeni")
+    assert route.endpoint(None) == "yeni"
