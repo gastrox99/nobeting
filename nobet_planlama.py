@@ -72,7 +72,11 @@ def solve(
     history=None,
     together=(),
     allowed=None,
+    scope=None,
 ):
+    """``scope``: (kişiler, günler, kabul edilen hücreler). Verilirse kurallar yalnız bu
+    kişiler ve günler için denetlenir; kabul edilen (taslakta zaten var olan) nöbetlerin
+    yönetici onaylı kural aşımları sorun sayılmaz. Becayiş denetimi içindir."""
     from ortools.sat.python import cp_model
 
     model = cp_model.CpModel()
@@ -81,8 +85,11 @@ def solve(
     special = [c for c in cols if details[c]["weekend"] or details[c]["holiday"]]
     soft = []
     near, changes, prefs, totals, weekends, splits = [], [], [], [], [], []
+    scope_people, scope_cols, accepted = scope or (people, cols, ())
     for c in cols:
         day = details[c]["day_num"]
+        if c not in scope_cols:
+            continue
         if sum(not blocked.at[p, c] and day - previous.get(p, -99) > gap for p in people) < count:
             return None, f"{day}. gün için yeterli kişi yok. İzinleri ve komşu ay nöbetlerini kontrol edin."
         model.add(sum(x[p, c] for p in people) == count)
@@ -98,6 +105,10 @@ def solve(
         for place, slots in groups:
             model.add(sum(x[p, c] for p in people if fixed.get(p) == place) <= len(slots))
     for p in people:
+        if p not in scope_people:
+            for c in cols:
+                model.add(x[p, c] == int(frame.at[p, c]))
+            continue
         lim = limits.get(p, {})
         soft.extend(add_work_constraints(model, x, p, details, lim, previous.get(p)))
         total = sum(x[p, c] for c in cols)
@@ -113,16 +124,17 @@ def solve(
             v = x[p, c]
             old = int(frame.at[p, c])
             if (p, c) in locks or date(*period, day) <= today:
-                if old and blocked.at[p, c]:
+                if old and blocked.at[p, c] and (p, c) not in accepted:
                     return (
                         None,
                         f"{p} · {c} değiştirilemeyen bir nöbet. Kilit ve uygunluk durumunu kontrol edin.",
                     )
                 model.add(v == old)
-            if blocked.at[p, c] or day - previous.get(p, -99) <= gap:
+            if (p, c) not in accepted and (blocked.at[p, c] or day - previous.get(p, -99) <= gap):
                 model.add(v == 0)
             for d in cols[i + 1 : i + gap + 1]:
-                model.add(v + x[p, d] <= 1)
+                if (p, c) not in accepted or (p, d) not in accepted:
+                    model.add(v + x[p, d] <= 1)
             if i + gap + 1 < len(cols):
                 close = model.new_bool_var("")
                 model.add(close >= v + x[p, cols[i + gap + 1]] - 1)
@@ -361,7 +373,11 @@ def checked_swap(frame, cells, args):
     for p, c in changed:
         candidate.at[p, c] = not frame.at[p, c]
     frozen = {(p, c) for p in frame.index for c in frame}
-    result, _ = solve(candidate, "Onar", **{**args, "locks": frozen})
+    # Yalnız takasa giren iki kişi ve iki gün denetlenir; taslakta zaten olan
+    # (yöneticinin bilerek kural aştığı olabilecek) nöbetler kabul edilir.
+    accepted = {(p, c) for p in (a, b) for c in frame if frame.at[p, c] and candidate.at[p, c]}
+    result, _ = solve(candidate, "Onar", **{**args, "locks": frozen},
+                      scope=({a, b}, {x, y}, accepted))
     return result
 
 
@@ -390,18 +406,45 @@ def pending_swap(owner, frame, args, undo):
             candidate = checked_swap(frame, cells, args)
             if candidate is None:
                 st.warning("Güncel kurallar veya taslak bu takasa uygun değil. Teklif uygulanmadı.")
-            elif db.swap_action(*key, "take", oid):
+            else:
+                # Teklif, taslak kaydedildikten sonra kapanır (finish_pending_swap):
+                # önce kapatılırsa kayıt olmadığında takas hiçbir yerde kalmıyordu.
                 undo()
                 st.session_state.schedule_bool = candidate.copy()
                 st.session_state.should_regenerate_assignments = False
                 st.session_state.pop("plans", None)
-                st.session_state.swap_applied = key
+                st.session_state.swap_take_pending = (key, oid, cells)
                 st.rerun()
-            else:
-                st.warning("Teklif, tarih veya PIN değişti. Taslak korunuyor.")
     except Exception as error:
         db.log_unexpected("Becayiş kontrolü", error)
         st.error("Becayiş işlemi tamamlanamadı. Güncel durumu kontrol edin.")
+
+
+def finish_pending_swap(state, owner, period, schedule):
+    """Taslak kaydedildikten sonra çağrılır: uygulanan becayiş teklifini kapatır.
+
+    Kaydedilen taslak o ayın ve takasın hâlini taşımıyorsa (ay değişti, Geri alındı)
+    teklif açık kalır."""
+    pending = state.pop("swap_take_pending", None)
+    if not pending:
+        return
+    import db
+    key, oid, ((a, x), (b, y)) = pending
+    if key != (owner, *period) or not all(
+        p in schedule.index and c in schedule and schedule.at[p, c] == value
+        for p, c, value in ((a, y, True), (b, x, True), (a, x, False), (b, y, False))
+    ):
+        return
+    try:
+        taken = db.swap_action(*key, "take", oid)
+    except Exception as error:
+        db.log_unexpected("Becayiş teklifini kapatma", error)
+        taken = None
+    if taken:
+        state.swap_applied = key
+    else:
+        st.warning("Becayiş taslağa işlendi, ancak teklif bu arada değişmiş ya da kapatılmış. "
+                   "Takası istemiyorsanız Geri ile alın.")
 
 
 def publication_impact(before, after, changes, pay_context=None):
