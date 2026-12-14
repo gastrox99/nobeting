@@ -256,12 +256,15 @@ def rule_conflicts(blocked, columns, count, gap, limits, details, pairs, previou
 def monthly_guide(year, month, pending, warnings, assigned, required, errors, published, online):
     steps = ["1 · Talepler", "2 · Kurallar", "3 · Çizelge", "4 · Yayın"]
     next_step = 0 if pending else 1 if warnings else 2 if assigned != required or errors else 3
-    with st.expander(f"Aylık hazırlık rehberi · {month:02}/{year} · Önerilen adım {steps[next_step]}"):
+    # Yayında ve bekleyen iş yoksa "tamam" der; eskiden her ay "yeniden yayınlayın" diyordu.
+    status = "✓ Yayında" if published and next_step == 3 else f"Sıradaki: {steps[next_step].split(' · ')[1]}"
+    with st.expander(f"Hazırlık · {month:02}/{year} · {status}"):
         choice = st.radio("Hazırlık adımı", steps, horizontal=True, index=next_step,
                           key=f"guide_{year}_{month}_{next_step}", label_visibility="collapsed")
         if choice == steps[0]:
             st.write(f"Bu ay {pending} bekleyen talep var." if online else "Talepler çevrimdışı kontrol edilemiyor.")
-            st.caption("Ekip listesini kontrol edin. Talepleri inceleyip Tercihler üzerinden izinleri doğrulayın.")
+            st.caption("Ekip listesini kontrol edin. Talepleri sayfanın üstündeki 📥 Ekip talepleri bölümünden "
+                       "onaylayın ya da reddedin.")
         elif choice == steps[1]:
             if warnings:
                 st.caption(f"{len(warnings)} olası engel var. Ön kontroldeki günleri ve kişi limitlerini inceleyin.")
@@ -276,5 +279,5 @@ def monthly_guide(year, month, pending, warnings, assigned, required, errors, pu
         elif errors:
             st.warning(f"{len(errors)} yayın engeli var. Ayrıntılar için Paylaş bölümünü açın.")
         else:
-            st.caption("Paylaş bölümünde yayındaki listeyle karşılaştırın, etkilenen kişileri inceleyip yeniden yayınlayın."
-                       if published else "Analiz sekmesinde dağılımı inceleyin. Ardından Paylaş bölümünden listeyi yayınlayın.")
+            st.caption("Liste yayında. Yayından sonra taslağı değiştirdiyseniz Paylaş bölümünde yayındaki listeyle "
+                       "karşılaştırıp yeniden yayınlayın." if published else "Analiz sekmesinde dağılımı inceleyin. Ardından Paylaş bölümünden listeyi yayınlayın.")

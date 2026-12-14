@@ -29,3 +29,22 @@ def test_etki_ucret_gizliligi_ve_yer_degisimi():
     details = build_gun_detaylari(2026, 12, 31, set())
     summary = publication_impact(before, after, changes, (details, {"Ali": {}, "Ece": {}}, 100, set()))
     assert [r["Ücret farkı (TL)"] for r in summary] == [0, None, 2400]
+
+
+from streamlit.testing.v1 import AppTest
+
+
+def _title(published, pending=0):
+    at = AppTest.from_string(f"""
+from nobet_onkontrol import monthly_guide
+monthly_guide(2027, 1, {pending}, [], 62, 62, [], {published}, True)
+""").run()
+    assert not at.exception
+    return at.expander[0].label
+
+
+def test_rehber_yayindaki_ayda_tamam_der():
+    # Eskiden yayında ve eksiksiz ayda da "Önerilen adım 4 · Yayın" yazıyordu.
+    assert _title(True) == "Hazırlık · 01/2027 · ✓ Yayında"
+    assert _title(False) == "Hazırlık · 01/2027 · Sıradaki: Yayın"
+    assert _title(True, pending=2) == "Hazırlık · 01/2027 · Sıradaki: Talepler"
