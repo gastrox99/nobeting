@@ -7,6 +7,7 @@ import pandas as pd
 import streamlit as st
 
 from nobet_core import (
+    PREF_LEAVE, PREF_UNAVAILABLE,
     active_locks,
     escape_html,
     get_preference_grid_legend,
@@ -103,11 +104,19 @@ export default function (component) {
       const cur = host.__nobet;
       if (event.detail && host.__press && host.__press[2] !==
           JSON.stringify([cur.data.period, cur.data.mode, cur.data.people, cur.data.cols])) return;
+      const p = cur.data.people[Number(button.dataset.i)];
+      const c = cur.data.cols[Number(button.dataset.j)];
+      const adding = cur.data.mode === 'atama' && button.dataset.assigned === '0';
+      if (adding && button.dataset.block === 'leave') {
+        window.alert(p + ' ' + c + ' tarihinde izinli. Nöbet atanamaz.');
+        return;
+      }
+      const confirmed = adding && button.dataset.block === 'unavailable';
+      if (confirmed && !window.confirm(p + ' ' + c + ' tarihinde müsait değil. İstisna olarak nöbet atamayı onaylıyor musunuz?')) return;
       host.__seq += 1;
       host.__pending.push({
         id: Date.now().toString(36) + '-' + host.__seq + '-' + Math.random().toString(36).slice(2, 6),
-        p: cur.data.people[Number(button.dataset.i)],
-        c: cur.data.cols[Number(button.dataset.j)],
+        p, c, confirmed,
         mode: cur.data.mode,
         period: cur.data.period,
         sent: Date.now(),
@@ -201,6 +210,10 @@ def apply_grid_taps(state, taps, save_undo):
             or person not in prefs.index or col not in prefs.columns
         ):
             continue
+        if mode != "tercih" and not schedule.at[person, col]:
+            status = prefs.at[person, col]
+            if status == PREF_LEAVE or (status == PREF_UNAVAILABLE and tap.get("confirmed") is not True):
+                continue
         save_undo()
         if mode == "tercih":
             prefs.at[person, col] = state.get("paint_color", 0)
@@ -436,13 +449,39 @@ def render_grid_tab(isimler, sutunlar, gun_detaylari, yil, ay, today_date, ui,
                 st.session_state.pref_df = _normalized_pref
                 st.rerun()
         else:
+            pending = st.session_state.pop("compact_confirm", None)
+            if pending and pending[:2] == (yil, ay):
+                st.warning(f"{pending[2]} {pending[3]} tarihinde müsait değil. İstisnayı onaylamak için aynı hücreyi tekrar işaretleyin.")
+                st.session_state.compact_confirm = pending
+            if notice := st.session_state.pop("compact_leave", None):
+                st.warning(notice)
             _compact_schedule = st.data_editor(
                 st.session_state.schedule_bool,
                 width="stretch",
-                key="large_schedule_assignment_editor",
+                key=f"large_schedule_assignment_editor_{st.session_state.get('compact_revision', 0)}",
                 num_rows="fixed",
             )
             if not _compact_schedule.equals(st.session_state.schedule_bool):
+                st.session_state.pop("compact_confirm", None)
+                rejected = False
+                for person in isimler:
+                    for col in sutunlar:
+                        if not _compact_schedule.at[person, col] or st.session_state.schedule_bool.at[person, col]:
+                            continue
+                        status = st.session_state.pref_df.at[person, col]
+                        request = (yil, ay, person, col)
+                        if status == PREF_LEAVE:
+                            st.session_state.compact_leave = f"{person} {col} tarihinde izinli. Nöbet atanamaz."
+                        elif status == PREF_UNAVAILABLE and pending != request:
+                            st.session_state.compact_confirm = request
+                        else:
+                            continue
+                        _compact_schedule.at[person, col] = False
+                        rejected = True
+                if rejected:
+                    st.session_state.compact_revision = st.session_state.get("compact_revision", 0) + 1
+                    if _compact_schedule.equals(st.session_state.schedule_bool):
+                        st.rerun()
                 save_undo_state()
                 _previous_schedule = st.session_state.schedule_bool
                 st.session_state.schedule_bool = _compact_schedule.astype(bool)
@@ -504,10 +543,12 @@ def render_grid_tab(isimler, sutunlar, gun_detaylari, yil, ay, today_date, ui,
                     pref_val,
                     has_conflict,
                 )
+                block = {PREF_LEAVE: "leave", PREF_UNAVAILABLE: "unavailable"}.get(pref_val, "")
                 _cells.append(
                     f'<span class="preference-state {cell_state["css_class"]}'
                     f'{" cell-locked" if (person, col) in _locked_now else ""}" aria-hidden="true"></span>'
-                    f'<div class="stButton"><button type="button" data-i="{len(_rows) - 1}" data-j="{i}">'
+                    f'<div class="stButton"><button type="button" data-i="{len(_rows) - 1}" data-j="{i}" '
+                    f'data-block="{block}" data-assigned="{int(is_assigned)}">'
                     f'<span class="grid-sembol">{cell_state["symbol"]}</span></button></div>'
                 )
             _rows.append(_grid_row_html(_cells))

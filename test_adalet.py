@@ -61,3 +61,24 @@ def test_solver_december_and_lock():
 
 def test_no_10_7_to_break_a_chain():
     assert weighted_score({"total": 1, "alt_chain": 3, "chain_extra": 18}) < weighted_score({"total": 3})
+
+
+def test_manual_leave_and_unavailable():
+    from nobet_tablo import apply_grid_taps
+    frame, info = december()
+    frame[:] = False
+    prefs = frame.astype(int)
+    col = list(info)[0]
+    state = dict(schedule_bool=frame, pref_df=prefs, edit_mode="atama", loaded_period=[2026, 12])
+    undo = []
+    def tap(i, confirmed):
+        event = dict(id=str(i), p="A", c=col, mode="atama", period=[2026, 12], confirmed=confirmed)
+        return apply_grid_taps(state, [event], lambda: undo.append(1))
+    prefs.at["A", col] = 3
+    assert not tap(1, True)
+    prefs.at["A", col] = 4
+    assert not tap(2, False)
+    assert not undo and not frame.at["A", col]
+    assert tap(3, True) and frame.at["A", col]
+    assert tap(4, False) and not frame.at["A", col]
+    assert len(undo) == 2
