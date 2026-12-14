@@ -213,6 +213,42 @@ def chain_cost(length):
     return int(length >= 3) + 3 * (length >= 4) + 12 * (length >= 5)
 
 
+def _assign_equivalent_rows(frame, people, columns, info, blocked, preferences, excluded, histories):
+    """Yalnız birebir aynı koşullardaki kişilerin aylık satırlarını değiştir.
+
+    Böylece toplam, hafta sonu, tatil ve dinlenme dağılımları aynen kalır.
+    Geçmişte fazla tutan, bu ay eşit dağıtılamayan yükte geriye alınır.
+    """
+    groups = {}
+    for p in people:
+        if p in excluded:
+            continue
+        key = tuple(((p, c) in blocked, preferences.get((p, c), 0)) for c in columns)
+        groups.setdefault(key, []).append(p)
+    for group in groups.values():
+        if len(group) < 2:
+            continue
+        counts = {p: (int(frame.loc[p].sum()),
+                      sum(bool(frame.at[p, c]) for c in columns if _is_special_day(info[c])),
+                      sum(bool(frame.at[p, c]) for c in columns if info[c]["holiday"])) for p in group}
+        # Eşit bir kategorinin farkı sıfırdır. Öncelik toplam, özel gün, tatil.
+        for i, past in enumerate(histories):
+            if not past:
+                continue
+            buckets = {}
+            for p in group:
+                protected = tuple(counts[p][j] for j in range(i) if histories[j])
+                buckets.setdefault(protected, []).append(p)
+            for bucket in buckets.values():
+                if len({past.get(p, 0) for p in bucket}) < 2:
+                    continue
+                recipients = sorted(bucket, key=lambda p: (past.get(p, 0), -counts[p][i]))
+                rows = sorted(recipients, key=lambda p: -counts[p][i])
+                if rows != recipients:
+                    frame.loc[recipients, :] = frame.loc[rows, :].to_numpy(copy=True)
+                    counts.update({p: counts[q] for p, q in zip(recipients, rows)})
+
+
 def run_scheduling_core(isimler, sutunlar, df_unwanted_bool, gun_detaylari,
                         min_bosluk, kisi_sayisi, forbidden_pairs=None,
                         person_limits=None, df_preferred=None,
@@ -346,8 +382,8 @@ def run_scheduling_core(isimler, sutunlar, df_unwanted_bool, gun_detaylari,
             # Limitli kişi limitine göre ne kadar ilerlediğiyle karşılaştırılır;
             # sabit nöbetleri de baştan sayılır.
             done = stat_total[p] if plain or pace[p] == 1.0 else (stat_total[p] + future_fixed[p]) * pace[p]
-            total = done + 0.15 * history_total.get(p, 0) + (random.random() * 0.5)
-            sp_count = stat_special[p] + 0.15 * history_special.get(p, 0)
+            total = done + (random.random() * 0.5)
+            sp_count = stat_special[p]
             consecutive_penalty = stat_consecutive_weekend[p] * 2
             # Önceki ayın son hafta sonunun hemen ertesi hafta: seçilirken de ceza.
             # Sayaç ancak atamadan sonra artar; ceza yalnız ona bakarsa ilk çift kaçardı.
@@ -379,9 +415,9 @@ def run_scheduling_core(isimler, sutunlar, df_unwanted_bool, gun_detaylari,
                 # Üçüncü gün aşırı nöbet (nöbet-boş-nöbet-boş-nöbet) geri itilir.
                 spread_penalty += ALT_CHAIN_WEIGHT * chain_cost(runs[p].get(day - 2, 0) + 1)
             if is_sp:
-                # Bayram/tatil: son 12 ayda az tutan öne; hafta sonu dengesinden (×100) hafif.
+                # Bayram/tatil: bu ay az tutan öne; hafta sonu dengesinden (×100) hafif.
                 holiday_penalty = (
-                    (stat_holiday[p] + history_holiday.get(p, 0)) * 60 if is_holiday else 0
+                    stat_holiday[p] * 60 if is_holiday else 0
                 )
                 return ((sp_count * 100) + (total * 10) + consecutive_penalty + pref_bonus
                         + limit_penalty + min_bonus + holiday_penalty + spread_penalty)
@@ -524,11 +560,7 @@ def run_scheduling_core(isimler, sutunlar, df_unwanted_bool, gun_detaylari,
         )
 
         balance = monthly_balance(stat_total, stat_weekend, free, lambda v, _: max(v) - min(v))
-        # Aynı aylık dağılımda geçmişte az nöbet tutana fazla nöbeti ver.
-        history_cost = sum(stat_total[p] * history_total.get(p, 0)
-                           + stat_special[p] * history_special.get(p, 0)
-                           + stat_holiday[p] * history_holiday.get(p, 0) for p in isimler)
-        rank = (empty_shifts, limit_violations, *balance.values(), range_special, score + history_cost)
+        rank = (empty_shifts, limit_violations, *balance.values(), range_special, score)
         if best_rank is None or rank < best_rank:
             best_rank = rank
             best_score = score
@@ -537,41 +569,66 @@ def run_scheduling_core(isimler, sutunlar, df_unwanted_bool, gun_detaylari,
         if attempt + 1 == simulation_count and best_empty:
             attempts = 2 * simulation_count
 
-    if best_schedule is not None:
-        best_schedule = _balance_totals(
-            best_schedule, isimler, sutunlar, gun_detaylari, df_unwanted_bool,
+    def balance_month(table, history_total, history_special, history_holiday):
+        table = _balance_totals(
+            table, isimler, sutunlar, gun_detaylari, df_unwanted_bool,
             df_preferred, min_bosluk, forbidden_pairs, person_limits,
             {(p, c) for c, people in fixed_by_col.items() for p in people},
             initial_last_shift, history_special,
-                    history_total=history_total, history_holiday=history_holiday,
+            history_total=history_total, history_holiday=history_holiday,
             together_pairs=together_pairs, prior_weeks=prior_weeks,
         )
-        best_schedule = _balance_specials(
-            best_schedule, isimler, sutunlar, gun_detaylari, df_unwanted_bool,
+        table = _balance_specials(
+            table, isimler, sutunlar, gun_detaylari, df_unwanted_bool,
             df_preferred, min_bosluk, forbidden_pairs,
             {(p, c) for c, people in fixed_by_col.items() for p in people},
             initial_last_shift, history_special, capped=capped, together_pairs=together_pairs,
             prior_weeks=prior_weeks,
         )
-        best_schedule = _balance_fridays(
-            best_schedule, isimler, sutunlar, gun_detaylari, df_unwanted_bool,
+        table = _balance_fridays(
+            table, isimler, sutunlar, gun_detaylari, df_unwanted_bool,
             df_preferred, min_bosluk, forbidden_pairs,
             {(p, c) for c, people in fixed_by_col.items() for p in people},
             initial_last_shift, together_pairs=together_pairs,
         )
         if any(gun_detaylari[c]["holiday"] for c in sutunlar):
-            best_schedule = _balance_holidays(
-                best_schedule, isimler, sutunlar, gun_detaylari, df_unwanted_bool,
+            table = _balance_holidays(
+                table, isimler, sutunlar, gun_detaylari, df_unwanted_bool,
                 df_preferred, min_bosluk, forbidden_pairs,
                 {(p, c) for c, people in fixed_by_col.items() for p in people},
                 initial_last_shift, history_holiday, together_pairs=together_pairs,
                 prior_weeks=prior_weeks,
             )
-        best_schedule = _fill_open_days(
-            best_schedule, isimler, sutunlar, gun_detaylari, df_unwanted_bool,
+        table = _fill_open_days(
+            table, isimler, sutunlar, gun_detaylari, df_unwanted_bool,
             df_preferred, min_bosluk, forbidden_pairs, person_limits,
             initial_last_shift, kisi_sayisi, together_pairs=together_pairs,
         )
+        return table
+
+    if best_schedule is not None:
+        # İlk dengeleme geçmişi görmez. Geçmişle yapılan takaslar aynı
+        # aylık dağılımı koruyorsa yalnızca fazla yükün sahibini değiştirir.
+        best_schedule = balance_month(best_schedule, {}, {}, {})
+        if history_total or history_special or history_holiday:
+            def distribution(frame):
+                totals = frame.sum(axis=1)
+                weekends = frame[[c for c in sutunlar if gun_detaylari[c]["weekend"]]].sum(axis=1)
+                special = frame[[c for c in sutunlar if _is_special_day(gun_detaylari[c])]].sum(axis=1)
+                holidays = frame[[c for c in sutunlar if gun_detaylari[c]["holiday"]]].sum(axis=1)
+                return tuple(sorted(v) for v in (totals, weekends, totals + weekends, special, holidays))
+
+            original = distribution(best_schedule)
+            if any(past and len(set(counts)) > 1 for past, counts in
+                   zip((history_total, history_special, history_holiday), (original[0], original[3], original[4]))):
+                candidate = balance_month(best_schedule.copy(), history_total, history_special, history_holiday)
+                if distribution(candidate) == original:
+                    best_schedule = candidate
+            excluded = set(fixed_days) | set(initial_last_shift) | set(person_limits or {})
+            for pair in list(forbidden_pairs or ()) + list(together_pairs):
+                excluded.update(pair)
+            _assign_equivalent_rows(best_schedule, isimler, sutunlar, gun_detaylari, unwanted_cells,
+                                    pref_bonus_of, excluded, (history_total, history_special, history_holiday))
     return best_schedule, best_score
 
 

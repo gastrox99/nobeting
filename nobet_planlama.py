@@ -104,7 +104,7 @@ def solve(
         sp = sum(x[p, c] for c in special)
         model.add_linear_constraint(total, lim.get("min", 0), lim.get("max", 999))
         model.add(sp <= special_cap(limits, p))
-        totals.append(10 * total + round(10 * (history or {}).get(p, 0)))
+        totals.append(10 * total)
         weekends.append(sp)
         if swap:
             model.add(total == int(frame.loc[p].sum()))
@@ -152,6 +152,13 @@ def solve(
     if mode == "Onar":
         # Önce değişen hücre sayısını en aza indir. Eşit sonuçlarda dengeyi gözet.
         cost += (500000 + 100 * len(splits)) * sum(changes)
+    if history:
+        # Aylık maliyetin tek puanını bile geçmişle değiştirme. Toplamlar
+        # eşitse aşağıdaki terim tüm adaylarda aynı sabittir.
+        past = [round(100 * history.get(p, 0)) for p in people]
+        weights = [h - min(past) for h in past]
+        bound = len(cols) * sum(weights)
+        cost = cost * (bound + 1) + sum(w * x[p, c] for p, w in zip(people, weights) for c in cols)
     model.minimize(cost)
     solver = cp_model.CpSolver()
     solver.parameters.max_time_in_seconds = 3

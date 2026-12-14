@@ -142,8 +142,10 @@ def schedule_metrics(schedule, people, columns, gun_detaylari, kisi_sayisi, min_
     specials = {p: sum(assigned(p, c) for c in columns if _is_special(gun_detaylari[c])) for p in people}
     holidays = {p: sum(assigned(p, c) for c in columns if gun_detaylari[c]["holiday"]) for p in people}
 
-    def past(counts, history):
-        return spread([counts[p] + history.get(p, 0) for p in people]) if history else 0
+    def past(counts, history, group=people):
+        if not history or len({counts[p] for p in group}) < 2:
+            return 0
+        return spread([counts[p] + history.get(p, 0) for p in group])
 
     has_friday = any(is_friday_column(gun_detaylari[c]) for c in columns)
     weeks = sorted({gun_detaylari[c]["week"] for c in columns if gun_detaylari[c]["weekend"]})
@@ -171,8 +173,7 @@ def schedule_metrics(schedule, people, columns, gun_detaylari, kisi_sayisi, min_
         "friday": spread([
             sum(assigned(p, c) for c in columns if is_friday_column(gun_detaylari[c])) for p in people
         ]) if has_friday else 0,
-        "total_history": spread([totals[p] + history_total.get(p, 0) for p in free])
-        if history_total and len(free) >= 2 else 0,
+        "total_history": past(totals, history_total, free),
         "consecutive_weekends": consecutive,
         "soft": sum(len(soft_issues({c for c in columns if assigned(p, c)}, gun_detaylari, person_limits[p],
                                     (initial_last_shift or {}).get(p)))
