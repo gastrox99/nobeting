@@ -152,7 +152,7 @@ def _approve(owner, request, person, save_undo_state):
     if _changed_since_shown(owner, request):
         return
     st.session_state["before_approval"] = st.session_state.pref_df.copy()
-    save_undo_state()
+    save_undo_state("Talep onayı")
     st.session_state.pref_df, _changed = apply_team_request(
         st.session_state.pref_df, person, request["days"]
     )
@@ -175,7 +175,7 @@ def _approve_all(owner, items, save_undo_state):
     if not _fresh:
         return
     st.session_state["before_approval"] = st.session_state.pref_df.copy()
-    save_undo_state()
+    save_undo_state("Talep onayı")
     for _r, _p in _fresh:
         st.session_state.pref_df, _ = apply_team_request(st.session_state.pref_df, _p, _r["days"])
         st.session_state.setdefault(_APPROVED_KEY, []).append((_r["id"], _r["year"], _r["month"], _r["days"]))

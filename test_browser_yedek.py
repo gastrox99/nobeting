@@ -8,6 +8,7 @@ buraya vermeyin.
 
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -260,6 +261,32 @@ def test_bozuk_yedek_dosyasi_reddedilir(app_url, tmp_path):
             section.locator("input[type='file'][accept*='.json']").set_input_files(str(bad))
             expect(section.get_by_text("Yedek yüklenemedi")).to_be_visible()
             expect(section.get_by_role("button", name="♻️ Geri yükle")).to_have_count(0)
+            _no_exception(page)
+        finally:
+            browser.close()
+
+
+def test_surum_gecmisi_islem_adini_gosterir_ve_geri_alinca_haber_verir(app_url):
+    # Sürümler eskiden hep "cihaz · oturum" yazıyordu; hangisinin Liste oluştur olduğu anlaşılmıyordu.
+    with sync_playwright() as playwright:
+        browser, page = _open_app(playwright, app_url, "Sürüm Ali, Sürüm Ayşe, Sürüm Can")
+        try:
+            page.get_by_role("button", name="Liste oluştur").click()
+            _wait_idle(page, 2.0)
+            _toggle(page, "Sürüm Ali", 0, "·" if _cell(page, "Sürüm Ali", 0) == "✓" else "✓")
+            section = _open_backup_section(page)
+            section.get_by_text("Sürüm geçmişi ve Drive durumu").first.click()
+            _wait_idle(page, 1.0)
+            section = _open_backup_section(page)  # yeniden çizimde bölüm kapanabiliyor
+            select = section.get_by_role("combobox", name="Kayıtlı çizelge sürümü")
+            expect(select).to_have_value(re.compile("Elle düzenleme"))
+            select.press("ArrowDown")
+            page.get_by_role("option").filter(has_text="Liste oluştur").first.click()
+            _wait_idle(page, 1.0)
+            section.get_by_text("Bu sürümü taslağa geri al").first.click()
+            _wait_idle(page, 1.0)
+            section.get_by_role("button", name="Sürümü geri yükle").click()
+            expect(page.get_by_text("sürümü taslağa geri alındı")).to_be_visible(timeout=20000)
             _no_exception(page)
         finally:
             browser.close()
