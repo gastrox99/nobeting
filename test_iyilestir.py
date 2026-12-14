@@ -11,6 +11,7 @@ import nobet_core as n  # noqa: E402
 from nobet_iyilestir import (  # noqa: E402
     PRIMARY_METRICS,
     improve_schedule,
+    respects_priorities,
     improvement_lines,
     rule_breaking_shifts,
     schedule_metrics,
@@ -331,7 +332,8 @@ def test_iyilestir_gun_asiri_zinciri_kirar():
     assert improved is not None
     assert before["alt_chain"] >= 6
     assert after["alt_chain"] == 0
-    assert all(after[m] <= before[m] for m in PRIMARY_METRICS)
+    # #279 öncelik sırası: toplam/hafta sonu/yük düzelirken Cuma farkı artabilir (yavaş makinede 1 → 2 görüldü).
+    assert respects_priorities(before, after)
     assert "üst üste gün aşırı nöbet" in " ".join(improvement_lines(before, after))
 
 
