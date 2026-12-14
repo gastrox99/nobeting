@@ -102,7 +102,7 @@ from nobet_core import (
 
 # Arayüz nobet.py ve bölüm dosyalarına ayrıldı; kaynak denetimleri hepsine bakar.
 APP_FILES = (
-    "nobet_ui.py", "nobet_planlama.py", "nobet_stil.py", "nobet_durum.py", "nobet_paylasim.py", "nobet_disa_aktar.py",
+    "nobet_ui.py", "nobet_uretim.py", "nobet_planlama.py", "nobet_stil.py", "nobet_durum.py", "nobet_paylasim.py", "nobet_disa_aktar.py",
     "nobet_yedek.py", "nobet_tablo.py", "nobet_takvim.py", "nobet_analiz.py",
     "nobet_ekip.py", "nobet_talepler.py", "nobet_yil.py", "nobet_onkontrol.py", "nobet_pin.py",
 )
@@ -2383,12 +2383,12 @@ class TestStaleModuleRecovery(unittest.TestCase):
         source = _app_source("nobet_ui.py")
         listed = re.search(r"_FRESH_MODULES = \((.*?)\)", source, flags=re.S).group(1)
         # nobet_iyilestir eskiyken İyileştir "ortools yüklü değil" diyordu.
-        self.assertEqual(re.findall(r'"(\w+)"', listed), ["nobet_kalicilik", "db", "nobet_gunler", "nobet_ucret", "nobet_algoritma", "nobet_core", "nobet_iyilestir"])
+        self.assertEqual(re.findall(r'"(\w+)"', listed), ["nobet_kalicilik", "db", "nobet_gunler", "nobet_ucret", "nobet_kurallar", "nobet_dengeleme", "nobet_gecmis", "nobet_algoritma", "nobet_core", "nobet_adalet", "nobet_iyilestir"])
         self.assertLess(source.index("\n_fresh_modules()\n"), source.index("for _attempt in range(2):"))
         # Tazeleme kilit altında nobet_tazele.py'de; davranışı test_tazele.py dener.
         self.assertIn("fresh_modules(_FRESH_MODULES, force=force)", source)
         for name in ("db.py", "nobet_kalicilik.py", "nobet_gunler.py", "nobet_ucret.py", "nobet_algoritma.py", "nobet_core.py",
-                     "nobet_iyilestir.py"):
+                     "nobet_kurallar.py", "nobet_gecmis.py", "nobet_dengeleme.py", "nobet_adalet.py", "nobet_iyilestir.py"):
             self.assertTrue(_app_source(name).rstrip().endswith(
                 "_nobet_loaded_stamp = os.stat(__file__).st_mtime_ns"), name)
 
@@ -2424,9 +2424,9 @@ class TestStaleModuleRecovery(unittest.TestCase):
         self.assertNotIn("nobet_core", imported("nobet_gunler.py"))
         self.assertNotIn("nobet_core", imported("nobet_ucret.py"))
         self.assertFalse({n for n in imported("nobet_gunler.py") if n.startswith(("nobet", "db"))})
-        # Algoritma yalnız nobet_gunler'den okur; arayüz durumuna (session_state) dokunmaz.
+        # Algoritma saf hesaplama modüllerinden okur; arayüz durumuna (session_state) dokunmaz.
         self.assertEqual({n for n in imported("nobet_algoritma.py") if n.startswith(("nobet", "db", "streamlit"))},
-                         {"nobet_gunler"})
+                         {"nobet_gunler", "nobet_dengeleme", "nobet_kurallar"})
         self.assertNotIn("session_state", _app_source("nobet_algoritma.py"))
 
     def test_arayuz_modulleri_bagimliliklarindan_sonra_yuklenir(self):

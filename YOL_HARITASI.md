@@ -4,7 +4,14 @@
 
 ## Buradan devam et
 
-İlk açık iş **3A, talebim yok ve tamamladım durumlarını yanıt vermeyenlerden ayırma**. Önce bu sayfayı, README ve CLAUDE.md içindeki korunan davranışları oku. GitHub'da açık PR'ları, dalın son commit'ini ve son test sonuçlarını kontrol et. Aynı değişikliği iki kez uygulama. Kutular uygulama ve ilgili testler birlikte tamamlanınca işaretlenir. Birleştirme ve canlı kontrol için PR bağlantısını ve GitHub Actions sonucunu esas al. Her PR'da bu notu yapılanlar, test komutu, kalan riskler ve bir sonraki adımla güncelle.
+Öncelikli iş [#279](https://github.com/gastrox99/nobeting/issues/279) adalet ve iyileştirme. Ayrı dalda bekleyen iş **3A, talebim yok ve tamamladım durumlarını yanıt vermeyenlerden ayırma**. Önce bu sayfayı, README ve CLAUDE.md içindeki korunan davranışları oku. GitHub'da açık PR'ları, dalın son commit'ini ve son test sonuçlarını kontrol et. Aynı değişikliği iki kez uygulama. Kutular uygulama ve ilgili testler birlikte tamamlanınca işaretlenir. Birleştirme ve canlı kontrol için PR bağlantısını ve GitHub Actions sonucunu esas al. Her PR'da bu notu yapılanlar, test komutu, kalan riskler ve bir sonraki adımla güncelle.
+
+## 14 Aralık · Adalet ve iyileştirme
+
+- [Kararlar ve kabul örnekleri](https://github.com/gastrox99/nobeting/issues/279) eski önceliklerin önüne geçer. Ekip talepleri 574c38b ayrı tutulur.
+- [x] 1. Kurallar, dengeleme takasları, geçmiş hesapları, puanlar ve üretim girişleri ayrıldı. Eski importlar korundu. 10 sabit tohumda çizelge, puan ve ölçüler birebir karşılaştırıldı. Modül sırası canlı yükleme açısından önemli.
+- Test komutu `python -m pytest -q test_nobet.py test_iyilestir.py test_esnek.py test_hiz.py test_planlama.py test_duzeltmeler.py test_tazele.py`. [PR ve kontroller](https://github.com/gastrox99/nobeting/pulls?q=head%3Acodex%2Fadalet-ayrim).
+- [ ] 2–5. Aylık denge, hafta sonu telafisi, zincirler, istisna onayı, iki ve üç kişilik takaslar ve karşılaştırma. İlk örnek Aralık 2026, 20 ve 23 Aralık takası. Ana dalı ve son açık PR’ı kontrol et.
 
 ## Tercih ekranını sadeleştirme
 
