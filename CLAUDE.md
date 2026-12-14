@@ -25,8 +25,8 @@ gözlemlerinden uyarlanmıştır (kaynak: github.com/multica-ai/andrej-karpathy-
 - Nöbetler arası en az aralık "aradaki nöbetsiz gün" sayısı olarak yorumlanır;
   bu yorum değiştirilmez.
 - Algoritma (`nobet_algoritma.py`, `nobet_iyilestir.py`, `nobet_adalet.py`, `nobet_dengeleme.py`,
-  `nobet_kurallar.py`, `nobet_gecmis.py`, `nobet_uretim.py`; `nobet_core.py` yeniden dışa aktarır) ve
-  veri kaydetme (`db.py`) en hassas yerlerdir; buradaki değişiklikler en küçük hâliyle yapılır.
+  `nobet_kurallar.py`, `nobet_gecmis.py`, `nobet_uretim.py`, `nobet_planlama.py`; `nobet_core.py` yeniden
+  dışa aktarır), veri kaydetme (`db.py`) ve takvim aboneliği (`nobet_abonelik.py`) en hassas yerlerdir; buradaki değişiklikler en küçük hâliyle yapılır.
 - Adalet önceliği (kullanıcı kararı, 14 Aralık 2026, issue #279): önce aylık toplam eşitliği,
   sonra hafta sonu eşitliği, sonra yük; tercihler mümkün olduğunca karşılanır; Cuma en sonda.
   Ağırlıklar `nobet_adalet.WEIGHTS`; sıra kullanıcıya sorulmadan değiştirilmez.
