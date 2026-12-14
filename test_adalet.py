@@ -166,3 +166,65 @@ def test_automatic_never_assigns_blocked_staff():
     assert result.equals(~blocked)
     better, _, _ = improve_schedule(result, *args, time_limit=1)
     assert better is None or better.equals(~blocked)
+
+
+def test_history_absent_from_initial_choices(monkeypatch):
+    import random
+    import nobet_algoritma as algo
+    info = build_gun_detaylari(2026, 12, 8, [3])
+    names = list("ABCD")
+    blocked = pd.DataFrame(False, index=names, columns=list(info))
+    pick = algo._pick_varied_group
+    seen = []
+    def capture(candidates, needed, scores, *args):
+        seen.append(scores.copy())
+        return pick(candidates, needed, scores, *args)
+    monkeypatch.setattr(algo, "_pick_varied_group", capture)
+    for past in ({}, {"A": 2, "B": -2}):
+        random.seed(19)
+        algo.run_scheduling_core(names, list(info), blocked, info, 1, 1, simulation_count=1,
+                                 history_total=past, history_special=past, history_holiday=past)
+    assert len(seen) == 16 and seen[:8] == seen[8:]
+
+
+def test_equal_month_has_no_history_penalty():
+    info = build_gun_detaylari(2026, 12, 16, [1, 2])
+    frame = pd.DataFrame(False, index=["A", "B"], columns=list(info))
+    frame.iloc[0, ::2] = True
+    frame.iloc[1, 1::2] = True
+    past = {"A": 1, "B": -1}
+    m = measure(frame, info, history_total=past, history_special=past, history_holiday=past)
+    assert m["total"] == m["special"] == m["holiday"] == 0
+    assert m["total_history"] == m["special_history"] == m["holiday_history"] == 0
+
+
+def test_planner_does_not_reverse_past_9_7():
+    from datetime import date
+    from nobet_planlama import solve
+    info = build_gun_detaylari(2026, 12, 16, [])
+    frame = pd.DataFrame(False, index=["A", "B"], columns=list(info))
+    out, _ = solve(frame, "Denge", details=info, blocked=frame, preferences=frame.astype(int),
+                   gap=0, count=1, locks=set(), limits={}, pairs=[], previous={}, fixed={}, groups=[],
+                   today=date.min, period=(2026, 12), history={"A": 1, "B": -1})
+    assert list(out.sum(axis=1)) == [8, 8]
+
+
+def test_history_preserves_distribution_and_fixed_shift():
+    import random
+    from nobet_core import run_scheduling_core
+    info = build_gun_detaylari(2026, 12, 31, [25])
+    names = list("ABCDEFG")
+    cols = list(info)
+    blocked = pd.DataFrame(False, index=names, columns=cols)
+    blocked.iloc[1, 9] = True
+    weekends = [c for c in cols if info[c]["weekend"]]
+    def run(past):
+        random.seed(9)
+        frame, _ = run_scheduling_core(names, cols, blocked, info, 1, 2,
+                                       history_total=past, history_special=past, history_holiday=past,
+                                       fixed_assignments={("A", cols[0])}, forbidden_pairs={("C", "D")})
+        assert frame.iloc[0, 0] and not frame.iloc[1, 9]
+        assert not (frame.loc["C"] & frame.loc["D"]).any()
+        totals, wk = frame.sum(axis=1), frame[weekends].sum(axis=1)
+        return sorted(totals), sorted(wk), sorted(totals + wk)
+    assert run({}) == run({"A": 2, "C": 1, "E": -2, "F": 1})

@@ -39,6 +39,12 @@ Süreler çalışma ortamına bağlıdır. Kısa takas araması tüm kombinasyon
 - İstek üzerine kişisel nöbet sınırları ve haftalık çalışma kuralları panelleri ile kontrol altındaki iki bağlantı kaldırıldı. Kayıtlı eski kuralları silme veya yeniden etkinleştirme. Tabloya önceden yazılmış tercihler, ekip dinlenmesi, izinler ve temel nöbet sayısı ayarları korunur. [Görev yeri düzeltmesi](https://github.com/gastrox99/nobeting/pull/277) ana dalda.
 - `python -m pytest -q test_liste_kontrol.py test_esnek.py test_kisisel_sinirlar.py test_haftalik.py test_nobet.py::TestFullAppRender test_onkontrol.py test_izin_araligi.py test_tarihli_yer.py test_browser_nobet.py::test_tercih_tablosunda_kural_panelleri_yok test_browser_nobet.py::test_liste_islemleri_mobil_ve_masaustu`. [CI](https://github.com/gastrox99/nobeting/pulls?q=head%3Acodex%2Ftercih-sade). Sıradaki ekip talepleri ayrı dalda. Yeni otomasyonları kendiliğinden devreye alma.
 
+## 14 Aralık · Geçmiş ayların etkisi (#279)
+
+- Bu ayın listesi ve ilk dengeleme geçmiş puanı olmadan oluşturulur. Geçmiş yalnız kalan fazla yükü paylaştırır. Eşit koşullardaki kişi satırları değişebilir. Kişisel sınırı, kilidi, komşu ay nöbeti veya ikili kuralı bulunan kişiler bu satır değişimine katılmaz.
+- İyileştir eşit kategorilere geçmiş cezası vermez. Planlama aynı maliyette geçmişi kullanır. Dinlenme için önceki ayın son nöbeti yine hesaba katılır.
+- `python -m pytest -q test_adalet.py` 16/16. İlk aday puanları, önceki 9–7 sonrasında 8–8, sabit nöbet, yasak çift ve aylık dağılım koruması test edildi. [PR ve kontroller](https://github.com/gastrox99/nobeting/pulls?q=head%3Acodex%2Fgecmis-esitlik).
+
 ## Yayın düzeltmesi · 11 ve 25 Aralık örneği
 
 - Tam kadrolu günlerde tabloyla uyuşmayan görev satırlarını önizleyip elle eşitle. Atamalar korunur. Eksik veya fazla kişi, kilit, kayıt ve yayın kontrolleri devam eder. Eşitleme yayın yapmaz.

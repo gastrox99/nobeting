@@ -278,12 +278,19 @@ def improve_schedule(current, people, columns, df_unwanted_bool, gun_detaylari, 
     def count(p, test):
         return sum(x[p, c] for c in columns if test(gun_detaylari[c]))
 
-    def scaled_range(values, history, terms_name, group):
+    def scaled_range(values, history, terms_name, group, monthly):
         # SCALE ile çarpılmış tam sayılar: kesirli geçmiş farkı modele girebilsin.
-        return range_of(
+        cumulative = range_of(
             [SCALE * values[p] + int(round(SCALE * history.get(p, 0))) for p in group],
             terms_name, bound=1000 * SCALE,
         )
+        unequal = model.NewBoolVar("")
+        model.Add(monthly > 0).OnlyEnforceIf(unequal)
+        model.Add(monthly == 0).OnlyEnforceIf(unequal.Not())
+        penalty = model.NewIntVar(0, 2000 * SCALE, "")
+        model.Add(penalty == cumulative).OnlyEnforceIf(unequal)
+        model.Add(penalty == 0).OnlyEnforceIf(unequal.Not())
+        return penalty
 
     weekends = {p: count(p, lambda d: d["weekend"]) for p in people}
     specials = {p: count(p, _is_special) for p in people}
@@ -293,12 +300,12 @@ def improve_schedule(current, people, columns, df_unwanted_bool, gun_detaylari, 
     expr["holiday"] = range_of(list(holidays.values()), "holiday")
     for key, counts, past in (("special_history", specials, history_special),
                               ("holiday_history", holidays, history_holiday)):
-        expr[key] = scaled_range(counts, past, key, people) if past else 0
+        expr[key] = scaled_range(counts, past, key, people, expr[key.removesuffix("_history")]) if past else 0
     expr["friday"] = range_of(
         [count(p, is_friday_column) for p in people], "friday"
     ) if any(is_friday_column(gun_detaylari[c]) for c in columns) else 0
     expr["total_history"] = scaled_range(
-        totals, history_total, "total_history", free
+        totals, history_total, "total_history", free, expr["total"]
     ) if history_total and len(free) >= 2 else 0
 
     weeks = sorted({gun_detaylari[c]["week"] for c in columns if gun_detaylari[c]["weekend"]})
