@@ -14,3 +14,7 @@ ortools==9.15.6755
 Authlib==1.9.10
 # Authlib ile giriş ve takvim aboneliğinin çerezsiz erişim kontrolü için
 httpx==0.29.0
+# Site st.App ile bu iki web sunucusu katmanında çalışır; Streamlit geniş aralık
+# bırakıyor, yeniden kurulumda kendiliğinden yükselip siteyi bozmasın.
+starlette==1.10.0
+uvicorn==0.56.0
