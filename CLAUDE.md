@@ -24,8 +24,14 @@ gözlemlerinden uyarlanmıştır (kaynak: github.com/multica-ai/andrej-karpathy-
   bozulmamalı; 8 kişi/2 birim varsayımıyla kod yazılmaz.
 - Nöbetler arası en az aralık "aradaki nöbetsiz gün" sayısı olarak yorumlanır;
   bu yorum değiştirilmez.
-- Algoritma (`nobet_algoritma.py`, `nobet_iyilestir.py`; `nobet_core.py` yeniden dışa aktarır) ve veri kaydetme (`db.py`)
-  en hassas yerlerdir; buradaki değişiklikler en küçük hâliyle yapılır.
+- Algoritma (`nobet_algoritma.py`, `nobet_iyilestir.py`, `nobet_adalet.py`, `nobet_dengeleme.py`,
+  `nobet_kurallar.py`, `nobet_gecmis.py`, `nobet_uretim.py`; `nobet_core.py` yeniden dışa aktarır) ve
+  veri kaydetme (`db.py`) en hassas yerlerdir; buradaki değişiklikler en küçük hâliyle yapılır.
+- Adalet önceliği (kullanıcı kararı, 14 Aralık 2026, issue #279): önce aylık toplam eşitliği,
+  sonra hafta sonu eşitliği, sonra yük; tercihler mümkün olduğunca karşılanır; Cuma en sonda.
+  Ağırlıklar `nobet_adalet.WEIGHTS`; sıra kullanıcıya sorulmadan değiştirilmez.
+- Site `nobet.py` içindeki `st.App` ile açılır; arayüz `nobet_ui.py`'dedir. Kişisel takvim
+  adresi (`/takvim/<anahtar>.ics`, `nobet_abonelik.py`) bu açılış biçimine bağlıdır.
 - Ücret, fazla mesai, gece ve bayram saatleri `UCRET_KURALLARI.md`'ye göre hesaplanır
   (haftalık Pzt–Paz, bayram saat saat, genel tatillerde %25 yok). Bu kurallar kullanıcı
   onaylıdır; ücretle ilgili her değişiklikten önce o dosya okunur, dosyada olmayan kural
@@ -54,8 +60,8 @@ gözlemlerinden uyarlanmıştır (kaynak: github.com/multica-ai/andrej-karpathy-
 - Kendi değişikliğinin kullanılmaz bıraktığı import/değişken/fonksiyonu temizle;
   önceden var olanlara dokunma.
 - Ölçüt: değişen her satır doğrudan kullanıcının isteğine bağlanabilmeli.
-- `nobet.py` toplu bölünmez. Tek istisna (kullanıcı kararı, Kasım 2026): bir düzeltme
-  ya da özellik `nobet.py`'nin bir bölümünü gerçekten değiştiriyorsa, o bölüm aynı işte
+- `nobet_ui.py` (eski `nobet.py`) toplu bölünmez. Tek istisna (kullanıcı kararı, Kasım 2026): bir düzeltme
+  ya da özellik `nobet_ui.py`'nin bir bölümünü gerçekten değiştiriyorsa, o bölüm aynı işte
   kendi `nobet_*.py` dosyasına alınır; sonra maymun testi önerilir.
 
 ## 4. Hedefe dayalı çalışma
