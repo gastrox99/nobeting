@@ -1462,7 +1462,12 @@ if any(_p in (st.session_state.get("hidden_people") or {}) for _p in isimler):
 
 # Initialize edit mode
 if 'edit_mode' not in st.session_state:
-    st.session_state.edit_mode = "tercih"
+    # Ayda nöbet varsa açılış Nöbet Ata modunda; elle düzeltme için her açılışta mod değiştirmek gerekiyordu.
+    if bool(st.session_state.schedule_bool.to_numpy().any()):
+        st.session_state.edit_mode = "atama"
+        st.session_state.setdefault("mode_radio", "✏️ Nöbet Ata/Kaldır")
+    else:
+        st.session_state.edit_mode = "tercih"
 
 if 'selected_cal_day' not in st.session_state:
     st.session_state.selected_cal_day = None
