@@ -4,11 +4,8 @@
 Simülasyonun yerine geçmez; onun bulduğu listeden başlar. Kurallar
 (izin, dinlenme, günlük kişi sayısı, yasak ikili, en fazla nöbet, en fazla
 hafta sonu, kilitli nöbetler) aynen uygulanır. Birlikte nöbet isteyen
-ikililer ikincil ölçüler arasında en ağır olanıdır. Öncelikli dengeler (boş nöbet, toplam, hafta
-sonu/tatil, tatil, Cuma) mevcut listeden kötü olamaz. Tek istisna: boş bir
-nöbet dolarsa toplam farkı 1'e çıkabilir ve hafta sonu/tatil, tatil, Cuma ve
-geçmiş farkları kesin sınır yerine yalnız ağırlıkla korunur (boş günü
-doldurmak öncelikli; kullanıcı kararı, Aralık 2026). Kişisel limiti
+ikililer ikincil ölçüler arasındadır. Boş yer doldurma, aylık toplam,
+hafta sonu ve birleşik yük sırasıyla değerlendirilir. Kişisel limiti
 olanların nöbet sayısı değişmez. Hafta sonu sınırı olanın hafta sonu sayısı,
 sınırın içindeyse, değişmez. Boş nöbet varsa bu ikisi sınırın içinde yalnız
 dolan boş kadar artabilir. Çözücü bunların
@@ -16,21 +13,24 @@ içinde tercihleri, art arda hafta sonlarını ve nöbet aralıklarını da
 iyileştirir. ortools yalnızca düğmeye basılınca yüklenir.
 """
 import os
+from itertools import combinations
+from time import monotonic
+from nobet_kurallar import monthly_balance, work_rule_issues
 
 import pandas as pd
 
 from nobet_algoritma import add_work_constraints, soft_issues
 from nobet_core import (
-    add_place_capacity,
+    add_place_capacity, place_capacity_issues,
     alternate_day_chains, has_total_limit, is_friday_column, pair_repeat_allowed, pair_repeat_excess, prior_weekend_weeks, special_cap, spread_targets,
     together_split_count,
 )
 
 from nobet_adalet import (  # noqa: F401
     PRIMARY_METRICS, SECONDARY_METRICS, METRIC_LABELS, WEIGHTS,
-    _FILL_RELAXED, SCALE, SCALED_METRICS, _history,
+    SCALE, SCALED_METRICS, _history,
     _is_special, _pref, _spread_pairs, _long_gap_windows,
-    schedule_metrics, weighted_score, improvement_lines,
+    schedule_metrics, weighted_score, improvement_lines, long_chains,
 )
 
 def rule_breaking_shifts(current, people, columns, df_unwanted_bool, gun_detaylari, min_bosluk,
@@ -65,6 +65,78 @@ def rule_breaking_shifts(current, people, columns, df_unwanted_bool, gun_detayla
     return len(bad)
 
 
+def respects_priorities(before, after):
+    if after["min_short"] > before["min_short"]:
+        return False
+    for key in ("unfilled", "total", "weekend", "load"):
+        if after[key] != before[key]:
+            return after[key] < before[key]
+    return all(after[k] <= before[k] for k in ("special", "holiday", "friday"))
+
+
+def improve_cycles(frame, people, columns, blocked, details, gap, count, metrics_args,
+                   fixed, forbidden, allowed, groups, deadline):
+    """Aynı sayıda nöbeti koruyan ikili ve iki yönde üçlü değişimleri dene."""
+    if monotonic() >= deadline:
+        return frame
+    limits = metrics_args.get("person_limits") or {}
+    previous = metrics_args.get("initial_last_shift") or {}
+
+    def assess(table):
+        return schedule_metrics(table, people, columns, details, count, gap, **metrics_args)
+
+    def valid(table, changed):
+        if rule_breaking_shifts(table, people, columns, blocked, details, gap, forbidden, fixed, previous):
+            return False
+        if allowed and place_capacity_issues(table, details, groups, allowed):
+            return False
+        for p in changed:
+            mine = {c for c in columns if table.at[p, c]}
+            if work_rule_issues(mine, details, limits.get(p, {}), previous.get(p)):
+                return False
+            # Toplamlar değişmez. Kişisel özel gün sayısı da CP-SAT gibi sabit.
+            if special_cap(limits, p) < 999:
+                special = [c for c in columns if _is_special(details[c])]
+                if sum(c in mine for c in special) != sum(bool(frame.at[p, c]) for c in special):
+                    return False
+        return True
+
+    best = assess(frame)
+    # Her iki boyuta da süre ayır. Kabul edilen hamleden sonra listeyi yeniden oku.
+    half = (deadline + monotonic()) / 2
+    for size, end in ((2, half), (3, deadline)):
+        while monotonic() < end:
+            cells = [(p, c) for c in columns for p in people if frame.at[p, c] and (p, c) not in fixed]
+            found = False
+            for combo in combinations(cells, size):
+                if monotonic() >= end:
+                    break
+                persons, cols = zip(*combo)
+                if len(set(persons)) < size or len(set(cols)) < size:
+                    continue
+                for step in range(1, size):
+                    new = list(zip(persons, cols[step:] + cols[:step]))
+                    if any(frame.at[p, c] or (p in blocked.index and c in blocked.columns
+                                               and blocked.at[p, c]) for p, c in new):
+                        continue
+                    trial = frame.copy()
+                    for cell in combo:
+                        trial.at[cell] = False
+                    for cell in new:
+                        trial.at[cell] = True
+                    if not valid(trial, persons):
+                        continue
+                    result = assess(trial)
+                    if respects_priorities(best, result) and weighted_score(result) < weighted_score(best):
+                        frame, best, found = trial, result, True
+                        break
+                if found:
+                    break
+            if not found:
+                break
+    return frame
+
+
 def improve_schedule(current, people, columns, df_unwanted_bool, gun_detaylari, min_bosluk, kisi_sayisi,
                      forbidden_pairs=None, person_limits=None, df_preferred=None,
                      fixed_assignments=None, initial_last_shift=None, history_special=None,
@@ -73,9 +145,8 @@ def improve_schedule(current, people, columns, df_unwanted_bool, gun_detaylari, 
     """Mevcut çizelgeden daha iyisini arar.
 
     Dönen değer (yeni_çizelge, önceki_ölçüler, yeni_ölçüler). Daha iyisi
-    bulunamazsa yeni_çizelge None olur. Öncelikli ölçülerin hiçbiri
-    mevcut listeden kötüleşmez; boş nöbet dolarsa toplam farkı en fazla 1'e
-    çıkabilir, hafta sonu/tatil/Cuma/geçmiş farkları ağırlıkla korunur.
+    bulunamazsa yeni_çizelge None olur. Alt sıradaki denge yalnız daha
+    yüksek öncelikli bir ölçü iyileşirse gevşeyebilir.
     """
     from ortools.sat.python import cp_model
 
@@ -203,8 +274,6 @@ def improve_schedule(current, people, columns, df_unwanted_bool, gun_detaylari, 
             shorts.append(short)
     expr["min_short"] = sum(shorts)
     free = [p for p in people if not has_total_limit(person_limits.get(p, {}))]
-    sp_people = list(people)
-    expr["total"] = range_of([totals[p] for p in free], "total") if len(free) >= 2 else 0
 
     def count(p, test):
         return sum(x[p, c] for c in columns if test(gun_detaylari[c]))
@@ -216,10 +285,15 @@ def improve_schedule(current, people, columns, df_unwanted_bool, gun_detaylari, 
             terms_name, bound=1000 * SCALE,
         )
 
-    expr["special"] = scaled_range({p: count(p, _is_special) for p in people}, history_special, "special", sp_people)
-    expr["holiday"] = scaled_range(
-        {p: count(p, lambda d: d["holiday"]) for p in people}, history_holiday, "holiday", people
-    ) if any(gun_detaylari[c]["holiday"] for c in columns) else 0
+    weekends = {p: count(p, lambda d: d["weekend"]) for p in people}
+    specials = {p: count(p, _is_special) for p in people}
+    holidays = {p: count(p, lambda d: d["holiday"]) for p in people}
+    expr.update(monthly_balance(totals, weekends, free, range_of))
+    expr["special"] = range_of(list(specials.values()), "special")
+    expr["holiday"] = range_of(list(holidays.values()), "holiday")
+    for key, counts, past in (("special_history", specials, history_special),
+                              ("holiday_history", holidays, history_holiday)):
+        expr[key] = scaled_range(counts, past, key, people) if past else 0
     expr["friday"] = range_of(
         [count(p, is_friday_column) for p in people], "friday"
     ) if any(is_friday_column(gun_detaylari[c]) for c in columns) else 0
@@ -260,7 +334,7 @@ def improve_schedule(current, people, columns, df_unwanted_bool, gun_detaylari, 
     # Aynı ikili: beklenenden fazla ortak nöbet (schedule_metrics ile aynı ölçü).
     pair_terms = []
     if kisi_sayisi >= 2 and len(people) >= 2:
-        allowed = pair_repeat_allowed(len(people), len(columns), kisi_sayisi)
+        pair_limit = pair_repeat_allowed(len(people), len(columns), kisi_sayisi)
         for i, a in enumerate(people):
             for b in people[i + 1:]:
                 if tuple(sorted((a, b))) in together_pairs:
@@ -271,7 +345,7 @@ def improve_schedule(current, people, columns, df_unwanted_bool, gun_detaylari, 
                     model.Add(both >= x[a, c] + x[b, c] - 1)
                     together.append(both)
                 excess = model.NewIntVar(0, len(columns), "")
-                model.Add(excess >= sum(together) - allowed)
+                model.Add(excess >= sum(together) - pair_limit)
                 pair_terms.append(excess)
     expr["pair_repeat"] = sum(pair_terms)
     # Birlikte nöbet isteyenler: ikiliden yalnız birinin nöbetçi olduğu günler.
@@ -299,24 +373,25 @@ def improve_schedule(current, people, columns, df_unwanted_bool, gun_detaylari, 
                 model.Add(triple >= x[p, c] + x[p, by_day[d + 2]] + x[p, by_day[d + 4]] - 2)
                 chain_terms.append(triple)
     expr["alt_chain"] = sum(chain_terms)
+    extra = []
+    for seq, cost in long_chains(columns, days):
+        for p in people:
+            full = model.NewBoolVar("")
+            model.Add(full >= sum(x[p, c] for c in seq) - len(seq) + 1)
+            extra.append(cost * full)
+    expr["chain_extra"] = sum(extra)
 
-    # Öncelikli dengeler mevcut listeden kötü olamaz. Tek istisna: boş nöbet
-    # dolarsa toplam farkı 1'e çıkabilir (kural "en fazla 1") ve alttaki dengeler
-    # yalnız ağırlıklarıyla korunur; yoksa boş gün dolu bırakılıyordu.
-    fills = model.NewBoolVar("fills")
-    if before["unfilled"]:
-        model.Add(expr["unfilled"] <= before["unfilled"] - 1).OnlyEnforceIf(fills)
-    else:
-        model.Add(fills == 0)
-    for name in PRIMARY_METRICS:
-        limit = int(round(SCALE * before[name])) if name in SCALED_METRICS else before[name]
-        if name == "total":
-            model.Add(expr[name] <= max(limit, 1)).OnlyEnforceIf(fills)
-            model.Add(expr[name] <= limit).OnlyEnforceIf(fills.Not())
-        elif name in _FILL_RELAXED:
-            model.Add(expr[name] <= limit).OnlyEnforceIf(fills.Not())
-        else:
-            model.Add(expr[name] <= limit)
+    # Yalnız daha yüksek öncelikli bir iyileşme, alttaki sınırı gevşetebilir.
+    # Boş gün için gerekirse uygun kişiye fazladan nöbet verilir (#279 B → C).
+    model.Add(expr["min_short"] <= before["min_short"])
+    unchanged = []
+    for key in ("unfilled", "total", "weekend", "load"):
+        model.Add(expr[key] <= before[key]).OnlyEnforceIf(unchanged)
+        improved_key = model.NewBoolVar("better_" + key)
+        model.Add(expr[key] < before[key]).OnlyEnforceIf(improved_key)
+        unchanged.append(improved_key.Not())
+    for key in ("special", "holiday", "friday"):
+        model.Add(expr[key] <= before[key]).OnlyEnforceIf(unchanged)
     model.Minimize(sum(
         (WEIGHTS[name] // SCALE if name in SCALED_METRICS else WEIGHTS[name]) * expr[name] for name in WEIGHTS
     ))
@@ -325,7 +400,8 @@ def improve_schedule(current, people, columns, df_unwanted_bool, gun_detaylari, 
             model.AddHint(x[p, c], bool(p in current.index and c in current.columns and current.at[p, c]))
 
     solver = cp_model.CpSolver()
-    solver.parameters.max_time_in_seconds = float(time_limit)
+    reserve = min(0.35, float(time_limit) * 0.1)
+    solver.parameters.max_time_in_seconds = float(time_limit) - reserve
     solver.parameters.num_workers = max(1, min(4, os.cpu_count() or 1))
     solver.parameters.random_seed = 0
     status = solver.Solve(model)
@@ -336,6 +412,9 @@ def improve_schedule(current, people, columns, df_unwanted_bool, gun_detaylari, 
     for (p, c), var in x.items():
         if solver.Value(var):
             improved.at[p, c] = True
+    improved = improve_cycles(improved, people, columns, df_unwanted_bool, gun_detaylari, min_bosluk,
+                              kisi_sayisi, metric_args, fixed, forbidden_pairs, allowed, place_groups,
+                              monotonic() + reserve)
     after = schedule_metrics(improved, people, columns, gun_detaylari, kisi_sayisi, min_bosluk, **metric_args)
     # Girişte kural dışı nöbet varsa çözücünün kurala uyan listesi puana bakılmadan
     # kabul edilir; yoksa bozuk liste "daha iyi puanlı" görünüp ekranda kalıyordu.
@@ -343,10 +422,7 @@ def improve_schedule(current, people, columns, df_unwanted_bool, gun_detaylari, 
                                   forbidden_pairs, fixed, initial_last_shift)
     if broken:
         return improved, {**before, "rule_breaking": broken}, {**after, "rule_breaking": 0}
-    if after["unfilled"] < before["unfilled"]:
-        worse = (after["min_short"] > before["min_short"] or after["total"] > max(before["total"], 1))
-    else:
-        worse = any(after[name] > before[name] for name in PRIMARY_METRICS)
+    worse = not respects_priorities(before, after)
     if worse or weighted_score(after) >= weighted_score(before):
         return None, before, before
     return improved, before, after
@@ -367,6 +443,9 @@ def improve_if_needed(schedule, people, columns, df_unwanted_bool, gun_detaylari
         if (
             before["unfilled"] == 0
             and before["total"] <= 1
+            and before.get("load", 0) <= 1
+            and before.get("weekend", 0) <= 1
+            and not before.get("alt_chain", 0)
             and before["special"] <= 1
             and before["friday"] <= 1
             and before["missed_preference"] == 0

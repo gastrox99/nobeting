@@ -29,6 +29,15 @@ def _together_count(people, together_pairs):
     return sum(1 for a, b in together_pairs or () if a in people and b in people)
 
 
+def monthly_balance(totals, weekends, free, span):
+    """Aynı sırayla üretimde, ölçümde ve CP-SAT modelinde kullanılır."""
+    return {
+        "total": span([totals[p] for p in free], "total") if len(free) >= 2 else 0,
+        "weekend": span(list(weekends.values()), "weekend"),
+        "load": span([totals[p] + weekends[p] for p in free], "load") if len(free) >= 2 else 0,
+    }
+
+
 def special_cap(person_limits, person):
     """Kişinin bu ay en fazla hafta sonu/tatil nöbeti (999 = sınırsız)."""
     return (person_limits or {}).get(person, {}).get("max_special", 999)

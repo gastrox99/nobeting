@@ -57,16 +57,16 @@ def _senaryo(team, yil, ay, tatil, gap, k, seed, forbidden=None, limits=None, to
 
 def test_ayni_tohumla_cikti_degismez():
     assert _senaryo(8, 2026, 11, [], 1, 2, 1) == {
-        "liste": "01abf28450d8bce9",
-        "puan": "a60d1ab6bf882340",
-        "roller": "8fcf820f7c0f0b5e",
-        "ucret": "d352171e4a2096c4",  # haftalık ücret (UCRET_KURALLARI.md), Kasım 2026
+        "liste": "016c9baa024f5902",
+        "puan": "2bd7dc884c9ac6cc",
+        "roller": "760f643ee0b44a17",
+        "ucret": "0ac7377d44cf8146",  # haftalık ücret (UCRET_KURALLARI.md), Kasım 2026
     }
     assert _senaryo(6, 2026, 2, [3], 2, 1, 7) == {
-        "liste": "be006c4fdbd6ff2a",
-        "puan": "488ff305e0d68493",
-        "roller": "55f8b21b06dcdb54",
-        "ucret": "6add67a8194b1b55",
+        "liste": "8b0b9d3b8d4dacb3",
+        "puan": "b89f5c6a9023d638",
+        "roller": "a038760843a32425",
+        "ucret": "55ef9e97819468af",
     }
     assert _senaryo(
         8, 2026, 12, [25, 26], 1, 2, 42,
@@ -74,8 +74,8 @@ def test_ayni_tohumla_cikti_degismez():
         limits={"K2": {"max": 6, "min": 0, "max_special": 2}, "K3": {"min": 8, "max": 999}},
         together={("K4", "K5")},
     ) == {
-        "liste": "e53b37f7202d5934",
-        "puan": "410f47d7434b430c",
-        "roller": "d6a8cbfd83987b6d",
-        "ucret": "545b8350588623bd",  # haftalık ücret (UCRET_KURALLARI.md), Kasım 2026
+        "liste": "1c3c1fc55c5e6cd9",
+        "puan": "bdd7ed59986708de",
+        "roller": "6b28000fd6e15ae8",
+        "ucret": "1c537265b18d2d3a",  # haftalık ücret (UCRET_KURALLARI.md), Kasım 2026
     }

@@ -1804,6 +1804,14 @@ def _auto_improve(schedule):
 sim_clicked = st.session_state.get('run_simulation', False)
 st.session_state.run_simulation = False
 
+# İzin sonradan girilmişse mevcut kilidi sessizce silme ya da izne nöbet üretme.
+_leave_locks = [(p, c) for p, c in active_locks(st.session_state.get("locked_cells"), st.session_state.schedule_bool)
+                if st.session_state.pref_df.at[p, c] == 3]
+if _leave_locks and (sim_clicked or st.session_state.get("run_improve")):
+    st.error("İzinle çakışan kilitli nöbetleri kaldırın. " + ", ".join(f"{p} ({c})" for p, c in _leave_locks))
+    sim_clicked = False
+    st.session_state.run_improve = False
+
 if sim_clicked:
     st.session_state.incomplete_simulation = None
     is_valid, errors, warnings = validate_inputs(isimler, yil, ay, gun_sayisi, tatil_gunleri, nobet_ucreti, min_bosluk, kişi_sayısı)

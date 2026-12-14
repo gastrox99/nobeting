@@ -11,7 +11,22 @@
 - [Kararlar ve kabul örnekleri](https://github.com/gastrox99/nobeting/issues/279) eski önceliklerin önüne geçer. Ekip talepleri 574c38b ayrı tutulur.
 - [x] 1. Kurallar, dengeleme takasları, geçmiş hesapları, puanlar ve üretim girişleri ayrıldı. Eski importlar korundu. 10 sabit tohumda çizelge, puan ve ölçüler birebir karşılaştırıldı. Modül sırası canlı yükleme açısından önemli.
 - Test komutu `python -m pytest -q test_nobet.py test_iyilestir.py test_esnek.py test_hiz.py test_planlama.py test_duzeltmeler.py test_tazele.py`. [PR ve kontroller](https://github.com/gastrox99/nobeting/pulls?q=head%3Acodex%2Fadalet-ayrim).
-- [ ] 2–5. Aylık denge, hafta sonu telafisi, zincirler, istisna onayı, iki ve üç kişilik takaslar ve karşılaştırma. İlk örnek Aralık 2026, 20 ve 23 Aralık takası. Ana dalı ve son açık PR’ı kontrol et.
+- [x] 2. Aylık toplam, hafta sonu ve birleşik yük farkı üretimde ve CP-SAT içinde ortak. Geçmiş ayrı ölçülür. `python -m pytest -q test_adalet.py test_iyilestir.py`. İlk üç örnek 983c722 üzerinde başarısızdı.
+- [x] 3. Kademeli zincir cezası ve düşük öncelikli ardışık hafta sonları. Elle izin ataması engellenir, müsait değil için açık onay istenir. Standart tabloda onay sorusu, büyük tabloda uyarıdan sonra hücreyi tekrar işaretleme. Manuel atama ve tablo testleri geçti.
+- [x] 4. İyileştir süresinin en çok %10’u (en fazla 0,35 sn) ikili ve üçlü takaslara ayrıldı. Kurallar ve puan yeniden kontrol edilir. Uygun tek adaya ek nöbet ve aylık toplam önceliği dahil `python -m pytest -q test_adalet.py` 10/10 geçti.
+- [x] 5. [PR #281](https://github.com/gastrox99/nobeting/pull/281) sentetik kıyas. `python -m pytest -q test_adalet.py` 12/12 ve `python -m pytest -q test_iyilestir.py test_esnek.py test_birlikte.py` 48/48 geçti. Bilinçli sıralama değişikliği nedeniyle test_altin.py özetleri yenilendi. Ücret hesabı değişmedi.
+
+Aralık 2026 için 7 sentetik kişi, günde 2 nöbetçi, bir tam gün dinlenme, kişi başı rastgele 3 engelli gün, 0–9 tohumları, 15 simülasyon, 1 saniyelik İyileştir bütçesi. Eski sürüm 983c722. On listede de boş yer ve temel kural ihlali yok. Aylık toplam ve hafta sonu farkı iki sürümde de 1. Yük, toplam nöbet sayısına hafta sonu sayısı eklenerek ölçüldü.
+
+| Ölçü | Önce | Sonra |
+|---|---:|---:|
+| Liste oluştur sonrası ortalama yük farkı | 1,9 | 1,0 |
+| İyileştir sonrası ortalama yük farkı | 1,8 | 1,0 |
+| Liste oluştur medyan süre (sn) | 0,090 | 0,073 |
+| İyileştir medyan süre (sn, model kurma dahil) | 1,151 | 1,194 |
+
+Süreler çalışma ortamına bağlıdır. Kısa takas araması tüm kombinasyonları garanti etmez. Birleştirme için son commit üzerindeki beş GitHub kontrolüne bakın. Canlı sitede kullanıcı listesiyle deneme yapılmadı.
+
 
 ## Tercih ekranını sadeleştirme
 
