@@ -969,7 +969,7 @@ def render_excel_import(yil, ay, gun_detaylari, isimler, sutunlar, role_names, s
                 st.rerun()
             if not st.button("Taslağa uygula", key="excel_apply", disabled=broken) or broken:
                 return
-            save_undo_state()
+            save_undo_state("Excel’den yükle")
             st.session_state.schedule_bool = proposed
             st.session_state.cached_rows_liste = rows
             st.session_state.cached_role_names = role_names

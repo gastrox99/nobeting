@@ -1137,15 +1137,19 @@ def _save_period(period, team, schedule, preferences, rows, locks, hidden, error
     """
     _year, _month = period
     _box = _version_box("schedule_version")
+    _action = st.session_state.get("save_action")
     try:
         _ok = save_schedule(
             otomatik_kayit_adi(_year, _month), _year, _month, team, schedule,
             pref_df=preferences, rows_liste=rows, owner=current_owner,
             settings_dict={"locked": locks_to_json(locks), "hidden": hidden},
-            expected_version=_box.get("version"), version_out=_box, writer=_writer,
+            expected_version=_box.get("version"), version_out=_box,
+            writer=f"{_writer} · işlem: {_action}"[:200] if _action else _writer,
             **({"approvals": st.session_state["team_requests_approved"]}
                if st.session_state.get("team_requests_approved") else {}),
         )
+        if _ok and _action is not None and st.session_state.get("save_action") == _action:
+            st.session_state.pop("save_action", None)
         if _ok and st.session_state.pop("team_requests_approved", None):
             st.session_state.pop("team_requests_all_cache", None)
             st.toast("Talep ve tercihler birlikte kaydedildi.", icon="✅")
@@ -1889,7 +1893,7 @@ if sim_clicked:
                 # Ayrıntı tablonun altında kaldığı için telefonda düğmenin yanında kısa haber verilir.
                 st.toast("Liste eksik kaldı. Ayrıntılar tablonun altında.", icon="⚠️")
             else:
-                save_undo_state()
+                save_undo_state("Liste oluştur")
                 st.session_state.schedule_bool = _new_schedule
                 st.session_state.should_regenerate_assignments = True
                 st.session_state.simulation_success_pending = True
@@ -1947,7 +1951,7 @@ if st.session_state.pop("run_improve", False):
                     else:
                         st.session_state.improve_notice = ("info", ["Daha iyi bir liste bulunamadı; mevcut liste korundu."])
                 else:
-                    save_undo_state()
+                    save_undo_state("İyileştir")
                     st.session_state.schedule_bool = _improved
                     # Görev yerleri yalnızca değişen günlerde güncellenir (elle
                     # yapılan görev değişiklikleri korunur).
@@ -2001,7 +2005,7 @@ if _incomplete is not None:
                 st.rerun()
         with _decision_cols[1]:
             if st.button("Eksik sonuçla devam et", key="accept_incomplete_simulation"):
-                save_undo_state()
+                save_undo_state("Liste oluştur")
                 st.session_state.schedule_bool = _incomplete["schedule"]
                 st.session_state.should_regenerate_assignments = True
                 st.session_state.switch_to_assign_mode = True

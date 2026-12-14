@@ -18,8 +18,11 @@ def current_state_snapshot():
         'hidden': dict(st.session_state.get('hidden_people') or {}),
     }
 
-def save_undo_state():
-    """Geri al için mevcut durumu (çizelge, tercihler, görevler, kilitler) saklar."""
+def save_undo_state(action="Elle düzenleme"):
+    """Geri al için mevcut durumu (çizelge, tercihler, görevler, kilitler) saklar.
+
+    ``action`` sürüm geçmişinde bu değişikliğin adı olarak görünür (sonraki kayıtta)."""
+    st.session_state.save_action = action
     if 'undo_history' not in st.session_state:
         st.session_state.undo_history = []
     if 'redo_history' not in st.session_state:

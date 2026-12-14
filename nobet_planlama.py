@@ -323,7 +323,7 @@ def render_planner(frame, context, undo, disabled, **args):
                 st.error("Teklif kaydedilemedi.")
         return
     if st.button("Seçilen planı taslağa uygula", key="plan_apply", type="primary"):
-        undo()
+        undo("Planlama")
         state.schedule_bool = new.copy()
         state.should_regenerate_assignments = False
         state.pop("plans", None)
@@ -410,7 +410,7 @@ def pending_swap(owner, frame, args, undo):
             else:
                 # Teklif, taslak kaydedildikten sonra kapanır (finish_pending_swap):
                 # önce kapatılırsa kayıt olmadığında takas hiçbir yerde kalmıyordu.
-                undo()
+                undo("Becayiş")
                 st.session_state.schedule_bool = candidate.copy()
                 st.session_state.should_regenerate_assignments = False
                 st.session_state.pop("plans", None)

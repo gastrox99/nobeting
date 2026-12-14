@@ -208,7 +208,16 @@ def restore_backup(parsed, summary, current_owner, include_locked=False, include
     st.rerun()
 
 
+def _history_label(revision, when, actor):
+    """Seçim kutusu metni: önce işlem adı (biliniyorsa), sonra cihaz."""
+    device, _, action = str(actor).partition(" · işlem: ")
+    return " · ".join(part for part in (f"#{revision}", f"{when:%d.%m.%Y %H:%M:%S}", action, device) if part)
+
+
 def _history_panel(owner, year, month):
+    _restored = st.session_state.pop("revision_restored_notice", None)
+    if _restored:
+        st.toast(f"#{_restored} sürümü taslağa geri alındı.", icon="↩️")
     if not st.toggle("Sürüm geçmişi ve Drive durumu", key=f"history_{year}_{month}"):
         return
     try:
@@ -229,8 +238,7 @@ def _history_panel(owner, year, month):
         if not versions:
             st.caption("Henüz kayıtlı sürüm yok.")
             return
-        labels = {i: f"#{i} · {when:%d.%m.%Y %H:%M:%S} · {owner or 'Yerel kullanıcı'} · {actor}"
-                  for i, when, actor in versions}
+        labels = {i: _history_label(i, when, actor) for i, when, actor in versions}
         v = st.selectbox("Kayıtlı çizelge sürümü", list(labels), format_func=labels.get)
         data = db.month_history(owner, year, month, v)[0][0]
         rows = json.loads(data.get("rows_liste_json") or "[]")
@@ -252,6 +260,7 @@ def _history_panel(owner, year, month):
         if st.button("Sürümü geri yükle", disabled=disabled or not confirm):
             if db.restore_revision(owner, year, month, v, current, "Sürüm geçmişi"):
                 st.session_state.clear()
+                st.session_state.revision_restored_notice = v
                 st.rerun()
             st.error("Sürüm geri yüklenemedi.")
     except Exception as exc:

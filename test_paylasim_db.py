@@ -572,7 +572,7 @@ from test_planlama import fixture
 from nobet_planlama import pending_swap
 f, args = fixture()
 args["period"] = (2099, 1)
-pending_swap({owner!r}, f, args, lambda: None)
+pending_swap({owner!r}, f, args, lambda *_: None)
 """, default_timeout=30).run()
     next(b for b in at.button if b.label.startswith("Kuralları denetle")).click().run()
     assert not at.exception

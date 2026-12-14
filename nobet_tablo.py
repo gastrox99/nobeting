@@ -320,12 +320,14 @@ def render_grid_tab(isimler, sutunlar, gun_detaylari, yil, ay, today_date, ui,
             _snap = undo_history_state(st.session_state, current_state_snapshot())
             if _snap is not None:
                 restore_snapshot(_snap, sutunlar, gun_detaylari)
+                st.session_state.save_action = "Geri"
                 st.rerun()
     with action_cols[3]:
         if st.button("↪️ İleri", width="stretch", disabled=len(st.session_state.redo_history)==0):
             _snap = redo_history_state(st.session_state, current_state_snapshot())
             if _snap is not None:
                 restore_snapshot(_snap, sutunlar, gun_detaylari)
+                st.session_state.save_action = "İleri"
                 st.rerun()
 
     with action_cols[4]:
@@ -346,7 +348,7 @@ def render_grid_tab(isimler, sutunlar, gun_detaylari, yil, ay, today_date, ui,
         shifts = left.button("Yalnız nöbetleri sil", width="stretch")
         all_data = right.button("Tercih ve izinleri de sil", width="stretch")
         if shifts or all_data:
-            save_undo_state()
+            save_undo_state("Taslağı temizle")
             if all_data:
                 st.session_state.pref_df = pd.DataFrame(0, index=isimler, columns=sutunlar)
                 st.session_state.hidden_people = {}
