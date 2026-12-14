@@ -27,6 +27,19 @@ def _identity(settings, person):
     return (settings.get("share_pins") or {}).get(person) or ""
 
 
+def _bindings(share, pin):
+    """Geçerli bağlar: yeni abonelikler yalnız ekip bağlantısına bağlıdır (PIN değişse de
+    sürer); eski abonelikler PIN'siz ya da güncel PIN'le açılmış olabilir."""
+    return [_hash(share), _hash(share + ":"), _hash(share + ":" + pin)]
+
+
+def _names(settings, person):
+    """Kişinin güncel adı ve ona çevrilen eski adları (ad düzeltmesinden önce açılan abonelikler)."""
+    team = [p.strip() for p in (settings.get("team") or "").split(",")]
+    aliases = settings.get("name_aliases") or {}
+    return [person] + [old for old in aliases if old != person and resolve_alias(old, aliases, team) == person]
+
+
 def create_feed(owner, person, share):
     """Kalıcı ekip bağlantısıyla yeni bir abonelik aç. Mevcutları değiştirme."""
     if not share:
@@ -51,25 +64,25 @@ def _feeds(owner, person, *, share=None, digest=None, revoke_id=None):
             row = cur.fetchone()
             if not row:
                 return None
-            pin = _identity(json.loads(row[0]), person)
+            settings = json.loads(row[0])
+            pin = _identity(settings, person)
             if pin is None:
                 return None
-            binding = _hash(row[1] + ":" + pin)
             if share and share == row[1]:
                 token = secrets.token_urlsafe(32)
                 cur.execute("""INSERT INTO calendar_feeds(owner,person,token_hash,binding)
                                VALUES (%s,%s,%s,%s) RETURNING id""",
-                            (owner, person, _hash(token), binding))
+                            (owner, person, _hash(token), _hash(row[1])))
                 return token, cur.fetchone()[0]
             if not digest or pin != digest:
                 return None
-            args = (owner, person, binding)
+            args = (owner, _names(settings, person), _bindings(row[1], pin))
             if revoke_id is not None:
-                cur.execute("""DELETE FROM calendar_feeds WHERE owner=%s AND person=%s
-                               AND binding=%s AND id=%s""", (*args, revoke_id))
+                cur.execute("""DELETE FROM calendar_feeds WHERE owner=%s AND person=ANY(%s)
+                               AND binding=ANY(%s) AND id=%s""", (*args, revoke_id))
                 return cur.rowcount == 1
-            cur.execute("""SELECT id FROM calendar_feeds WHERE owner=%s AND person=%s
-                           AND binding=%s ORDER BY id DESC""", args)
+            cur.execute("""SELECT id FROM calendar_feeds WHERE owner=%s AND person=ANY(%s)
+                           AND binding=ANY(%s) ORDER BY id DESC""", args)
             return [r[0] for r in cur.fetchall()]
     finally:
         conn.close()
@@ -92,10 +105,11 @@ def _calendar(token):
         return None
     person, binding, share, raw = records[0][:4]
     settings = json.loads(raw)
+    team = [p.strip() for p in (settings.get("team") or "").split(",")]
+    person = resolve_alias(person, settings.get("name_aliases"), team)
     pin = _identity(settings, person)
-    if pin is None or binding != _hash(share + ":" + pin):
-        return None
-    team = [p.strip() for p in settings["team"].split(",")]
+    if pin is None or binding not in _bindings(share, pin):
+        return _renew_notice(token)
 
     def mine(name):
         return resolve_alias(name, settings.get("name_aliases"), team) == person
@@ -122,6 +136,19 @@ def _calendar(token):
                           f"DTSTART;VALUE=DATE:{start:%Y%m%d}", f"DTEND;VALUE=DATE:{end:%Y%m%d}",
                           "SUMMARY:" + _ics_escape(title), "END:VEVENT"])
     lines.append("END:VCALENDAR")
+    return "\r\n".join(_ics_fold(line) for line in lines) + "\r\n"
+
+
+def _renew_notice(token):
+    """Ekip bağlantısı yenilenmiş ya da kişi ekipten çıkmış: takvim eski nöbetlerde
+    sessizce donmasın, bugüne tek bir 'yenileyin' notu düşsün."""
+    today = now_tr().date()
+    lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Nobeting//TR", "CALSCALE:GREGORIAN",
+             "X-WR-CALNAME:Nöbetlerim", "BEGIN:VEVENT", f"UID:{_hash(token)[:20]}-yenile@nobeting",
+             f"DTSTAMP:{today:%Y%m%d}T000000Z", f"DTSTART;VALUE=DATE:{today:%Y%m%d}",
+             f"DTEND;VALUE=DATE:{today + timedelta(days=1):%Y%m%d}",
+             "SUMMARY:" + _ics_escape("Nöbet takvimi güncellenmiyor: ekip bağlantısından aboneliği yenileyin"),
+             "END:VEVENT", "END:VCALENDAR"]
     return "\r\n".join(_ics_fold(line) for line in lines) + "\r\n"
 
 
@@ -163,6 +190,7 @@ def calendar_response(request):
     return Response(data, media_type="text/calendar", headers=headers)
 
 
-routes = [Route("/takvim/{token}.ics", calendar_response, methods=["GET"])]
+# st.App rotayı açılışta bir kez alır; modül yeniden yüklense de güncel işlev çalışsın.
+routes = [Route("/takvim/{token}.ics", lambda request: calendar_response(request), methods=["GET"])]
 
 _nobet_loaded_stamp = os.stat(__file__).st_mtime_ns
