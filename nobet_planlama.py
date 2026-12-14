@@ -115,7 +115,7 @@ def solve(
         sp = sum(x[p, c] for c in special)
         model.add_linear_constraint(total, lim.get("min", 0), lim.get("max", 999))
         model.add(sp <= special_cap(limits, p))
-        totals.append(10 * total)
+        totals.append(total)
         weekends.append(sp)
         if swap:
             model.add(total == int(frame.loc[p].sum()))
@@ -154,16 +154,17 @@ def solve(
         model.add_min_equality(lo, values)
         return hi - lo
 
-    balance = 3 * spread(totals) + 18 * spread(weekends)
-    cost = (
-        balance
-        + (45 if mode == "Tercih" else 5) * (sum(prefs) + sum(soft))
-        + (32 if mode == "Dinlenme" else 2) * sum(near)
-        + 4 * sum(splits)
-    )
+    pref_weight, near_weight = (45 if mode == "Tercih" else 5), (32 if mode == "Dinlenme" else 2)
+    rest = pref_weight * (sum(prefs) + sum(soft)) + near_weight * sum(near) + 4 * sum(splits)
+    # #279 öncelik sırası (nobet_adalet ile aynı): önce aylık toplam eşitliği, sonra hafta
+    # sonu eşitliği, sonra planın kendi önceliği. Her basamak alttakilerin en büyük
+    # değerinden ağır basar; tercih ya da dinlenme eşitliği bozamaz.
+    weekend_weight = pref_weight * (len(prefs) + len(soft)) + near_weight * len(near) + 4 * len(splits) + 1
+    total_weight = weekend_weight * (len(cols) + 1)
+    cost = total_weight * spread(totals) + weekend_weight * spread(weekends) + rest
     if mode == "Onar":
         # Önce değişen hücre sayısını en aza indir. Eşit sonuçlarda dengeyi gözet.
-        cost += (500000 + 100 * len(splits)) * sum(changes)
+        cost += total_weight * (len(cols) + 1) * sum(changes)
     if history:
         # Aylık maliyetin tek puanını bile geçmişle değiştirme. Toplamlar
         # eşitse aşağıdaki terim tüm adaylarda aynı sabittir.
