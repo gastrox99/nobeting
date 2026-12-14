@@ -137,3 +137,32 @@ def test_total_first_when_weekend_only_transfer_can_equalize():
     blocked.iloc[1, 4] = False
     new, _, after = improve_schedule(current, names, cols, blocked, info, 0, 1, time_limit=1)
     assert new is not None and after["total"] == 0 and after["weekend"] == 2
+
+
+def test_cycle_respects_place_and_special_limit():
+    from time import monotonic
+    from nobet_iyilestir import improve_cycles
+    frame, info = december()
+    cols = list(info)
+    blocked = ~frame
+    blocked.iloc[:, [19, 22]] = False
+    args = (frame, list(frame.index), cols, blocked, info, 1, 1)
+    for metrics, places in [({}, {20: {"B": {"Servis"}}}),
+                            ({"person_limits": {"B": {"max_special": 1}}}, {})]:
+        result = improve_cycles(*args, metrics, set(), set(), places, [("Acil", ["Acil"])], monotonic()+1)
+        assert result.equals(frame)
+
+
+def test_automatic_never_assigns_blocked_staff():
+    from nobet_core import run_scheduling_core
+    from nobet_iyilestir import improve_schedule
+    info = build_gun_detaylari(2026, 12, 3, [])
+    cols = list(info)
+    names = list("ABC")
+    blocked = pd.DataFrame(True, index=names, columns=cols)
+    blocked.iloc[0, [0, 2]] = False
+    args = (names, cols, blocked, info, 1, 1)
+    result, _ = run_scheduling_core(*args)
+    assert result.equals(~blocked)
+    better, _, _ = improve_schedule(result, *args, time_limit=1)
+    assert better is None or better.equals(~blocked)
