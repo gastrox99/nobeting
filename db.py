@@ -796,6 +796,9 @@ _PAYLOAD = """jsonb_build_object('team_members',s.team_members, 'pref_json',s.pr
                  FROM schedule_data d WHERE d.schedule_id=s.id), '[]'::jsonb))"""
 
 
+HISTORY_KEEP = 50   # ay başına saklanan taslak sürümü; eskiler aynı sorguda silinir
+
+
 def _record_history(cur, schedule_id, writer):
     # Aynı içerik ikinci bir sürüm oluşturmaz. Sürüm hesabıyla aynı ağ turu.
     cur.execute(f"""
@@ -807,8 +810,14 @@ def _record_history(cur, schedule_id, writer):
             SELECT id, %s, digest, payload FROM current_row r
             WHERE digest IS DISTINCT FROM
                 (SELECT h.digest FROM schedule_history h WHERE h.schedule_id=r.id ORDER BY h.id DESC LIMIT 1)
+            RETURNING 1
+        ), pruned AS (
+            -- Yeni satır bu sorguda görünmez: eski satırlardan HISTORY_KEEP-1 tanesi kalır.
+            DELETE FROM schedule_history WHERE schedule_id=%s AND EXISTS (SELECT 1 FROM recorded)
+              AND id <= (SELECT h.id FROM schedule_history h WHERE h.schedule_id=%s
+                         ORDER BY h.id DESC OFFSET %s LIMIT 1)
         ) SELECT digest FROM current_row
-    """, (schedule_id, writer or "Kayıt"))
+    """, (schedule_id, writer or "Kayıt", schedule_id, schedule_id, max(HISTORY_KEEP - 1, 0)))
     return f"h:{cur.fetchone()[0]}"
 
 
