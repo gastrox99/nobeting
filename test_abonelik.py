@@ -7,7 +7,8 @@ from starlette.testclient import TestClient
 from starlette.applications import Starlette
 import db
 from nobet_core import now_tr
-from nobet_abonelik import change_feed, routes
+from nobet_abonelik import routes
+import nobet_abonelik as feed
 
 
 @pytest.mark.skipif(not os.getenv("TEST_DATABASE_URL"), reason="PostgreSQL gerekli")
@@ -24,13 +25,17 @@ def test_calendar(monkeypatch):
             owner=owner, expected_version=db.FORCE)
     def settings(pin):
         assert db.save_app_settings({"team":"Ali, Ece","share_pins":{"Ali":pin}},owner,expected_version=db.FORCE)
-    def link(pin):
-        return "/takvim/"+change_feed(owner,"Ali",pin)+".ics"
+    def link(name="Ali"):
+        token, number = feed.create_feed(owner, name, share)
+        return "/takvim/"+token+".ics", number
     settings("abc")
-    db.create_share_link(owner,0,0)
+    share = db.create_share_link(owner,0,0)
     save(1)
-    assert not change_feed(owner,"Ali","wrong")
-    url = link("abc")
+    assert not feed.create_feed(owner,"Ali","wrong")
+    assert not feed.create_feed(owner,"Dışarı",share)
+    url, first = link()
+    other, _ = link("Ece")
+    assert db.init_db()
     with TestClient(Starlette(routes=routes)) as client:
         assert client.get(url).status_code == 200
         assert "VEVENT" not in client.get(url).text
@@ -45,15 +50,21 @@ def test_calendar(monkeypatch):
         assert f"DTSTART;VALUE=DATE:{y}{m:02}02" in client.get(url).text
         assert db.set_month_published(owner,y,m,False)
         assert "VEVENT" not in client.get(url).text
-        new = link("abc")
-        assert client.get(url).status_code == 404
+        new, second = link()
+        assert first != second
+        assert client.get(url).status_code == client.get(other).status_code == 200
         assert client.get(new).status_code == 200
-        assert change_feed(owner,"Ali","abc",revoke=True)
+        for pin in ("", None, "wrong"):
+            assert not feed.manage_feeds(owner,"Ali",pin)
+            assert not feed.manage_feeds(owner,"Ali",pin,second)
+        assert not feed.manage_feeds(owner,"Ece","",first)
+        assert feed.manage_feeds(owner,"Ali","abc") == [second, first]
+        assert feed.manage_feeds(owner,"Ali","abc",second)
         assert client.get(new).status_code == 404
-        new = link("abc")
+        assert client.get(url).status_code == 200
         settings("def")
-        assert client.get(new).status_code == 404
-        newest = link("def")
+        assert client.get(url).status_code == 404
+        newest, _ = link()
         db.delete_all_share_links(owner)
         assert client.get(newest).status_code == 404
 
@@ -106,8 +117,8 @@ def test_cloud_subscription_when_module_flag_is_stale(monkeypatch):
     calls = []
     def create(*args, **kwargs):
         calls.append((args, kwargs))
-        return "deneme"
-    monkeypatch.setattr(feed, "change_feed", create)
+        return "deneme", 42
+    monkeypatch.setattr(feed, "create_feed", create)
     app = AppTest.from_string("""
 from nobet_paylasim import render_subscription
 render_subscription("test", "Ada", "digest")
@@ -115,7 +126,6 @@ render_subscription("test", "Ada", "digest")
     assert not app.exception
     assert any(w.label == "Takvim aboneliği" for w in app.toggle)
     app.toggle[0].set_value(True).run()
-    app.checkbox[0].set_value(True)
     app.button[0].click().run()
     assert len(calls) == 1 and app.code[0].value == feed.CLOUD + "/~/+/takvim/deneme.ics"
     monkeypatch.setattr(feed, "subscription_base", lambda base: None)

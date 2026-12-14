@@ -469,8 +469,18 @@ def init_db():
                     ALTER TABLE published_months ADD COLUMN IF NOT EXISTS receipts JSONB;
                     CREATE TABLE IF NOT EXISTS calendar_feeds (
                         owner TEXT NOT NULL, person TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE,
-                        binding TEXT NOT NULL, PRIMARY KEY (owner, person)
+                        binding TEXT NOT NULL, id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY
                     );
+                    -- Eski bağlantıların özetlerini koru, kişi başına tek kayıt sınırını kaldır.
+                    DO $migration$
+                    BEGIN
+                        IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid='calendar_feeds'::regclass
+                                       AND attname='id' AND NOT attisdropped) THEN
+                            ALTER TABLE calendar_feeds DROP CONSTRAINT calendar_feeds_pkey;
+                            ALTER TABLE calendar_feeds ADD COLUMN id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY;
+                        END IF;
+                    END $migration$;
+                    CREATE INDEX IF NOT EXISTS calendar_feed_person ON calendar_feeds(owner, person);
                     ALTER TABLE published_months ADD COLUMN IF NOT EXISTS swap_offer JSONB;
                     CREATE TABLE IF NOT EXISTS request_windows (
                         owner TEXT NOT NULL, year INT NOT NULL, month INT NOT NULL,

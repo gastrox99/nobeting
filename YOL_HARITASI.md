@@ -6,6 +6,11 @@
 
 3A uygulandı. Sıradaki ekip talebi işi **3B, dönem kapandıktan sonra geç başvuru ve ayrı onay**. 574c38b içindeki 3A değişikliklerini yeniden uygulama. Önce bu sayfayı, README ve CLAUDE.md içindeki korunan davranışları oku. GitHub'da açık PR'ları, dalın son commit'ini ve son test sonuçlarını kontrol et. Aynı değişikliği iki kez uygulama. Kutular uygulama ve ilgili testler birlikte tamamlanınca işaretlenir. Birleştirme ve canlı kontrol için PR bağlantısını ve GitHub Actions sonucunu esas al. Her PR'da bu notu yapılanlar, test komutu, kalan riskler ve bir sonraki adımla güncelle.
 
+## 14 Aralık · Birden fazla takvim aboneliği
+
+- Kalıcı ekip bağlantısında ad seçen herkes yayımlanan nöbetler için PIN girmeden abonelik oluşturabilir. Ad seçimi kimlik doğrulamaz. Tek seferlik ICS aynı yerde kalır. Her bağlantının ayrı numarası vardır. Önceki bağlantılar korunur. Ücret PIN’i yalnız yönetim ve iptal için gerekir. Ekip bağlantısı veya PIN değişirse eski abonelikler geçersizleşir.
+- `python -m pytest -q test_abonelik.py test_browser_paylasim.py test_nobet.py` ile PostgreSQL, tarayıcı ve modül yenilemeyi denetle. [PR ve testler](https://github.com/gastrox99/nobeting/pulls?q=head%3Acodex%2Fcoklu-takvim). Yayından sonra örnek takvim adresini kontrol et. Telefonun yenileme sıklığı takvim uygulamasına bağlıdır.
+
 ## 14 Aralık · PIN sonrası takvim aboneliği
 
 - PIN açılmışken abonelik seçeneği modülün geçici durumuna bağlı olarak gizlenebiliyordu. Görünüm her çalışmada yüklenen paylaşım modülünde. Tek seferlik ICS ve abonelik ayrıldı. Cloud üzerinde bağlantı üretmeden önce kişisel bilgi içermeyen örnek takvim doğrulanır.
