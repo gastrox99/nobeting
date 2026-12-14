@@ -4,7 +4,13 @@
 
 ## Buradan devam et
 
-Öncelikli iş [#279](https://github.com/gastrox99/nobeting/issues/279) adalet ve iyileştirme. Ayrı dalda bekleyen iş **3A, talebim yok ve tamamladım durumlarını yanıt vermeyenlerden ayırma**. Önce bu sayfayı, README ve CLAUDE.md içindeki korunan davranışları oku. GitHub'da açık PR'ları, dalın son commit'ini ve son test sonuçlarını kontrol et. Aynı değişikliği iki kez uygulama. Kutular uygulama ve ilgili testler birlikte tamamlanınca işaretlenir. Birleştirme ve canlı kontrol için PR bağlantısını ve GitHub Actions sonucunu esas al. Her PR'da bu notu yapılanlar, test komutu, kalan riskler ve bir sonraki adımla güncelle.
+3A uygulandı. Sıradaki ekip talebi işi **3B, dönem kapandıktan sonra geç başvuru ve ayrı onay**. 574c38b içindeki 3A değişikliklerini yeniden uygulama. Önce bu sayfayı, README ve CLAUDE.md içindeki korunan davranışları oku. GitHub'da açık PR'ları, dalın son commit'ini ve son test sonuçlarını kontrol et. Aynı değişikliği iki kez uygulama. Kutular uygulama ve ilgili testler birlikte tamamlanınca işaretlenir. Birleştirme ve canlı kontrol için PR bağlantısını ve GitHub Actions sonucunu esas al. Her PR'da bu notu yapılanlar, test komutu, kalan riskler ve bir sonraki adımla güncelle.
+
+## 14 Aralık · 3A ve takvim aboneliği
+
+- Talebim yok onay beklemez ve eski kaydı silmez. Tamamladım günleri onaya yollar. Güncelleme işareti kaldırır. Hatırlatma yalnız yanıt beklenen kişilere gider. Eski talep formundaki kimlik seçimi korunur.
+- Paylaş ve ekip sayfasında takvim aboneliğine ulaşma yolu gösterilir. Kişisel bağlantı için ücret PIN’i gerekir.
+- `python -m pytest -q test_talepler.py test_acilis_okumalari.py test_abonelik.py test_yayin.py test_paylasim_db.py`. PostgreSQL kontrolleri geçici GitHub test veritabanında. [PR ve kontroller](https://github.com/gastrox99/nobeting/pulls?q=head%3Acodex%2Fyanit-3a).
 
 ## 14 Aralık · Adalet ve iyileştirme
 
@@ -108,7 +114,7 @@ Süreler çalışma ortamına bağlıdır. Kısa takas araması tüm kombinasyon
 
 ### 3. Ekip talepleri
 
-- [ ] Talebim yok ve tamamladım bildirimlerini yanıt vermeyenden ayır. Düzenlemede durumun güncellendiğini test et.
+- [x] Talebim yok ve tamamladım bildirimlerini yanıt vermeyenden ayır. Düzenlemede durumun güncellendiğini test et.
 - [ ] Tarih kapandıktan sonra ayrı geç talep ve yönetici onayı. Eski ekrandan olağan gönderim kapalı kalmalı.
 
 ### 4. Kalite ve adalet

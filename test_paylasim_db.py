@@ -579,3 +579,54 @@ pending_swap({owner!r}, f, args, lambda: None)
     assert at.session_state["schedule_bool"].equals(new)
     assert db.swap_offer(*k) is None
     assert db.load_schedule("Otomatik_2099_01", 2099, 1, owner=owner, published_only=True)[1].equals(f)
+
+
+def test_yanit_durumlari(owner):
+    today = now_tr().date()
+    yesterday = today - timedelta(days=1)
+    def send(days=None, **flags):
+        return db.submit_team_request(owner, 2027, 1, "Ali", days or {}, **flags)
+    days = {"izin": [10]}
+    assert send(no_request=True) == "ok"
+    assert not db.list_team_requests(owner)
+    assert db.list_team_requests(owner, include_decided=True)[0]["status"] == "no_request"
+    assert send(days, completed=True) == "ok"
+    assert send(no_request=True) == "changed"
+    assert db.list_team_requests(owner)[0]["days"]["_done"]
+    assert send(days) == "ok"
+    r = db.list_team_requests(owner)[0]
+    assert r["days"] == days
+    assert db.decide_team_request(owner, r["id"], "approved", days=days)
+    assert send(no_request=True) == "changed"
+    assert db.set_request_window(owner, 2027, 1, yesterday, yesterday)
+    assert send(days, completed=True) == "closed"
+    assert send(no_request=True) == "closed"
+
+
+def test_ekip_formu_yanit(owner):
+    from streamlit.testing.v1 import AppTest
+    from nobet_core import request_open_months
+    today = now_tr().date()
+    year, month = request_open_months(today)[1]
+    at = AppTest.from_string(f"""
+from nobet_paylasim import _render_request_form
+_render_request_form({owner!r}, "Ali")
+""", default_timeout=60).run()
+    def click(label):
+        next(b for b in at.button if label in b.label).click().run()
+        assert not at.exception
+    click("Talebim yok")
+    assert not db.list_team_requests(owner)
+    assert any("Talebim yok" in s.value for s in at.success)
+    at.text_input[0].input("7")
+    click("Tamamladım")
+    assert db.list_team_requests(owner)[0]["days"]["_done"]
+    at.text_input[0].input("8")
+    click("Talebi güncelle")
+    assert "_done" not in db.list_team_requests(owner)[0]["days"]
+    yesterday = today - timedelta(days=1)
+    assert db.set_request_window(owner, year, month, yesterday, yesterday)
+    at.text_input[0].input("9")
+    click("Talebi güncelle")
+    assert not at.text_input
+    assert [8] in db.list_team_requests(owner)[0]["days"].values()
