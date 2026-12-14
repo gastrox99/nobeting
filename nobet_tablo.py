@@ -7,7 +7,7 @@ import pandas as pd
 import streamlit as st
 
 from nobet_core import (
-    PREF_LEAVE, PREF_UNAVAILABLE,
+    PREF_LEAVE, PREF_UNAVAILABLE, TR_AY_ADLARI,
     active_locks,
     escape_html,
     get_preference_grid_legend,
@@ -342,7 +342,7 @@ def render_grid_tab(isimler, sutunlar, gun_detaylari, yil, ay, today_date, ui,
                     st.rerun()
 
     if pending:
-        st.warning(f"{ay:02}/{yil} taslağında neleri silmek istiyorsunuz? "
+        st.warning(f"{TR_AY_ADLARI[ay]} {yil} taslağında neleri silmek istiyorsunuz? "
                    "Nöbet kilitleri de kalkar. Geri ile işlemi geri alabilirsiniz.")
         left, right = st.columns(2)
         shifts = left.button("Yalnız nöbetleri sil", width="stretch")

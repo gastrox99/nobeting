@@ -204,12 +204,12 @@ def render_planner(frame, context, undo, disabled, **args):
     )
     owner = context[0]
     if state.pop("swap_applied", None) == (owner, *args["period"]):
-        st.success("Becayiş taslağa işlendi. Ekibin görmesi için kontrol edip yayımlayın.")
+        st.success("Becayiş taslağa işlendi. Ekibin görmesi için kontrol edip yayınlayın.")
     _plan_days = state.pop("plan_applied", None)
     if _plan_days:
         # Uygulamadan sonra öneri tablosu kayboluyor ve hiçbir şey yazmıyordu.
         st.success(f"Plan taslağa işlendi ({_plan_days} gün değişti). Beğenmezseniz ↩️ Geri ile dönebilirsiniz; "
-                   "kontrol edip yayımlayın.")
+                   "kontrol edip yayınlayın.")
     if action == "Bekleyen becayiş":
         if disabled:
             st.warning("Ay kilitli veya kayıt bekliyor.")
@@ -233,7 +233,7 @@ def render_planner(frame, context, undo, disabled, **args):
         swap = st.selectbox("Değiştirilecek nöbet", options, format_func=lambda t: f"{t[1]} · {t[0]}")
         modes = ["Becayiş"]
         st.caption(
-            "İki kişinin toplam nöbet sayısını koruyan bir takas aranır. Uygulamadan önce iki kişiyle de görüşün."
+            "İki kişinin toplam nöbet sayısını koruyan bir becayiş aranır. Uygulamadan önce iki kişiyle de görüşün."
         )
     elif action.startswith("Üç"):
         modes = ["Dengeli", "Tercih", "Dinlenme"]
@@ -322,7 +322,7 @@ def render_planner(frame, context, undo, disabled, **args):
                 if db.swap_action(owner, *args["period"], "send", cells=cells):
                     st.success("Teklif ekip bağlantısında iki kişinin yanıtına açıldı.")
                 else:
-                    st.warning("Açık teklif, iki kişinin PIN’leri ve yayımlanan listedeki nöbetleri kontrol edin.")
+                    st.warning("Açık teklif, iki kişinin PIN’leri ve yayınlanan listedeki nöbetleri kontrol edin.")
             except Exception as error:
                 db.log_unexpected("Becayiş teklifi", error)
                 st.error("Teklif kaydedilemedi.")
@@ -417,7 +417,7 @@ def pending_swap(owner, frame, args, undo):
         if st.button("Kuralları denetle ve taslağa uygula", key="take_" + oid):
             candidate = checked_swap(frame, cells, args)
             if candidate is None:
-                st.warning("Güncel kurallar veya taslak bu takasa uygun değil. Teklif uygulanmadı.")
+                st.warning("Güncel kurallar veya taslak bu becayişe uygun değil. Teklif uygulanmadı.")
             else:
                 # Teklif, taslak kaydedildikten sonra kapanır (finish_pending_swap):
                 # önce kapatılırsa kayıt olmadığında takas hiçbir yerde kalmıyordu.
@@ -456,7 +456,7 @@ def finish_pending_swap(state, owner, period, schedule):
         state.swap_applied = key
     else:
         st.warning("Becayiş taslağa işlendi, ancak teklif bu arada değişmiş ya da kapatılmış. "
-                   "Takası istemiyorsanız Geri ile alın.")
+                   "Becayişi istemiyorsanız Geri ile alın.")
 
 
 def publication_impact(before, after, changes, pay_context=None):

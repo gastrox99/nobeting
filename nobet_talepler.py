@@ -95,7 +95,7 @@ def _period_controls(owner, yil, ay, isimler):
                        or "Henüz bildirim yok.")
             st.caption("Okumayanlar: " + (", ".join(md_kacis(n) for n in isimler if n not in seen) or "—"))
         else:
-            st.caption("Okundu bilgisi liste yayımlandığında açılır.")
+            st.caption("Okundu bilgisi liste yayınlandığında açılır.")
     except Exception as error:
         db.log_unexpected("Talep dönemi ve okundu bilgisi", error)
         st.warning("Talep takvimi veya okundu bilgisi işlenemedi. Tekrar deneyin.")
