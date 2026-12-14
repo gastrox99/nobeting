@@ -91,9 +91,9 @@ def _period_controls(owner, yil, ay, isimler):
         if stamp:
             st.markdown("**Son yayını okuyanlar**")
             st.caption("Ad seçimine dayalı beyan. Kimlik doğrulanmaz. Yeni yayında kayıtlar sıfırlanır.")
-            st.text("\n".join(f"{name} · {seen[name]}" for name in isimler if name in seen)
-                    or "Henüz bildirim yok.")
-            st.text("Bildirmeyenler: " + (", ".join(n for n in isimler if n not in seen) or "—"))
+            st.caption("  \n".join(md_kacis(f"{name} · {seen[name]}") for name in isimler if name in seen)
+                       or "Henüz bildirim yok.")
+            st.caption("Okumayanlar: " + (", ".join(md_kacis(n) for n in isimler if n not in seen) or "—"))
         else:
             st.caption("Okundu bilgisi liste yayımlandığında açılır.")
     except Exception as error:
@@ -131,7 +131,7 @@ def render_request_status(owner, yil, ay, isimler):
             st.caption("Hatırlatma için önce alttaki 🔗 Paylaş ile ekip bağlantısını oluşturun.")
             return
         st.link_button(
-            "💬 Göndermeyenlere hatırlat (WhatsApp)",
+            "💬 Talep göndermeyenlere hatırlat (WhatsApp)",
             whatsapp_url(hatirlatma_metni(_missing, yil, ay, f"{app_base_url()}?paylas={_token}")),
             width="stretch",
         )

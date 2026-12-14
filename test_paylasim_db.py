@@ -472,7 +472,7 @@ def test_yonetici_takvim_ve_okudum(owner):
         f"from nobet_talepler import _period_controls\n_period_controls({owner!r}, 2027, 1, ['Ali', 'Ayşe'])"
     ).run()
     at.toggle[0].set_value(True).run()
-    assert "Ali" in at.text[0].value and "Ayşe" in at.text[1].value
+    assert "Ali" in at.caption[-2].value and "Ayşe" in at.caption[-1].value
     today = now_tr().date()
     at.date_input[1].set_value(today - timedelta(days=1))
     at.button[0].click().run()

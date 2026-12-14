@@ -205,6 +205,11 @@ def render_planner(frame, context, undo, disabled, **args):
     owner = context[0]
     if state.pop("swap_applied", None) == (owner, *args["period"]):
         st.success("Becayiş taslağa işlendi. Ekibin görmesi için kontrol edip yayımlayın.")
+    _plan_days = state.pop("plan_applied", None)
+    if _plan_days:
+        # Uygulamadan sonra öneri tablosu kayboluyor ve hiçbir şey yazmıyordu.
+        st.success(f"Plan taslağa işlendi ({_plan_days} gün değişti). Beğenmezseniz ↩️ Geri ile dönebilirsiniz; "
+                   "kontrol edip yayımlayın.")
     if action == "Bekleyen becayiş":
         if disabled:
             st.warning("Ay kilitli veya kayıt bekliyor.")
@@ -327,6 +332,7 @@ def render_planner(frame, context, undo, disabled, **args):
         state.schedule_bool = new.copy()
         state.should_regenerate_assignments = False
         state.pop("plans", None)
+        state.plan_applied = len(changes)
         st.rerun()
 
 

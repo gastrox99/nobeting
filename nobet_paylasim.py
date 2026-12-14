@@ -501,7 +501,7 @@ def _render_list(_owner, _year, _month, _person, _pin_digest=None, _share=None):
         _cihazda_kilitle(_person)
     elif _person and _share:
         _calendar_hint.caption("Abonelik oluşturmak için PIN gerekmez. İptal ve becayiş için "
-                               "Ücretim ve yıllık özetim bölümünü ücret PIN’inle aç.")
+                               "Ücretim ve yıllık özetim bölümünü ücret PIN’inle aç. PIN’in yoksa yöneticinden iste.")
     st.caption("Son yayımlanan liste gösteriliyor.")
 
 
