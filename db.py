@@ -1048,7 +1048,7 @@ def load_schedule(name, year, month, raise_on_error=False, owner="", include_pre
             # Kayıt, nöbet hücreleri ve sürüm tek sorguda: tek ağ turu (canlıda ~0,15 sn) ve
             # tek ifade olduğu için hepsi aynı anlık görüntüden; arada yazılan kayıt karışmaz.
             if published_only:
-                cur.execute("""SELECT snapshot, published_at FROM published_months
+                cur.execute("""SELECT snapshot, published_at, swap_offer FROM published_months
                     WHERE owner=%s AND year=%s AND month=%s AND snapshot IS NOT NULL""", (owner, year, month))
                 record = cur.fetchone()
                 schedule_row = record["snapshot"] if record else None
@@ -1136,6 +1136,7 @@ def load_schedule(name, year, month, raise_on_error=False, owner="", include_pre
         df = pd.DataFrame(schedule_dict, index=team_members)
         if published_only:
             df.attrs["publication_stamp"] = record["published_at"]
+            df.attrs["swap_offer"] = record["swap_offer"]
         return team_members, df, pref_df, settings_dict, rows_liste
 
     except Exception as e:

@@ -401,6 +401,11 @@ def pending_swap(owner, frame, args, undo):
         cells = offer["cells"]
         for i, (person, day) in enumerate(cells):
             st.text(f"{person} · {day} → {cells[1-i][1]} · {labels.get(votes.get(person), 'Bekleniyor')}")
+        _accepted = sum(votes.get(p) == "yes" for p, _ in cells)
+        if _accepted == len(cells):
+            st.success(f"{_accepted}/{len(cells)} kabul: iki kişi de onayladı, taslağa uygulayabilirsiniz.")
+        else:
+            st.caption(f"Onay: {_accepted}/{len(cells)} kabul.")
         oid = offer["id"]
         if st.button("Teklifi kapat", key="cancel_" + oid):
             db.swap_action(*key, "cancel", oid)

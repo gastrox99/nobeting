@@ -419,6 +419,10 @@ def _render_list(_owner, _year, _month, _person, _pin_digest=None, _share=None):
         _row.get(_role) for _row in _rows for _role in _roles
         if _row.get(_role) not in (None, "", "-") and _role != "Nöbetçiler"
     })
+    if _person and _frame is not None and swap_waiting(_frame.attrs.get("swap_offer"), _person, _year, _month):
+        # Teklif PIN'li bölümde, sayfanın altında kalıyordu; burada yalnız varlığı söylenir.
+        st.info("🔁 Senin için bekleyen bir becayiş teklifi var. Yanıtlamak için aşağıdaki "
+                "Ücretim ve yıllık özetim bölümünü ücret PIN’inle aç.")
     if _person:
         if st.toggle("Son yayında ne değişti?", key=f"my_changes_{_year}_{_month}"):
             from nobet_planlama import show_diff
@@ -826,6 +830,23 @@ def _shared_rows(_owner, year, month):
     return None, None, _schedule, _prefs
 
 
+def swap_waiting(offer, person, year, month, today=None):
+    """Kişinin yanıt vermediği, reddedilmemiş ve süresi dolmamış becayiş teklifi var mı?"""
+    if not offer or person not in [p for p, _ in offer.get("cells") or []]:
+        return False
+    votes = offer.get("votes") or {}
+    if person in votes or "no" in votes.values():
+        return False
+    first = min(int(str(c).split()[0]) for _, c in offer["cells"])
+    return date(year, month, first) > (today or now_tr().date())
+
+
+def _swap_day(cell, year, month):
+    """"17 Per" → "17 Aralık Per"."""
+    day, _, weekday = str(cell).partition(" ")
+    return f"{day} {TR_AY_ADLARI[month]} {weekday}".strip()
+
+
 def _swap_reply(owner, year, month, stamp, person, digest):
     key = owner, year, month
     try:
@@ -838,7 +859,8 @@ def _swap_reply(owner, year, month, stamp, person, digest):
             return
         i = people.index(person)
         other, new = cells[1-i]
-        st.text(f"Becayiş · {other} ile değişim · {cells[i][1]} → {new}")
+        st.text(f"Becayiş · {other} ile değişim · senin {_swap_day(cells[i][1], year, month)} nöbetin "
+                f"→ {_swap_day(new, year, month)}")
         votes = offer["votes"]
         if "no" in votes.values():
             st.info("Teklif reddedildi. Yayın değişmedi.")
@@ -847,12 +869,14 @@ def _swap_reply(owner, year, month, stamp, person, digest):
         elif date(year, month, min(int(c.split()[0]) for _, c in cells)) <= now_tr().date():
             st.info("Teklifin süresi doldu.")
         else:
-            st.caption("Yanıtını değiştiremezsin. Takas ancak yeni liste yayımlandığında geçerli olur.")
+            st.caption("Yanıt verdikten sonra değiştirilemez. Takas, yönetici yeni listeyi yayımlayınca geçerli olur.")
             with st.form("swap_" + offer["id"] + person):
-                yes = st.form_submit_button("Takas teklifini kabul et")
-                no = st.form_submit_button("Takas teklifini reddet")
+                _yes_col, _no_col = st.columns(2)
+                yes = _yes_col.form_submit_button("✅ Kabul et", type="primary", width="stretch")
+                no = _no_col.form_submit_button("❌ Reddet", width="stretch")
             if yes or no:
                 if db.swap_action(*key, "yes" if yes else "no", offer["id"], person, digest):
+                    _cached_month.clear()  # üstteki "bekleyen teklif" kutusu hemen kalksın
                     st.rerun()
                 else:
                     st.warning("Teklif veya PIN değişti. Yanıt kaydedilmedi.")
