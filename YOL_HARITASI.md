@@ -6,6 +6,11 @@
 
 3A uygulandı. Sıradaki ekip talebi işi **3B, dönem kapandıktan sonra geç başvuru ve ayrı onay**. 574c38b içindeki 3A değişikliklerini yeniden uygulama. Önce bu sayfayı, README ve CLAUDE.md içindeki korunan davranışları oku. GitHub'da açık PR'ları, dalın son commit'ini ve son test sonuçlarını kontrol et. Aynı değişikliği iki kez uygulama. Kutular uygulama ve ilgili testler birlikte tamamlanınca işaretlenir. Birleştirme ve canlı kontrol için PR bağlantısını ve GitHub Actions sonucunu esas al. Her PR'da bu notu yapılanlar, test komutu, kalan riskler ve bir sonraki adımla güncelle.
 
+## 14 Aralık · PIN sonrası takvim aboneliği
+
+- PIN açılmışken abonelik seçeneği modülün geçici durumuna bağlı olarak gizlenebiliyordu. Görünüm her çalışmada yüklenen paylaşım modülünde. Tek seferlik ICS ve abonelik ayrıldı. Cloud üzerinde bağlantı üretmeden önce kişisel bilgi içermeyen örnek takvim doğrulanır.
+- `python -m pytest -q test_abonelik.py test_tazele.py test_talepler.py` 36 geçti, PostgreSQL gerektiren 1 test yerelde atlandı. [Tarayıcı ve veritabanı kontrolleri](https://github.com/gastrox99/nobeting/pulls?q=head%3Acodex%2Ftakvim-gorunur) doğru PIN, hatırlanan cihaz, bağlantı ve iptali kapsar. Gerçek cihazda eşitleme ayrıca doğrulanmalı.
+
 ## 14 Aralık · 3A ve takvim aboneliği
 
 - Talebim yok onay beklemez ve eski kaydı silmez. Tamamladım günleri onaya yollar. Güncelleme işareti kaldırır. Hatırlatma yalnız yanıt beklenen kişilere gider. Eski talep formundaki kimlik seçimi korunur.

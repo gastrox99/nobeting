@@ -92,3 +92,32 @@ def test_abonelikte_gorev_yeri_ve_bos_gun(monkeypatch):
     assert [s for s in data.splitlines() if s.startswith("SUMMARY:")] == [
         "SUMMARY:Nöbet (AYB)", "SUMMARY:Nöbet (Çocuk Acil)", "SUMMARY:Nöbet"]
     assert "Ece" not in data
+
+
+def test_cloud_subscription_when_module_flag_is_stale(monkeypatch):
+    """Yeniden yüklemede modül bayrağı sıfırlansa da Cloud rotası çalışabilir."""
+    from streamlit.testing.v1 import AppTest
+    import nobet_abonelik as feed
+    import nobet_disa_aktar as export
+
+    monkeypatch.setattr(feed, "active", False)
+    monkeypatch.setattr(export, "app_base_url", lambda: feed.CLOUD)
+    monkeypatch.setattr(feed, "subscription_base", lambda base: base + "/~/+")
+    calls = []
+    def create(*args, **kwargs):
+        calls.append((args, kwargs))
+        return "deneme"
+    monkeypatch.setattr(feed, "change_feed", create)
+    app = AppTest.from_string("""
+from nobet_paylasim import render_subscription
+render_subscription("test", "Ada", "digest")
+""").run()
+    assert not app.exception
+    assert any(w.label == "Takvim aboneliği" for w in app.toggle)
+    app.toggle[0].set_value(True).run()
+    app.checkbox[0].set_value(True)
+    app.button[0].click().run()
+    assert len(calls) == 1 and app.code[0].value == feed.CLOUD + "/~/+/takvim/deneme.ics"
+    monkeypatch.setattr(feed, "subscription_base", lambda base: None)
+    app.button[0].click().run()
+    assert len(calls) == 1 and app.error
