@@ -11,7 +11,8 @@
 - [Kararlar ve kabul örnekleri](https://github.com/gastrox99/nobeting/issues/279) eski önceliklerin önüne geçer. Ekip talepleri 574c38b ayrı tutulur.
 - [x] 1. Kurallar, dengeleme takasları, geçmiş hesapları, puanlar ve üretim girişleri ayrıldı. Eski importlar korundu. 10 sabit tohumda çizelge, puan ve ölçüler birebir karşılaştırıldı. Modül sırası canlı yükleme açısından önemli.
 - Test komutu `python -m pytest -q test_nobet.py test_iyilestir.py test_esnek.py test_hiz.py test_planlama.py test_duzeltmeler.py test_tazele.py`. [PR ve kontroller](https://github.com/gastrox99/nobeting/pulls?q=head%3Acodex%2Fadalet-ayrim).
-- [ ] 2–5. Aylık denge, hafta sonu telafisi, zincirler, istisna onayı, iki ve üç kişilik takaslar ve karşılaştırma. İlk örnek Aralık 2026, 20 ve 23 Aralık takası. Ana dalı ve son açık PR’ı kontrol et.
+- [x] 2. Aylık toplam, hafta sonu ve birleşik yük farkı üretimde ve CP-SAT içinde ortak. Geçmiş ayrı ölçülür. `python -m pytest -q test_adalet.py test_iyilestir.py`. İlk üç örnek 983c722 üzerinde başarısızdı.
+- [ ] 3–5. Kademeli zincir cezası eklendi. Manuel onay, döngüsel takaslar, süre karşılaştırması ve son kontroller kaldı.
 
 ## Tercih ekranını sadeleştirme
 

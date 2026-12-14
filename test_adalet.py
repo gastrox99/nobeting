@@ -43,3 +43,21 @@ def test_progressive_chain():
         costs.append(weighted_score({k: v for k, v in metrics.items() if "chain" in k}))
     a, b, c, d = costs
     assert a == 0 and 0 < b < c-b < d-c
+
+
+def test_solver_december_and_lock():
+    from nobet_iyilestir import improve_schedule
+    frame, info = december()
+    days = list(info)
+    blocked = ~frame
+    blocked.iloc[:, [19, 22]] = False
+    fixed = {(p, c) for p in frame.index for c in days if frame.at[p, c] and c not in (days[19], days[22])}
+    result, before, after = improve_schedule(frame, list(frame.index), days, blocked, info, 1, 1,
+                                             fixed_assignments=fixed, time_limit=1)
+    assert result is not None and result.iloc[1, 19] and result.iloc[0, 22]
+    assert before["load"] == 2 and after["load"] == 0
+    assert all(result.at[p, c] for p, c in fixed)
+
+
+def test_no_10_7_to_break_a_chain():
+    assert weighted_score({"total": 1, "alt_chain": 3, "chain_extra": 18}) < weighted_score({"total": 3})

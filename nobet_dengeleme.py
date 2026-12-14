@@ -51,7 +51,7 @@ def _balance_specials(schedule, isimler, sutunlar, gun_detaylari, df_unwanted_bo
                       df_preferred, min_bosluk, forbidden_pairs, fixed_assignments,
                       initial_last_shift, history_special, max_moves=200, capped=None,
                       together_pairs=None, prior_weeks=None):
-    """Hafta sonu/tatil sayılarındaki farkı (önceki aylar dahil) takasla azaltır.
+    """Hafta sonu/tatil sayılarındaki bu ayki farkı takasla azaltır.
 
     Simülasyon seçimi hafta sonu dengesini aya yayma ve bayram takibiyle
     birlikte tartar; bu yüzden fark bazen 2 kalabiliyordu. Çok hafta
@@ -169,6 +169,8 @@ def _balance_by_swaps(schedule, isimler, sutunlar, gun_detaylari, df_unwanted_bo
     fixed = set(fixed_assignments or ())
     initial = initial_last_shift or {}
     extra = extra_counts or {}
+    # Bir farkta hafta sonu yükünü toplamı yüksek olandan düşük olana taşı.
+    totals = {p: int(schedule.loc[p].sum()) for p in isimler} if any(gun_detaylari[c]["weekend"] and not gun_detaylari[c]["holiday"] for c in target_cols) else dict.fromkeys(isimler, 0)
     day_of = {col: gun_detaylari[col]["day_num"] for col in sutunlar}
     target_cols = list(target_cols)
     partner_cols = list(partner_cols)
@@ -203,14 +205,17 @@ def _balance_by_swaps(schedule, isimler, sutunlar, gun_detaylari, df_unwanted_bo
 
     for _ in range(max_moves):
         counts = {
-            p: sum(1 for c in target_cols if bool(schedule.at[p, c])) + extra.get(p, 0)
+            p: sum(1 for c in target_cols if bool(schedule.at[p, c]))
             for p in isimler
         }
         move = None
-        for giver in sorted(isimler, key=lambda p: -counts[p]):
-            for receiver in sorted(isimler, key=lambda p: counts[p]):
-                if counts[giver] - counts[receiver] <= 1:
+        for giver in sorted(isimler, key=lambda p: (-counts[p], -extra.get(p, 0))):
+            for receiver in sorted(isimler, key=lambda p: (counts[p], extra.get(p, 0))):
+                gap = counts[giver] - counts[receiver]
+                if gap <= 0:
                     break
+                if gap == 1 and (totals[giver], extra.get(giver, 0)) <= (totals[receiver], extra.get(receiver, 0)):
+                    continue
                 for tcol in target_cols:
                     if not bool(schedule.at[giver, tcol]) or bool(schedule.at[receiver, tcol]):
                         continue
@@ -368,7 +373,6 @@ def _balance_totals(schedule, isimler, sutunlar, gun_detaylari, df_unwanted_bool
     prior_weeks = prior_weeks or {}
     weekend_cols = [c for c in sutunlar if gun_detaylari[c]["weekend"]]
     fixed = set(fixed_assignments or ())
-    history = history_special or {}
     initial = initial_last_shift or {}
     day_of = {col: gun_detaylari[col]["day_num"] for col in sutunlar}
     special_cols = {col for col in sutunlar if gun_detaylari[col]["weekend"] or gun_detaylari[col]["holiday"]}
@@ -396,13 +400,13 @@ def _balance_totals(schedule, isimler, sutunlar, gun_detaylari, df_unwanted_bool
     for _ in range(max_moves):
         totals = {p: int(schedule.loc[p].sum()) for p in isimler}
         specials = {
-            p: sum(1 for c in special_cols if bool(schedule.at[p, c])) + history.get(p, 0)
+            p: sum(1 for c in special_cols if bool(schedule.at[p, c]))
             for p in isimler
         }
         month_specials = {p: sum(1 for c in special_cols if bool(schedule.at[p, c])) for p in isimler}
         fridays = {p: sum(1 for c in friday_cols if bool(schedule.at[p, c])) for p in isimler}
         holidays = {
-            p: sum(1 for c in holiday_cols if bool(schedule.at[p, c])) + history_holiday.get(p, 0)
+            p: sum(1 for c in holiday_cols if bool(schedule.at[p, c]))
             for p in isimler
         }
         overall = {p: totals[p] + history_total.get(p, 0) for p in isimler}

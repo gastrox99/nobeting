@@ -12,7 +12,7 @@ from nobet_gunler import _column_day
 
 
 from nobet_kurallar import (  # noqa: F401
-    together_partners, together_split_count, _together_count, special_cap,
+    monthly_balance, together_partners, together_split_count, _together_count, special_cap,
     has_total_limit, special_capped_people, full_weekends, outside_half,
     soft_issues, work_rule_issues, add_work_constraints,
 )
@@ -208,6 +208,11 @@ def weekend_pair_count(schedule, columns, gun_detaylari):
     return total
 
 
+def chain_cost(length):
+    """Örtüşen üçlü, dörtlü ve beşli pencerelerin bu nöbete düşen cezası."""
+    return int(length >= 3) + 3 * (length >= 4) + 12 * (length >= 5)
+
+
 def run_scheduling_core(isimler, sutunlar, df_unwanted_bool, gun_detaylari,
                         min_bosluk, kisi_sayisi, forbidden_pairs=None,
                         person_limits=None, df_preferred=None,
@@ -297,6 +302,8 @@ def run_scheduling_core(isimler, sutunlar, df_unwanted_bool, gun_detaylari,
     best_score = float('inf')
     best_empty = 0
 
+    free = [p for p in isimler if not has_total_limit((person_limits or {}).get(p, {}))]
+    best_rank = None
     attempts = int(simulation_count)
     attempt = -1
     while attempt + 1 < attempts:
@@ -310,6 +317,9 @@ def run_scheduling_core(isimler, sutunlar, df_unwanted_bool, gun_detaylari,
         if progress_callback:
             progress_callback(min(attempt + 1, simulation_count))
 
+        weeks_worked = {p: set() for p in isimler}
+        stat_weekend = dict.fromkeys(isimler, 0)
+        runs = {p: {} for p in isimler}
         stat_total = {i: 0 for i in isimler}
         stat_special = {i: 0 for i in isimler}
         stat_friday = {i: 0 for i in isimler}
@@ -324,7 +334,6 @@ def run_scheduling_core(isimler, sutunlar, df_unwanted_bool, gun_detaylari,
         pair_count = {}
         last_weekend_shift = {i: prior_weeks.get(i, -10) for i in isimler}
         last_shift_day = {i: initial_last_shift.get(i, -10) for i in isimler}
-        prev_shift_day = {i: -10 for i in isimler}
         alt_chains = 0
 
         temp_schedule = pd.DataFrame(
@@ -337,9 +346,9 @@ def run_scheduling_core(isimler, sutunlar, df_unwanted_bool, gun_detaylari,
             # Limitli kişi limitine göre ne kadar ilerlediğiyle karşılaştırılır;
             # sabit nöbetleri de baştan sayılır.
             done = stat_total[p] if plain or pace[p] == 1.0 else (stat_total[p] + future_fixed[p]) * pace[p]
-            total = done + history_total.get(p, 0) + (random.random() * 0.5)
-            sp_count = stat_special[p] + history_special.get(p, 0)
-            consecutive_penalty = stat_consecutive_weekend[p] * 200
+            total = done + 0.15 * history_total.get(p, 0) + (random.random() * 0.5)
+            sp_count = stat_special[p] + 0.15 * history_special.get(p, 0)
+            consecutive_penalty = stat_consecutive_weekend[p] * 2
             # Önceki ayın son hafta sonunun hemen ertesi hafta: seçilirken de ceza.
             # Sayaç ancak atamadan sonra artar; ceza yalnız ona bakarsa ilk çift kaçardı.
             if (
@@ -347,7 +356,7 @@ def run_scheduling_core(isimler, sutunlar, df_unwanted_bool, gun_detaylari,
                 and prior_weeks.get(p) is not None
                 and gun_detaylari[col]["week"] == prior_weeks[p] + 1
             ):
-                consecutive_penalty += 200
+                consecutive_penalty += 2
             pref_bonus = pref_bonus_of.get((p, col), 0)
             limit_penalty = 0
             min_bonus = 0
@@ -368,8 +377,7 @@ def run_scheduling_core(isimler, sutunlar, df_unwanted_bool, gun_detaylari,
                 else:
                     spread_penalty = -(gap - gap_target[p]) * long_weight
                 # Üçüncü gün aşırı nöbet (nöbet-boş-nöbet-boş-nöbet) geri itilir.
-                if day - last_shift_day[p] == 2 and last_shift_day[p] - prev_shift_day[p] == 2:
-                    spread_penalty += ALT_CHAIN_WEIGHT
+                spread_penalty += ALT_CHAIN_WEIGHT * chain_cost(runs[p].get(day - 2, 0) + 1)
             if is_sp:
                 # Bayram/tatil: son 12 ayda az tutan öne; hafta sonu dengesinden (×100) hafif.
                 holiday_penalty = (
@@ -452,14 +460,15 @@ def run_scheduling_core(isimler, sutunlar, df_unwanted_bool, gun_detaylari,
                     stat_holiday[k] += 1
                 if gun_no - last_shift_day[k] < person_gap[k] * 0.6:
                     short_gaps += 1
-                if gun_no - last_shift_day[k] == 2 and last_shift_day[k] - prev_shift_day[k] == 2:
-                    alt_chains += 1
-                prev_shift_day[k] = last_shift_day[k]
+                runs[k][gun_no] = runs[k].get(gun_no - 2, 0) + 1
+                alt_chains += chain_cost(runs[k][gun_no])
                 last_shift_day[k] = gun_no
                 spread_from[k] = gun_no
                 worst_gap[k] = max(worst_gap[k], gun_no - month_last[k])
                 month_last[k] = gun_no
                 if is_weekend:
+                    weeks_worked[k].add(weekend_num)
+                    stat_weekend[k] += 1
                     if last_weekend_shift[k] >= 0 and weekend_num == last_weekend_shift[k] + 1:
                         stat_consecutive_weekend[k] += 1
                     elif last_weekend_shift[k] >= 0 and weekend_num > last_weekend_shift[k] + 1:
@@ -472,10 +481,11 @@ def run_scheduling_core(isimler, sutunlar, df_unwanted_bool, gun_detaylari,
                     limit_violations += 1
 
         totals = list(stat_total.values())
-        specials = [stat_special[i] + history_special.get(i, 0) for i in balanced]
+        specials = [stat_special[i] for i in balanced]
         # Seçim bu aydaki her çifti sayar. Döngüdeki sayaç aradan sonra sıfırlanır;
         # o yalnız uzayan seriyi, seçildiği anda cezalandırır.
-        consecutive_weekends = weekend_pair_count(temp_schedule, sutunlar, gun_detaylari)
+        consecutive_weekends = sum(w + 1 in weeks for weeks in weeks_worked.values() for w in weeks)
+        consecutive_weekends += sum(w + 1 in weeks_worked[p] for p, w in prior_weeks.items() if p in weeks_worked)
         std_dev_total = np.std(totals)
         std_dev_special = np.std(specials)
         range_total = max(totals) - min(totals)
@@ -483,7 +493,7 @@ def run_scheduling_core(isimler, sutunlar, df_unwanted_bool, gun_detaylari,
         range_special = max(specials) - min(specials)
         fridays = list(stat_friday.values())
         range_friday = max(fridays) - min(fridays)
-        holidays = [stat_holiday[i] + history_holiday.get(i, 0) for i in isimler]
+        holidays = [stat_holiday[i] for i in isimler]
         range_holiday = max(holidays) - min(holidays)
 
         allowed_pairs = pair_repeat_allowed(len(isimler), len(sutunlar), kisi_sayisi)
@@ -499,7 +509,7 @@ def run_scheduling_core(isimler, sutunlar, df_unwanted_bool, gun_detaylari,
         score = (
             (empty_shifts * 10000) +
             (limit_violations * 5000) +
-            (consecutive_weekends * 500) +
+            (consecutive_weekends * 0.01) +
             (range_total * 100) +
             (range_special * 60) +
             (range_friday * 30) +
@@ -513,7 +523,14 @@ def run_scheduling_core(isimler, sutunlar, df_unwanted_bool, gun_detaylari,
             (std_dev_special * 5)
         )
 
-        if score < best_score:
+        balance = monthly_balance(stat_total, stat_weekend, free, lambda v, _: max(v) - min(v))
+        # Aynı aylık dağılımda geçmişte az nöbet tutana fazla nöbeti ver.
+        history_cost = sum(stat_total[p] * history_total.get(p, 0)
+                           + stat_special[p] * history_special.get(p, 0)
+                           + stat_holiday[p] * history_holiday.get(p, 0) for p in isimler)
+        rank = (empty_shifts, limit_violations, *balance.values(), range_special, score + history_cost)
+        if best_rank is None or rank < best_rank:
+            best_rank = rank
             best_score = score
             best_schedule = temp_schedule.copy()
             best_empty = empty_shifts

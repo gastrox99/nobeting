@@ -16,6 +16,7 @@ içinde tercihleri, art arda hafta sonlarını ve nöbet aralıklarını da
 iyileştirir. ortools yalnızca düğmeye basılınca yüklenir.
 """
 import os
+from nobet_kurallar import monthly_balance
 
 import pandas as pd
 
@@ -30,7 +31,7 @@ from nobet_adalet import (  # noqa: F401
     PRIMARY_METRICS, SECONDARY_METRICS, METRIC_LABELS, WEIGHTS,
     _FILL_RELAXED, SCALE, SCALED_METRICS, _history,
     _is_special, _pref, _spread_pairs, _long_gap_windows,
-    schedule_metrics, weighted_score, improvement_lines,
+    schedule_metrics, weighted_score, improvement_lines, long_chains,
 )
 
 def rule_breaking_shifts(current, people, columns, df_unwanted_bool, gun_detaylari, min_bosluk,
@@ -203,8 +204,6 @@ def improve_schedule(current, people, columns, df_unwanted_bool, gun_detaylari, 
             shorts.append(short)
     expr["min_short"] = sum(shorts)
     free = [p for p in people if not has_total_limit(person_limits.get(p, {}))]
-    sp_people = list(people)
-    expr["total"] = range_of([totals[p] for p in free], "total") if len(free) >= 2 else 0
 
     def count(p, test):
         return sum(x[p, c] for c in columns if test(gun_detaylari[c]))
@@ -216,10 +215,15 @@ def improve_schedule(current, people, columns, df_unwanted_bool, gun_detaylari, 
             terms_name, bound=1000 * SCALE,
         )
 
-    expr["special"] = scaled_range({p: count(p, _is_special) for p in people}, history_special, "special", sp_people)
-    expr["holiday"] = scaled_range(
-        {p: count(p, lambda d: d["holiday"]) for p in people}, history_holiday, "holiday", people
-    ) if any(gun_detaylari[c]["holiday"] for c in columns) else 0
+    weekends = {p: count(p, lambda d: d["weekend"]) for p in people}
+    specials = {p: count(p, _is_special) for p in people}
+    holidays = {p: count(p, lambda d: d["holiday"]) for p in people}
+    expr.update(monthly_balance(totals, weekends, free, range_of))
+    expr["special"] = range_of(list(specials.values()), "special")
+    expr["holiday"] = range_of(list(holidays.values()), "holiday")
+    for key, counts, past in (("special_history", specials, history_special),
+                              ("holiday_history", holidays, history_holiday)):
+        expr[key] = scaled_range(counts, past, key, people) if past else 0
     expr["friday"] = range_of(
         [count(p, is_friday_column) for p in people], "friday"
     ) if any(is_friday_column(gun_detaylari[c]) for c in columns) else 0
@@ -299,6 +303,13 @@ def improve_schedule(current, people, columns, df_unwanted_bool, gun_detaylari, 
                 model.Add(triple >= x[p, c] + x[p, by_day[d + 2]] + x[p, by_day[d + 4]] - 2)
                 chain_terms.append(triple)
     expr["alt_chain"] = sum(chain_terms)
+    extra = []
+    for seq, cost in long_chains(columns, days):
+        for p in people:
+            full = model.NewBoolVar("")
+            model.Add(full >= sum(x[p, c] for c in seq) - len(seq) + 1)
+            extra.append(cost * full)
+    expr["chain_extra"] = sum(extra)
 
     # Öncelikli dengeler mevcut listeden kötü olamaz. Tek istisna: boş nöbet
     # dolarsa toplam farkı 1'e çıkabilir (kural "en fazla 1") ve alttaki dengeler
@@ -367,6 +378,9 @@ def improve_if_needed(schedule, people, columns, df_unwanted_bool, gun_detaylari
         if (
             before["unfilled"] == 0
             and before["total"] <= 1
+            and before.get("load", 0) <= 1
+            and before.get("weekend", 0) <= 1
+            and not before.get("alt_chain", 0)
             and before["special"] <= 1
             and before["friday"] <= 1
             and before["missed_preference"] == 0

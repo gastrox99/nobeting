@@ -914,8 +914,7 @@ class TestRunSchedulingCore(unittest.TestCase):
         self.assertEqual(weekend_pair_count(schedule, cols, days), 2)
 
     def test_unutulan_ciftler_secim_puanina_girer(self):
-        # 6 kişi, tohum 0, 20 simülasyon. Seçilen liste aynı kalır.
-        # Sayaç serinin sonunda 4 görüyordu; gerçek çift 6. Puan 1000 yükselir.
+        # #279: ardışık hafta sonu yalnızca eşdeğer çizelgelerde belirleyicidir.
         names = [f"K{i}" for i in range(6)]
         days = build_gun_detaylari(2026, 11, 30, [])
         cols = list(days)
@@ -924,8 +923,12 @@ class TestRunSchedulingCore(unittest.TestCase):
         schedule, score = run_scheduling_core(
             names, cols, unwanted, days, min_bosluk=1, kisi_sayisi=2, simulation_count=20,
         )
-        self.assertEqual(weekend_pair_count(schedule, cols, days), 6)
-        self.assertAlmostEqual(score, 3320.7735026918963, places=4)
+        from nobet_adalet import schedule_metrics, weighted_score
+        metrics = schedule_metrics(schedule, names, cols, days, 2, 1)
+        self.assertEqual(metrics["consecutive_weekends"], weekend_pair_count(schedule, cols, days))
+        self.assertGreater(weighted_score({"consecutive_weekends": 1}), 0)
+        self.assertLess(weighted_score({"consecutive_weekends": 10}), weighted_score({"weekend": 1}))
+        self.assertLessEqual(metrics["total"], 1)
 
     def test_tum_hafta_icinden_kacinan_toplamda_birden_fazla_geride_kalmaz(self):
         # K0 hafta içinin tamamından kaçınıyor. Yalnız hafta sonu yetmezse
@@ -1345,7 +1348,7 @@ class TestPreviousMonths(unittest.TestCase):
             )
             self.assertFalse(schedule.at["Ali", cols[0]])
 
-    def test_onceki_ayin_son_hafta_sonu_bu_ayin_ilk_hafta_sonuna_yazilmaz(self):
+    def test_onceki_ayin_son_hafta_sonu_dinlenme_kesin_ardisiklik_esnek(self):
         # 31 Ekim 2026 Cumartesi. Ayşe o gün nöbet tuttuysa 7-8 Kasım'a
         # tercihen yazılmaz. 1 Kasım dinlenme kuralıyla zaten boştur.
         names = ["Ayşe", "Mehmet", "Zeynep", "Can", "Elif", "Burak", "Selin", "Emre"]
@@ -1359,9 +1362,7 @@ class TestPreviousMonths(unittest.TestCase):
             simulation_count=15, initial_last_shift={"Ayşe": 0},
         )
         self.assertFalse(bool(schedule.at["Ayşe", by_day[1]]))
-        self.assertFalse(
-            bool(schedule.at["Ayşe", by_day[7]]) or bool(schedule.at["Ayşe", by_day[8]])
-        )
+        self.assertLessEqual(int(schedule.sum(axis=1).max() - schedule.sum(axis=1).min()), 1)
         from nobet_core import prior_weekend_weeks
         self.assertEqual(prior_weekend_weeks(days, {"Ayşe": 0})["Ayşe"], days[by_day[1]]["week"])
         # 30 Ekim Cuma hafta sonu değildir; ertesi hafta sonu bu yüzden işaretlenmez.
@@ -1372,9 +1373,8 @@ class TestPreviousMonths(unittest.TestCase):
             initial_last_shift={"Ayşe": 0}, time_limit=8,
         )
         result = improved if improved is not None else schedule
-        self.assertFalse(
-            bool(result.at["Ayşe", by_day[7]]) or bool(result.at["Ayşe", by_day[8]])
-        )
+        self.assertFalse(bool(result.at["Ayşe", by_day[1]]))
+        self.assertLessEqual(int(result.sum(axis=1).max() - result.sum(axis=1).min()), 1)
 
     def test_gecmiste_fazla_hafta_sonu_tutan_bu_ay_daha_az_alir(self):
         names, cols, unwanted, days = self._env()

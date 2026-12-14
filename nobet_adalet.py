@@ -1,5 +1,6 @@
 """Çizelgelerin karşılaştırılabilir ölçüleri ve puanları."""
 import os
+from nobet_kurallar import monthly_balance
 from nobet_algoritma import (
     alternate_day_chains, has_total_limit, is_friday_column, pair_repeat_excess,
     prior_weekend_weeks, soft_issues, spread_targets, together_split_count,
@@ -7,14 +8,17 @@ from nobet_algoritma import (
 
 
 # Önem sırası (kullanıcı: hafta sonu/tatil > Cuma; toplam farkı en fazla 1 kuralı).
-PRIMARY_METRICS = ("unfilled", "min_short", "total", "special", "holiday", "friday", "total_history")
+PRIMARY_METRICS = ("unfilled", "min_short", "total", "weekend", "load", "special", "holiday", "friday")
 SECONDARY_METRICS = (
     "together_split", "consecutive_weekends", "alt_chain", "avoid", "pair_repeat", "missed_preference", "long_gap",
-    "spread", "soft",
+    "spread", "soft", "total_history", "special_history", "holiday_history", "chain_extra",
 )
 METRIC_LABELS = {
     "unfilled": "boş nöbet",
     "total": "toplam nöbet farkı",
+    "weekend": "hafta sonu farkı",
+    "load": "toplam ve hafta sonu yük farkı",
+    "chain_extra": "uzun gün aşırı dizi cezası",
     "special": "hafta sonu/tatil farkı",
     "holiday": "tatil farkı",
     "friday": "Cuma farkı",
@@ -29,10 +33,14 @@ METRIC_LABELS = {
     "long_gap": "uzun nöbetsiz dönem (gün)",
 }
 WEIGHTS = {
-    "unfilled": 10_000_000,
-    "min_short": 1_000_000,
-    "total": 200_000,
-    # Kullanıcı kararı (16 Kas): tercihler (birlikte nöbet dahil) > hafta sonu > Cuma.
+    "unfilled": 100_000_000_000,
+    "min_short": 10_000_000_000,
+    "total": 1_000_000_000,
+    "weekend": 20_000_000,
+    "load": 2_000_000,
+    "special_history": 1_000,
+    "holiday_history": 1_000,
+    "chain_extra": 30_000,
     "soft": 120_000,
     "avoid": 150_000,
     "together_split": 150_000,
@@ -48,11 +56,11 @@ WEIGHTS = {
     "spread": 1,
 }
 # Boş nöbet doldurulurken "kötüleşemez" sınırından çıkan öncelikli dengeler.
-_FILL_RELAXED = ("special", "holiday", "friday", "total_history")
+_FILL_RELAXED = ("weekend", "load", "special", "holiday", "friday")
 # Geçmiş aylardan gelen farklar kesirli olabilir (ör. 2/9); çözücü yalnız tam
 # sayı kabul ettiği için bu ölçüler 100 ile çarpılıp kuruşa yuvarlanır.
 SCALE = 100
-SCALED_METRICS = ("special", "holiday", "total_history")
+SCALED_METRICS = ("special_history", "holiday_history", "total_history")
 
 
 def _history(values):
@@ -102,6 +110,16 @@ def _long_gap_windows(people, columns, gun_detaylari, kisi_sayisi, person_limits
     return windows
 
 
+def long_chains(columns, days):
+    """Üçlüler ayrıca sayılır. Dördüncü ve beşinci nöbette ek ceza."""
+    by_day = {days[c]: c for c in columns}
+    for start in by_day:
+        for size, cost in ((4, 3), (5, 12)):
+            seq = range(start, start + 2 * size, 2)
+            if all(d in by_day for d in seq):
+                yield [by_day[d] for d in seq], cost
+
+
 def schedule_metrics(schedule, people, columns, gun_detaylari, kisi_sayisi, min_bosluk,
                      person_limits=None, df_preferred=None, history_special=None,
                      history_total=None, history_holiday=None, together_pairs=None,
@@ -115,15 +133,20 @@ def schedule_metrics(schedule, people, columns, gun_detaylari, kisi_sayisi, min_
     def assigned(person, column):
         return bool(person in schedule.index and column in schedule.columns and schedule.at[person, column])
 
-    def spread(values):
+    def spread(values, name=None):
         return round(max(values) - min(values), 2) if values else 0
 
     totals = {p: sum(assigned(p, c) for c in columns) for p in people}
     free = [p for p in people if not has_total_limit(person_limits.get(p, {}))]
     # Fark, tablodaki en çok ile en azdır. Sınırı olan kişi dışarıda kalırsa
     # ekran "fark 0" derken tabloda bir kişi 0, diğerleri 2 görünebiliyor.
-    sp_people = list(people)
-    has_holiday = any(gun_detaylari[c]["holiday"] for c in columns)
+    weekends = {p: sum(assigned(p, c) for c in columns if gun_detaylari[c]["weekend"]) for p in people}
+    specials = {p: sum(assigned(p, c) for c in columns if _is_special(gun_detaylari[c])) for p in people}
+    holidays = {p: sum(assigned(p, c) for c in columns if gun_detaylari[c]["holiday"]) for p in people}
+
+    def past(counts, history):
+        return spread([counts[p] + history.get(p, 0) for p in people]) if history else 0
+
     has_friday = any(is_friday_column(gun_detaylari[c]) for c in columns)
     weeks = sorted({gun_detaylari[c]["week"] for c in columns if gun_detaylari[c]["weekend"]})
     prior = prior_weekend_weeks(gun_detaylari, initial_last_shift)
@@ -142,15 +165,11 @@ def schedule_metrics(schedule, people, columns, gun_detaylari, kisi_sayisi, min_
         "min_short": sum(
             max(0, person_limits[p].get("min", 0) - totals[p]) for p in people if p in person_limits
         ),
-        "total": spread([totals[p] for p in free]) if len(free) >= 2 else 0,
-        "special": spread([
-            sum(assigned(p, c) for c in columns if _is_special(gun_detaylari[c])) + history_special.get(p, 0)
-            for p in sp_people
-        ]),
-        "holiday": spread([
-            sum(assigned(p, c) for c in columns if gun_detaylari[c]["holiday"]) + history_holiday.get(p, 0)
-            for p in people
-        ]) if has_holiday else 0,
+        **monthly_balance(totals, weekends, free, spread),
+        "special": spread(list(specials.values())),
+        "holiday": spread(list(holidays.values())),
+        "special_history": past(specials, history_special),
+        "holiday_history": past(holidays, history_holiday),
         "friday": spread([
             sum(assigned(p, c) for c in columns if is_friday_column(gun_detaylari[c])) for p in people
         ]) if has_friday else 0,
@@ -166,6 +185,8 @@ def schedule_metrics(schedule, people, columns, gun_detaylari, kisi_sayisi, min_
         ),
         "pair_repeat": pair_repeat_excess(schedule, people, columns, kisi_sayisi, exempt=together_pairs),
         "together_split": together_split_count(schedule, together_pairs, columns),
+        "chain_extra": sum(cost for seq, cost in long_chains(columns, {c: gun_detaylari[c]["day_num"] for c in columns})
+                           for p in people if all(assigned(p, c) for c in seq)),
         "alt_chain": alternate_day_chains(
             schedule, people, columns, {c: gun_detaylari[c]["day_num"] for c in columns}
         ),
