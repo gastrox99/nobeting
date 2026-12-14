@@ -13,7 +13,8 @@ def test_yeni_pin_dort_hanelidir():
 
 def test_pin_duz_metin_saklanmaz_ve_dogrulanir():
     ozet = pin_ozeti("0427")
-    assert "0427" not in ozet
+    # Kayıt yalnız tuz$özet biçiminde (rastgele özette "0427" tesadüfen geçebilir; bu yoklanmaz).
+    assert re.fullmatch(r"[0-9a-f]{32}\$[0-9a-f]{64}", ozet)
     assert pin_dogru("0427", ozet)
     assert not pin_dogru("0428", ozet)
     # Aynı PIN iki kişide farklı özet verir (tuzlu).
