@@ -55,8 +55,6 @@ WEIGHTS = {
     "long_gap": 15,
     "spread": 1,
 }
-# Boş nöbet doldurulurken "kötüleşemez" sınırından çıkan öncelikli dengeler.
-_FILL_RELAXED = ("weekend", "load", "special", "holiday", "friday")
 # Geçmiş aylardan gelen farklar kesirli olabilir (ör. 2/9); çözücü yalnız tam
 # sayı kabul ettiği için bu ölçüler 100 ile çarpılıp kuruşa yuvarlanır.
 SCALE = 100

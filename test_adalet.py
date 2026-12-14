@@ -82,3 +82,58 @@ def test_manual_leave_and_unavailable():
     assert tap(3, True) and frame.at["A", col]
     assert tap(4, False) and not frame.at["A", col]
     assert len(undo) == 2
+
+
+def test_cycle_needs_three_people_and_respects_lock():
+    from time import monotonic
+    from nobet_iyilestir import improve_cycles
+    info = build_gun_detaylari(2026, 12, 3, [])
+    cols = list(info)
+    people = list("ABC")
+    frame = pd.DataFrame(False, index=people, columns=cols)
+    for i, p in enumerate(people):
+        frame.iloc[i, i] = True
+    prefs = frame.astype(int).shift(1, axis=1, fill_value=0)
+    prefs.iloc[2, 0] = 1
+    blocked = ~(frame | prefs.astype(bool))
+    args = (frame, people, cols, blocked, info, 1, 1)
+    def run(fixed):
+        return improve_cycles(*args, dict(df_preferred=prefs), fixed, set(), {}, (), monotonic()+1)
+    assert run(set()).equals(prefs.astype(bool))
+    assert run({("A", cols[0])}).equals(frame)
+    assert frame.iloc[0, 0]
+
+
+def test_cycle_two_people_and_time_limit():
+    from time import monotonic
+    from nobet_iyilestir import improve_cycles
+    frame, info = december()
+    args = (frame, list(frame.index), list(info), frame & False, info, 1, 1, {}, set(), set(), {}, ())
+    assert improve_cycles(*args, monotonic()-1).equals(frame)
+    result = improve_cycles(*args, monotonic()+0.3)
+    assert measure(result, info)["load"] == 0
+
+
+def test_fill_only_available_person_before_leaving_empty():
+    from nobet_iyilestir import improve_schedule
+    info = build_gun_detaylari(2026, 12, 3, [])
+    names = list("AB")
+    cols = list(info)
+    current = pd.DataFrame([[True, False, False], [False, False, False]], index=names, columns=cols)
+    blocked = ~current
+    blocked.iloc[0, 2] = False
+    new, _, _ = improve_schedule(current, names, cols, blocked, info, 1, 1, time_limit=1)
+    assert new is not None and new.iloc[0, 2] and not new.iloc[1].any()
+
+
+def test_total_first_when_weekend_only_transfer_can_equalize():
+    from nobet_iyilestir import improve_schedule
+    info = build_gun_detaylari(2026, 12, 6, [])
+    cols = list(info)
+    names = list("AB")
+    current = pd.DataFrame([[True, False, True, False, True, False],
+                            [False, False, False, False, False, True]], index=names, columns=cols)
+    blocked = ~current
+    blocked.iloc[1, 4] = False
+    new, _, after = improve_schedule(current, names, cols, blocked, info, 0, 1, time_limit=1)
+    assert new is not None and after["total"] == 0 and after["weekend"] == 2

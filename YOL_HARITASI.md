@@ -13,7 +13,8 @@
 - Test komutu `python -m pytest -q test_nobet.py test_iyilestir.py test_esnek.py test_hiz.py test_planlama.py test_duzeltmeler.py test_tazele.py`. [PR ve kontroller](https://github.com/gastrox99/nobeting/pulls?q=head%3Acodex%2Fadalet-ayrim).
 - [x] 2. Aylık toplam, hafta sonu ve birleşik yük farkı üretimde ve CP-SAT içinde ortak. Geçmiş ayrı ölçülür. `python -m pytest -q test_adalet.py test_iyilestir.py`. İlk üç örnek 983c722 üzerinde başarısızdı.
 - [x] 3. Kademeli zincir cezası ve düşük öncelikli ardışık hafta sonları. Elle izin ataması engellenir, müsait değil için açık onay istenir. Standart tabloda onay sorusu, büyük tabloda uyarıdan sonra hücreyi tekrar işaretleme. Manuel atama ve tablo testleri geçti.
-- [ ] 4–5. Döngüsel takaslar, süre karşılaştırması ve son kontroller kaldı.
+- [x] 4. İyileştir süresinin en çok %10’u (en fazla 0,35 sn) ikili ve üçlü takaslara ayrıldı. Kurallar ve puan yeniden kontrol edilir. Uygun tek adaya ek nöbet ve aylık toplam önceliği dahil `python -m pytest -q test_adalet.py` 10/10 geçti.
+- [ ] 5. [PR #281](https://github.com/gastrox99/nobeting/pull/281) son kıyas ve kontroller. Bilinçli sıralama değişikliği nedeniyle test_altin.py özetleri yenilendi. Ücret hesabı değişmedi.
 
 ## Tercih ekranını sadeleştirme
 
