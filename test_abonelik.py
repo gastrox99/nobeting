@@ -152,7 +152,11 @@ def test_pin_ve_ad_degisince_abonelik_kopmaz(monkeypatch):
 
     settings()                                    # Ali'nin henüz PIN'i yok
     share = db.create_share_link(owner, 0, 0)
-    old_token, _ = feed.create_feed(owner, "Ali", share)
+    old_token, old_id = feed.create_feed(owner, "Ali", share)
+    conn = db._connect()                          # bu sürümden önce PIN'siz açılan abonelik bağı
+    with conn, conn.cursor() as cur:
+        cur.execute("UPDATE calendar_feeds SET binding=%s WHERE id=%s", (feed._hash(share + ":"), old_id))
+    conn.close()
     settings(share_pins={"Ali": "pin1"})
     new_token, number = feed.create_feed(owner, "Ali", share)
     for token in (old_token, new_token):

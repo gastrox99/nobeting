@@ -219,7 +219,7 @@ def render_subscription(owner, person, share):
     st.caption("Önceki, mevcut ve sonraki ayın yayımlanan nöbetleri otomatik güncellenir. "
                "Yenileme sıklığını takvim uygulaman belirler. Her cihaz için ayrı bağlantı oluşturabilirsin.")
     st.warning("Bağlantıyı bilen herkes seçilen kişinin nöbet günlerini ve görev yerlerini görebilir. "
-               "PIN veya ekip bağlantısı değişirse yeniden abone ol.")
+               "Ekip bağlantısı yenilenirse yeniden abone ol.")
     with st.form("feed_" + person):
         create = st.form_submit_button("Yeni abonelik bağlantısı oluştur")
     if not create:
