@@ -17,7 +17,7 @@ if not TEST_DB:
     pytest.skip("TEST_DATABASE_URL tanımlı değil", allow_module_level=True)
 
 import db  # noqa: E402
-from nobet_core import now_tr  # noqa: E402
+from nobet_core import TR_AY_ADLARI, now_tr  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -536,18 +536,37 @@ def test_becayis_ekip_ekrani(owner):
     assert db.swap_action(*k, "send", cells=[["Ali","1 Per"],["Ece","2 Cum"]])
     token = db.create_share_link(owner, 0, 0)
     from pathlib import Path
-    for person, pin, choice in [("Ali", "1234", "kabul et"), ("Ece", "5678", "reddet")]:
+    for person, pin, choice in [("Ali", "1234", "✅ Kabul et"), ("Ece", "5678", "❌ Reddet")]:
         at = AppTest.from_file(str(Path(__file__).with_name("nobet.py")), default_timeout=90)
         at.query_params["paylas"] = token
         at.run()
         at.selectbox(key="paylasim_kisi").select(person).run()
-        assert not any(b.label.startswith("Takas teklifini") for b in at.button)
+        assert not any(b.label in ("✅ Kabul et", "❌ Reddet") for b in at.button)
+        # PIN'siz yalnız teklifin varlığı söylenir (eskiden sayfanın altında, kapalı bölümdeydi).
+        assert any("bekleyen bir becayiş" in i.value for i in at.info)
         at.text_input(key="pin_giris_" + person).set_value(pin)
         next(b for b in at.button if b.label == "Aç").click().run()
         assert not at.exception
-        next(b for b in at.button if b.label == "Takas teklifini " + choice).click().run()
+        assert any(f"{TR_AY_ADLARI[month]}" in t.value for t in at.text if t.value.startswith("Becayiş"))
+        next(b for b in at.button if b.label == choice).click().run()
         assert not at.exception
+        assert not any("bekleyen bir becayiş" in i.value for i in at.info)
     assert db.swap_offer(*k)["votes"] == {"Ali":"yes", "Ece":"no"}
+
+
+def test_bekleyen_becayis_yalniz_yanit_vermeyen_kisiye_ve_suresi_dolmadan():
+    from datetime import date
+    from nobet_paylasim import swap_waiting
+
+    offer = {"cells": [["Ali", "10 Per"], ["Ece", "12 Cum"]], "votes": {}}
+    today = date(2027, 1, 5)
+    assert swap_waiting(offer, "Ali", 2027, 1, today)
+    assert not swap_waiting(offer, "Can", 2027, 1, today)
+    assert not swap_waiting(None, "Ali", 2027, 1, today)
+    assert not swap_waiting(offer, "Ali", 2027, 1, date(2027, 1, 10))
+    assert not swap_waiting(dict(offer, votes={"Ali": "yes"}), "Ali", 2027, 1, today)
+    assert swap_waiting(dict(offer, votes={"Ali": "yes"}), "Ece", 2027, 1, today)
+    assert not swap_waiting(dict(offer, votes={"Ali": "no"}), "Ece", 2027, 1, today)
 
 
 def test_yonetici_onayli_becayisi_sadece_taslaga_alir(owner):
