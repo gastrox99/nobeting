@@ -265,11 +265,12 @@ def test_yedek_yayin_durumunu_ve_uzman_listesini_tasir(owner):
         assert db.load_uzman_list(other, 2026, 9) == ("uzman_eylul.xlsx", {1: ("Dr. A", "Dr. B")})
         assert db.load_uzman_list(other, 2026, 10) is None
 
-        # Aynı hesapta: sonradan değişen yayın ve uzman listesi yedekteki hâline döner.
+        # Aynı hesapta: sonradan değişen yayın ve uzman listesi yedekteki hâline döner
+        # (şu an yayında olan ay yalnız "yayını da döndür" seçilince yayından kalkar).
         assert db.set_month_published(owner, 2026, 9, False)
         assert db.set_month_published(owner, 2026, 10, True)
         assert db.save_uzman_list(owner, 2026, 10, "yeni.xlsx", {2: ("Dr. C", "Dr. D")})
-        assert db.restore_owner_data(backup, owner=owner)
+        assert db.restore_owner_data(backup, owner=owner, include_publication=True)
         assert _published(owner) == {(2026, 9)}
         assert db.load_uzman_list(owner, 2026, 10) is None
     finally:
@@ -292,6 +293,61 @@ def test_eski_yedek_yayin_ve_uzman_listesine_dokunmaz(owner):
         assert db.restore_owner_data(backup, owner=owner)
         assert _published(owner) == {(2026, 9)}
         assert db.load_uzman_list(owner, 2026, 9) is not None
+    finally:
+        _cleanup_extras(owner)
+
+
+def _published_rows(owner, year, month):
+    conn = db._connect()
+    with conn, conn.cursor() as cur:
+        cur.execute("SELECT snapshot->'rows_liste_json' FROM published_months WHERE owner=%s AND year=%s AND month=%s",
+                    (owner, year, month))
+        row = cur.fetchone()
+    conn.close()
+    return None if row is None else row[0]
+
+
+def test_yayin_kopyasi_olmayan_eski_yedek_yayini_kaldirmaz(owner):
+    # 12 Ara öncesi yedeklerde "published": true var, yayın kopyası yok. Yayın sessizce siliniyordu.
+    try:
+        _save_month(owner, 2026, 9, [("Ali", "1 Per")])
+        assert db.set_month_published(owner, 2026, 9, True)
+        backup = _full_backup(owner)
+        for item in backup["schedules"]:
+            item.pop("publication", None)
+        for publication in (False, True):
+            kept = []
+            assert db.restore_owner_data(backup, owner=owner, include_publication=publication,
+                                         published_kept_out=kept)
+            assert _published(owner) == {(2026, 9)}
+            assert kept == [(2026, 9)]
+    finally:
+        _cleanup_extras(owner)
+
+
+def test_yayindaki_ay_varsayilan_olarak_korunur_ve_bildirilir(owner):
+    try:
+        _save_month(owner, 2026, 9, [("Ali", "1 Per")])
+        _save_month(owner, 2026, 10, [("Ali", "1 Per")])
+        assert db.set_month_published(owner, 2026, 9, True)
+        backup = _full_backup(owner)            # yedekte Eylül yayında (Ali), Ekim yayında değil
+        _save_month(owner, 2026, 9, [("Can", "1 Per")])
+        assert db.set_month_published(owner, 2026, 9, True)   # şimdi Eylül yayını: Can
+        assert db.set_month_published(owner, 2026, 10, True)
+        now_9 = _published_rows(owner, 2026, 9)
+
+        kept = []
+        assert db.restore_owner_data(backup, owner=owner, published_kept_out=kept)
+        assert _assigned(owner, 2026, 9) == {("Ali", "1 Per")}      # taslak yedekten
+        assert _published_rows(owner, 2026, 9) == now_9             # ekibin gördüğü yayın değişmedi
+        assert _published(owner) == {(2026, 9), (2026, 10)}
+        assert sorted(kept) == [(2026, 9), (2026, 10)]
+
+        kept = []
+        assert db.restore_owner_data(backup, owner=owner, published_kept_out=kept, include_publication=True)
+        assert _published_rows(owner, 2026, 9) != now_9             # yayın da yedekteki hâline döndü
+        assert _published(owner) == {(2026, 9)}
+        assert kept == []
     finally:
         _cleanup_extras(owner)
 

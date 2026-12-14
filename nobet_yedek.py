@@ -43,6 +43,10 @@ _LOCKED_HELP = (
     "İşaretsizken biten (kilitli) aylar atlanır. Her şeyi kaybettiyseniz ve yedekten "
     "tamamen kurmak istiyorsanız işaretleyin; aylar yüklendikten sonra kilitli kalır."
 )
+_PUBLICATION_HELP = (
+    "İşaretsizken şu an ekibe yayında olan aylarda yalnız taslak yedekten döner; ekip "
+    "yayındaki listeyi görmeye devam eder. İşaretlerseniz o ayların yayını da yedekteki hâline döner."
+)
 
 
 def _snapshot_bytes(snapshot_id, owner):
@@ -173,10 +177,11 @@ def run_requested_snapshot(current_owner, yil, ay):
     st.rerun()
 
 
-def restore_backup(parsed, summary, current_owner, include_locked=False):
+def restore_backup(parsed, summary, current_owner, include_locked=False, include_publication=False):
     """Geri yüklemeden önce mevcut hâlin kopyasını alır, sonra yedeği yükler.
 
-    ``include_locked``: kilitli geçmiş aylar da yazılır (kilitleri açılmaz)."""
+    ``include_locked``: kilitli geçmiş aylar da yazılır (kilitleri açılmaz).
+    ``include_publication``: şu an yayında olan ayların yayını da yedekteki hâline döner."""
     try:
         take_snapshot(SNAPSHOT_BEFORE_RESTORE, current_owner)
     except Exception as _error:
@@ -184,8 +189,10 @@ def restore_backup(parsed, summary, current_owner, include_locked=False):
         st.error("❌ Mevcut hâlin kopyası alınamadığı için geri yükleme yapılmadı. Tekrar deneyin.")
         return
     _skipped = []
+    _kept = []
     try:
-        restore_owner_data(parsed, owner=current_owner, skipped_out=_skipped, include_locked=include_locked)
+        restore_owner_data(parsed, owner=current_owner, skipped_out=_skipped, include_locked=include_locked,
+                           include_publication=include_publication, published_kept_out=_kept)
     except Exception as _error:
         log_unexpected("Geri yükleme", _error)
         st.error("❌ Geri yükleme başarısız oldu; hiçbir kayıt değişmedi. Tekrar deneyin.")
@@ -196,6 +203,7 @@ def restore_backup(parsed, summary, current_owner, include_locked=False):
     st.session_state.clear()
     st.session_state.backup_restored_notice = summary
     st.session_state.backup_restored_skipped = sorted(set(_skipped))
+    st.session_state.backup_restored_kept = sorted(set(_kept))
     st.session_state.backup_restored_last_at = _kept_backup_at
     st.rerun()
 
@@ -264,6 +272,7 @@ def render_backup_section(current_owner, yil, ay, isimler, db_ready=True, excel_
 def _render_backups(current_owner, yil, ay, isimler):
     _restored_notice = st.session_state.pop("backup_restored_notice", None)
     _restored_skipped = st.session_state.pop("backup_restored_skipped", None)
+    _restored_kept = st.session_state.pop("backup_restored_kept", None)
     # Yedekteki "son indirme" tarihi, bu yedeği indirmeden önceki tarihtir.
     _kept_backup_at = st.session_state.pop("backup_restored_last_at", None)
     if _kept_backup_at and _kept_backup_at > str(st.session_state.get("last_backup_at") or ""):
@@ -277,6 +286,8 @@ def _render_backups(current_owner, yil, ay, isimler):
             st.session_state.backup_restore_confirm = False
             st.session_state.snapshot_restore_locked = False
             st.session_state.backup_restore_locked = False
+            st.session_state.snapshot_restore_publication = False
+            st.session_state.backup_restore_publication = False
             st.success(
                 f"✅ Yedek geri yüklendi: {_restored_notice}. "
                 "Önceki hâl Yedek bölümünde \"Son geri yüklemeden önceki hâl\" olarak saklandı."
@@ -286,6 +297,12 @@ def _render_backups(current_owner, yil, ay, isimler):
                     "🔒 Kilitli olduğu için geri yüklenmeyen aylar: "
                     + ", ".join(f"{TR_AY_ADLARI[_m]} {_y}" for _y, _m in _restored_skipped)
                     + ". Bunları da yüklemek için yedeği «🔓 Kilitli geçmiş ayları da geri yükle» kutusu işaretliyken yeniden yükleyin."
+                )
+            if _restored_kept:
+                st.warning(
+                    "📣 Ekip bu aylarda hâlâ yayındaki listeyi görüyor (yayın yedekteki hâline dönmedi): "
+                    + ", ".join(f"{TR_AY_ADLARI[_m]} {_y}" for _y, _m in _restored_kept)
+                    + ". Geri yüklenen listeyi ekibe göstermek için o ayı yeniden yayınlayın."
                 )
         _snapshot_notice = st.session_state.pop("snapshot_notice", None)
         if _snapshot_notice:
@@ -368,6 +385,10 @@ def _render_backups(current_owner, yil, ay, isimler):
                     "🔓 Kilitli geçmiş ayları da geri yükle", key="snapshot_restore_locked",
                     help=_LOCKED_HELP,
                 )
+                _snap_publication = st.checkbox(
+                    "📣 Yayındaki ayların yayınını da geri döndür", key="snapshot_restore_publication",
+                    help=_PUBLICATION_HELP,
+                )
                 if st.button(
                     "♻️ Bu yedeğe dön", disabled=not _snap_confirm,
                     key="snapshot_restore_btn", width="stretch",
@@ -383,7 +404,8 @@ def _render_backups(current_owner, yil, ay, isimler):
                         if _snap_errors:
                             st.error("❌ Bu yedek geri yüklenemedi:\n" + "\n".join(f"- {_e}" for _e in _snap_errors))
                         else:
-                            restore_backup(_parsed_snap, backup_summary(_parsed_snap), current_owner, _snap_locked)
+                            restore_backup(_parsed_snap, backup_summary(_parsed_snap), current_owner, _snap_locked,
+                                           _snap_publication)
             if _undo_snap:
                 st.caption(
                     "Geri yüklemeden önce mevcut hâlin kopyası otomatik alınır "
@@ -449,5 +471,9 @@ def _render_backups(current_owner, yil, ay, isimler):
                     _restore_locked = st.checkbox(
                         "🔓 Kilitli geçmiş ayları da geri yükle", key="backup_restore_locked", help=_LOCKED_HELP,
                     )
+                    _restore_publication = st.checkbox(
+                        "📣 Yayındaki ayların yayınını da geri döndür", key="backup_restore_publication",
+                        help=_PUBLICATION_HELP,
+                    )
                     if st.button("♻️ Geri yükle", type="primary", disabled=not _confirm, width="stretch"):
-                        restore_backup(_parsed_backup, _summary, current_owner, _restore_locked)
+                        restore_backup(_parsed_backup, _summary, current_owner, _restore_locked, _restore_publication)

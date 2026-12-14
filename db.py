@@ -1836,16 +1836,20 @@ def export_owner_data(owner=""):
     return (settings if isinstance(settings, dict) else None), schedules
 
 
-def restore_owner_data(backup, owner="", skipped_out=None, include_locked=False):
+def restore_owner_data(backup, owner="", skipped_out=None, include_locked=False,
+                       include_publication=False, published_kept_out=None):
     """Doğrulanmış yedeği (nobet_core.parse_backup) kullanıcının verisine yazar.
 
     Yedekteki aylar mevcut kayıtların üzerine yazılır, yedekte olmayan aylara
     dokunulmaz. Kilitli geçmiş aylar (``month_is_locked``) yazılmaz; ``skipped_out``
     listesine (yıl, ay) olarak eklenir; ``include_locked`` verilirse onlar da
     yazılır (kilit durumu değişmez). Ayarlardaki açık aylar listesi yedekten
-    alınmaz (kilit durumu değişmesin). Yedekteki ayların yayın durumu ve uzman
-    listesi de yedekteki hâline döner. Hepsi tek işlemde yazılır: bir hata olursa
-    hiçbir şey değişmez. Hata olursa yukarı iletilir.
+    alınmaz (kilit durumu değişmesin). Yedekteki ayların uzman listesi ve yayın
+    durumu da yedekteki hâline döner; ancak şu an yayında olan bir aya
+    ``include_publication`` verilmedikçe dokunulmaz (ekip yayındaki listeyi görmeye
+    devam eder) ve bu ay ``published_kept_out`` listesine (yıl, ay) olarak eklenir.
+    Yayın kopyası olmayan eski yedekler yayına hiç dokunmaz. Hepsi tek işlemde
+    yazılır: bir hata olursa hiçbir şey değişmez. Hata olursa yukarı iletilir.
     """
     conn = None
     try:
@@ -1891,15 +1895,23 @@ def restore_owner_data(backup, owner="", skipped_out=None, include_locked=False)
                     _record_history(cur, schedule_id, "Yedekten geri yükleme")
                     # Yayın durumu ve uzman listesi de yedekteki hâline döner (eski yedekte yoksa dokunulmaz).
                     _key = (owner, item["year"], item["month"])
-                    if "published" in item:
-                        if item["published"] and item.get("publication"):
-                            cur.execute('''
-                                INSERT INTO published_months (owner, year, month, snapshot) VALUES (%s, %s, %s, %s)
-                                ON CONFLICT (owner, year, month) DO NOTHING
-                            ''', (*_key, json.dumps(item['publication'])))
-                        else:
-                            cur.execute(
-                                'DELETE FROM published_months WHERE owner = %s AND year = %s AND month = %s', _key)
+                    # Yayın kopyası olmayan eski yedek ("published": true) yayını bilemez: dokunma.
+                    _known = "published" in item and (item.get("publication") or not item["published"])
+                    cur.execute('SELECT 1 FROM published_months WHERE owner = %s AND year = %s AND month = %s', _key)
+                    _is_published = cur.fetchone() is not None
+                    if not _known or (_is_published and not include_publication):
+                        if _is_published and published_kept_out is not None:
+                            published_kept_out.append((item["year"], item["month"]))
+                    elif item["published"]:
+                        cur.execute('''
+                            INSERT INTO published_months (owner, year, month, snapshot) VALUES (%s, %s, %s, %s)
+                            ON CONFLICT (owner, year, month) DO UPDATE
+                                SET snapshot = EXCLUDED.snapshot, receipts = NULL, swap_offer = NULL,
+                                    published_at = CURRENT_TIMESTAMP
+                        ''', (*_key, json.dumps(item['publication'])))
+                    else:
+                        cur.execute(
+                            'DELETE FROM published_months WHERE owner = %s AND year = %s AND month = %s', _key)
                     if "uzman" in item:
                         if item["uzman"]:
                             cur.execute('''
