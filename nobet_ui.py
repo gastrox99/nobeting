@@ -30,7 +30,7 @@ from nobet_tazele import code_version, fresh_modules
 # yeniden okunurlar; böylece sunucuda eski bir kopya kalıp yeni nobet.py ile
 # uyumsuz çalışamaz. Sıra önemli: bir modülün içe aktardığı arayüz modülü ondan önce yeniden yüklenir.
 _UI_MODULES = (
-    "nobet_uretim", "nobet_planlama", "nobet_stil", "nobet_durum", "nobet_yil", "nobet_onkontrol", "nobet_pin", "nobet_paylasim", "nobet_disa_aktar",
+    "nobet_uretim", "nobet_planlama", "nobet_stil", "nobet_durum", "nobet_yil", "nobet_onkontrol", "nobet_pin", "nobet_disa_aktar", "nobet_paylasim",
     "nobet_yedek", "nobet_tablo", "nobet_takvim", "nobet_analiz",
     "nobet_ekip", "nobet_talepler",
 )
