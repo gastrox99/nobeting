@@ -173,7 +173,7 @@ def _ucret_kilidi_acik(_owner, _person, _digest):
     _yer = st.empty()
     with _yer.expander("🔒 Ücretim ve yıllık özetim", expanded=False):
         if not _digest:
-            st.info("Ücret ve yıllık özet kişiye özeldir. Görmek için liste sahibinden PIN isteyin.")
+            st.info("Ücret, yıllık özet ve takvim aboneliği için liste sahibinden PIN isteyin.")
             return False
         _siniri, _anahtar = _pin_siniri(), (_owner, _person)
         _bekle = _siniri.kalan(_anahtar, time.time())
@@ -419,8 +419,9 @@ def _render_list(_owner, _year, _month, _person, _pin_digest=None):
             f"nobet_{_year}_{_month:02d}.ics", "text/calendar",
             on_click="ignore", width="stretch",
         )
-    if _stamp and _person and _pin_digest:
-        st.caption("Becayiş tekliflerini görmek için aşağıdan ücret PIN’inle giriş yap.")
+    if _person and _pin_digest:
+        st.caption("Takvim aboneliği ve becayiş için Ücretim ve yıllık özetim bölümünü aç. "
+                   "Ücret PIN’ini girip Aç’a bas. Takvim aboneliği aşağıda görünür.")
     if _person and _ucret_kilidi_acik(_owner, _person, _pin_digest):
         if _stamp and _pin_digest:
             _swap_reply(_owner, _year, _month, _stamp, _person, _pin_digest)
@@ -598,7 +599,7 @@ def _render_request_form(_owner, _person):
         else:
             _days_left = (_last - _today).days
             st.info(f"Son güne {_days_left} gün kaldı." if _days_left else "Bugün son gün.")
-    _done = st.session_state.get("talep_gonderildi")
+    _done = st.session_state.pop("talep_gonderildi", None)
     if not _closed and _done == (_person, _year, _month):
         st.success("✅ Talebin iletildi. Liste sahibi onaylayınca çizelgeye işlenir; "
                    "o zamana kadar buradan güncelleyebilirsin.")
@@ -624,34 +625,49 @@ def _render_request_form(_owner, _person):
             st.warning(f"❌ {_period_text} talebin reddedildi{_when}: {_summary}. "
                        + ("Liste sahibiyle konuşabilirsin." if _closed else
                           "Liste sahibiyle konuşabilir ya da yeni talep gönderebilirsin."))
+    _prefill = (_mine or {}).get("days") or {}
+    if _status == "no_request":
+        st.success("Talebim yok yanıtın kaydedildi.")
+    elif _pending and _prefill.get("_done"):
+        st.caption("Tamamladım olarak işaretledin. Yönetici onayı bekleniyor.")
     if _closed:
         return
-    _prefill = (_mine or {}).get("days") or {}
-    with st.form(f"talep_{_person}_{_year}_{_month}", border=False):
+    st.caption("Tamamladım seçeneği günlerini onaya gönderir. Talebini güncellersen tamamlandı işareti kalkar.")
+    _version = hash(str((_status, _prefill)))
+    with st.form(f"talep_{_person}_{_year}_{_month}_{_version}", border=False):
         _texts = {
             _key: st.text_input(
                 _REQUEST_LABELS[_key],
                 value=format_day_ranges(_prefill.get(_key) or []).replace(" ", ""),
                 max_chars=TALEP_METIN_SINIRI,
                 placeholder="Örn: 3,5,10-14",
-                key=f"talep_{_key}_{_person}_{_year}_{_month}",
+                key=f"talep_{_key}_{_person}_{_year}_{_month}_{_version}",
             )
             for _key, _, _ in TALEP_TURLERI
         }
         # Bekleyen talep varsa yenisi onun yerine geçer (iki talep oluşmaz).
         _sent = st.form_submit_button(
-            "🔄 Talebi güncelle" if _pending else "📨 Talebi gönder", type="primary", width="stretch",
+            "🔄 Talebi güncelle" if _pending else "📨 Talebi gönder",
+            type="primary", width="stretch",
         )
-    if not _sent:
+        _completed = st.form_submit_button("Tamamladım", width="stretch")
+        _none = not _mine and st.form_submit_button("Talebim yok", width="stretch")
+    if not (_sent or _completed or _none):
         return
-    _days, _errors = parse_team_request(_texts, _year, _month, now_tr().date())
+    if _none and any(v.strip() for v in _texts.values()):
+        st.error("Talebim yok demek için önce girdiğin günleri temizle.")
+        return
+    _days, _errors = ({}, []) if _none else parse_team_request(_texts, _year, _month, now_tr().date())
     if _errors:
         st.error("Talep gönderilmedi:\n\n" + "\n\n".join(f"- {_e}" for _e in _errors))
         return
-    _result = submit_team_request(_owner, _year, _month, _person, _days)
+    _result = submit_team_request(_owner, _year, _month, _person, _days, completed=_completed, no_request=_none)
     if _result == "ok":
-        st.session_state.talep_gonderildi = (_person, _year, _month)
+        if not _none:
+            st.session_state.talep_gonderildi = (_person, _year, _month)
         st.rerun()
+    elif _result == "changed":
+        st.warning("Yanıtın başka bir ekranda değişti. Sayfayı yenile.")
     elif _result == "closed":
         st.warning("Talep dönemi kapalı. Talebin kaydedilmedi.")
     elif _result == "limit":

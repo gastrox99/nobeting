@@ -219,3 +219,18 @@ def test_tek_talepte_hepsini_onayla_dugmesi_yok():
         assert any(b.label == "✅ Onayla" for b in at.button)
     finally:
         _stop(patches)
+
+
+def test_yanitlar_yonetici_ekraninda_ayrilir():
+    from test_bozuk_kayit import _stop
+    items = [dict(_istek("Ali", 2026, 12), status="no_request"),
+             dict(_istek("Ayşe", 2026, 12), id=2, days={"tercih": [3], "_done": True})]
+    at, patches = _toplu_onay_uygulamasi(items, [])
+    try:
+        at.run()
+        assert not at.exception
+        lines = [m.value for m in at.markdown]
+        for line in ("**Talebim yok:** Ali", "**Tamamladım:** Ayşe", "**Yanıt bekleniyor:** Can"):
+            assert line in lines
+    finally:
+        _stop(patches)

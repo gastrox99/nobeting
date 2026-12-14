@@ -812,7 +812,7 @@ def render_toolbar(df_liste, df_stats_load, df_stats_finance, liste_rows, liste_
                     st.error("Yayınlanamadı. Ay veya komşu aylar değişmiş olabilir. Sayfayı yenileyin.")
                 st.caption(
                     "Ekip arkadaşlarınız bu tek bağlantıyla giriş yapmadan bütün ayların listesini görebilir; "
-                    "her ay yeni bağlantı göndermeniz gerekmez. Kendi adlarını seçip nöbetlerini takvimlerine ekleyebilirler."
+                    "her ay yeni bağlantı göndermeniz gerekmez. Takvim aboneliği için ekip bağlantısını açıp adınızı seçin. Nöbet Listesi sekmesinde ücret PIN’inizi girin. PIN yönetimi aşağıda."
                 )
                 if _token:
                     _share_url = f"{app_base_url()}?paylas={_token}"

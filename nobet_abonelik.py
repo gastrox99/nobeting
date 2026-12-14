@@ -142,7 +142,10 @@ routes = [Route("/takvim/{token}.ics", calendar_response, methods=["GET"])]
 def render_subscription(owner, person, digest):
     import streamlit as st
     from nobet_disa_aktar import app_base_url
-    if not active or not digest or not st.toggle("Takvim aboneliği", key="subscription_" + person):
+    if not active:
+        st.caption("Takvim aboneliği bu sunucuda etkin değil. Nöbetlerimi takvime ekle ile tek seferlik aktarım yapabilirsin.")
+        return
+    if not digest or not st.toggle("Takvim aboneliği", key="subscription_" + person):
         return
     st.caption("Önceki, mevcut ve sonraki ayın yayımlanan nöbetleri gösterilir. "
                "Yenileme sıklığını takvim uygulaman belirler. Acil değişikliklerde ekip listesini kontrol et.")

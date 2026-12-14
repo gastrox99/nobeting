@@ -105,15 +105,19 @@ def render_request_status(owner, yil, ay, isimler):
     """Bu ay talep gönderenleri ve göndermeyenleri gösterir; göndermeyenlere hatırlatma bağlantısı verir."""
     if not isimler:
         return
-    _sent, _missing = talep_durumu(
-        isimler, _all_requests(owner), yil, ay, st.session_state.get("name_aliases"),
-    )
+    _requests_all = _all_requests(owner)
+    _aliases = st.session_state.get("name_aliases")
+    _sent, _missing = talep_durumu(isimler, _requests_all, yil, ay, _aliases)
+    _answers = {resolve_alias(r["person"], _aliases, isimler): r for r in _requests_all
+                if (r["year"], r["month"]) == (yil, ay) and r["status"] != "rejected"}
+    _none = [p for p in _sent if _answers[p]["status"] == "no_request"]
+    _done = [p for p in _sent if _answers[p]["days"].get("_done")]
+    _waiting = [p for p in _sent if p not in _none and p not in _done]
     with st.expander(
         f"📋 Talep durumu ({len(_sent)}/{len(isimler)} gönderdi) · {TR_AY_ADLARI[ay]} {yil}", expanded=False):
-        st.markdown(
-            f"**Gönderdi:** {', '.join(md_kacis(_p) for _p in _sent) if _sent else '—'}  \n"
-            f"**Göndermedi:** {', '.join(md_kacis(_p) for _p in _missing) if _missing else '—'}"
-        )
+        for label, names in [("Talebim yok", _none), ("Tamamladım", _done), ("Talep gönderdi", _waiting),
+                             ("Yanıt bekleniyor", _missing)]:
+            st.markdown(f"**{label}:** " + (", ".join(md_kacis(p) for p in names) or "—"))
         _period_controls(owner, yil, ay, isimler)
         if not _missing:
             return
