@@ -630,3 +630,14 @@ _render_request_form({owner!r}, "Ali")
     click("Talebi güncelle")
     assert not at.text_input
     assert [8] in db.list_team_requests(owner)[0]["days"].values()
+
+
+def test_taslak_gecmisi_sinirli_kalir(owner, monkeypatch):
+    # Her taslak değişikliği tam kopya yazıyordu ve hiç silinmiyordu; veritabanı sınırsız büyürdü.
+    monkeypatch.setattr(db, "HISTORY_KEEP", 3)
+    for i in range(8):
+        _save(owner, 2026, 11, assigned=i % 2 == 0)
+    history = db.month_history(owner, 2026, 11)
+    assert len(history) == 3
+    newest = db.month_history(owner, 2026, 11, history[0][0])[0][0]
+    assert not any(on for _person, _day, on in newest["data_rows"])   # en yeni sürüm kalır
