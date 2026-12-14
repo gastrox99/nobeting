@@ -271,7 +271,8 @@ def parse_share(text):
         if m.group(2) != "boş":
             for part in m.group(2).split(" · "):
                 if ": " in part:
-                    people.append(part.split(": ", 1)[1].rstrip("*"))
+                    # Çok kişilik görev yeri tek satırda yazılır: "AYB: Can, Ayşe".
+                    people.extend(n.rstrip("*") for n in part.split(": ", 1)[1].split(", "))
         days[int(m.group(1))] = people
     return days
 
