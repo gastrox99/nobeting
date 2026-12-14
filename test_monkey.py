@@ -566,6 +566,66 @@ def run_round(page, rnd, seed, plan=None):
         restore("Son geri yüklemeden önceki hâl", (saved_team, cells) if saved_team == team else None,
                 "geri-yükleme-öncesine-dön")
 
+    def act_plan():
+        # Planlama: "En az değişiklikle onar" ya da "Üç planı karşılaştır" → önizle → uygula.
+        page.get_by_role("tab", name="Planlama").click()
+        tool = rnd.choice(["En az değişiklikle onar", "Üç planı karşılaştır"])
+        box = page.get_by_role("combobox", name="Planlama aracı")
+        if not box.count():
+            page.get_by_role("tab", name="Tablo", exact=True).click()
+            raise _Skip()
+        box.click()
+        page.get_by_role("option", name=tool, exact=True).click()
+        wait_idle(page)
+        history.append(f"planlama({tool})")
+        preview = page.get_by_role("button", name="Önizleme oluştur")
+        if preview.count() and preview.is_enabled():
+            preview.click()
+            wait_idle(page, limit=60)
+            apply = page.get_by_role("button", name="Seçilen planı taslağa uygula")
+            if apply.count() and apply.is_enabled():
+                history.append("plan-uygula")
+                apply.click()
+                wait_idle(page, limit=60)
+        page.get_by_role("tab", name="Tablo", exact=True).click()
+
+    def act_publish():
+        page.get_by_role("button", name="🔗 Paylaş").first.click()
+        button = page.get_by_role("button", name=re.compile(r"(Listeyi|Yeniden) yayınla$"))
+        try:
+            button.first.wait_for(timeout=5000)
+        except Exception:
+            page.keyboard.press("Escape")
+            raise _Skip()
+        if button.first.is_enabled():
+            history.append("yayınla")
+            button.first.click()
+            wait_idle(page)
+        page.keyboard.press("Escape")
+        time.sleep(0.2)
+
+    def act_history():
+        # Sürüm geçmişinden rastgele bir sürümü taslağa geri al; sonra sayfa tutarlı kalmalı.
+        section = open_backup_section(page)
+        toggle = section.get_by_text("Sürüm geçmişi ve Drive durumu")
+        if not toggle.count():
+            raise _Skip()
+        toggle.first.click()
+        wait_idle(page)
+        confirm = section.get_by_text("Bu sürümü taslağa geri al")
+        if not confirm.count():
+            raise _Skip()
+        confirm.first.click()
+        wait_idle(page)
+        button = section.get_by_role("button", name="Sürümü geri yükle")
+        if not button.count() or not button.is_enabled():
+            raise _Skip()
+        history.append("sürüm-geri-yükle")
+        button.click()
+        wait_idle(page, limit=60)
+        page.get_by_text("✏️ Nöbet Ata/Kaldır", exact=True).click()
+        wait_idle(page)
+
     def act_reload():
         before = snapshot(page)
         before_share = share_text(page)
@@ -589,6 +649,7 @@ def run_round(page, rnd, seed, plan=None):
         (act_redistribute, 4), (act_team, 5), (act_holidays, 4), (act_roles, 3), (act_limits, 3),
         (act_pairs, 3), (act_month, 3), (act_people_per_shift, 3), (act_reset, 2), (act_reload, 6),
         (act_backup, 3), (act_restore_backup, 3), (act_undo_restore, 2),
+        (act_plan, 3), (act_publish, 2), (act_history, 2),
     ]
     funcs = [a for a, _ in actions]
     weights = [w for _, w in actions]
