@@ -579,15 +579,20 @@ pending_swap({owner!r}, f, args, lambda: None)
     assert at.session_state["schedule_bool"].equals(new)
     # INC-2: teklif, taslak kaydedilmeden kapanmaz (kayıt olmazsa takas kaybolmasın).
     assert db.swap_offer(*k) is not None
-    assert at.session_state["swap_take_pending"] == (k, offer["id"])
+    pending = at.session_state["swap_take_pending"]
+    assert pending[:2] == (k, offer["id"])
     from nobet_planlama import finish_pending_swap
-    state = {"swap_take_pending": (k, offer["id"])}
 
     class _State(dict):
         __getattr__ = dict.__getitem__
         __setattr__ = dict.__setitem__
-    state = _State(state)
-    finish_pending_swap(state)
+    # Başka ayın kaydı ya da takası taşımayan (Geri alınmış) taslak teklifi kapatmaz.
+    for period, frame in (((2099, 2), new), ((2099, 1), f)):
+        state = _State(swap_take_pending=pending)
+        finish_pending_swap(state, owner, period, frame)
+        assert db.swap_offer(*k) is not None and "swap_take_pending" not in state
+    state = _State(swap_take_pending=pending)
+    finish_pending_swap(state, owner, (2099, 1), new)
     assert db.swap_offer(*k) is None
     assert state["swap_applied"] == k
     assert db.load_schedule("Otomatik_2099_01", 2099, 1, owner=owner, published_only=True)[1].equals(f)

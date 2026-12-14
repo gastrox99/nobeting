@@ -413,20 +413,28 @@ def pending_swap(owner, frame, args, undo):
                 st.session_state.schedule_bool = candidate.copy()
                 st.session_state.should_regenerate_assignments = False
                 st.session_state.pop("plans", None)
-                st.session_state.swap_take_pending = (key, oid)
+                st.session_state.swap_take_pending = (key, oid, cells)
                 st.rerun()
     except Exception as error:
         db.log_unexpected("Becayiş kontrolü", error)
         st.error("Becayiş işlemi tamamlanamadı. Güncel durumu kontrol edin.")
 
 
-def finish_pending_swap(state):
-    """Taslak kaydedildikten sonra çağrılır: uygulanan becayiş teklifini kapatır."""
+def finish_pending_swap(state, owner, period, schedule):
+    """Taslak kaydedildikten sonra çağrılır: uygulanan becayiş teklifini kapatır.
+
+    Kaydedilen taslak o ayın ve takasın hâlini taşımıyorsa (ay değişti, Geri alındı)
+    teklif açık kalır."""
     pending = state.pop("swap_take_pending", None)
     if not pending:
         return
     import db
-    key, oid = pending
+    key, oid, ((a, x), (b, y)) = pending
+    if key != (owner, *period) or not all(
+        p in schedule.index and c in schedule and schedule.at[p, c] == value
+        for p, c, value in ((a, y, True), (b, x, True), (a, x, False), (b, y, False))
+    ):
+        return
     try:
         taken = db.swap_action(*key, "take", oid)
     except Exception as error:
