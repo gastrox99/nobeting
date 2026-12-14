@@ -106,3 +106,25 @@ def test_onayli_teklif_baska_takasla_degistirilemez():
     args["locks"].clear()
     args["blocked"].at[cells[0][0], cells[1][1]] = True
     assert checked_swap(f, cells, args) is None
+
+
+def test_planlar_once_aylik_toplam_sonra_hafta_sonu_esitligini_korur():
+    # GEL-1 / #279: istekli biri çok "istiyorum" işaretlese de hiçbir plan aylık toplam
+    # ya da hafta sonu eşitliğini tercih uğruna bozmaz.
+    details = build_gun_detaylari(2027, 2, 28, [])
+    frame = pd.DataFrame(False, index=list("ABCD"), columns=list(details))
+    for i, c in enumerate(frame):
+        frame.iat[i % 4, i] = True
+    prefs = frame.astype(int) * 0
+    for c in list(frame)[:24:2]:
+        prefs.at["A", c] = 1
+    args = dict(details=details, blocked=frame & False, preferences=prefs, gap=1, count=1,
+                locks=set(), limits={}, pairs=[], previous={}, fixed={}, groups=[],
+                today=date(2027, 1, 1), period=(2027, 2))
+    special = [c for c in frame if details[c]["weekend"] or details[c]["holiday"]]
+    for mode in ("Dengeli", "Tercih", "Dinlenme"):
+        new, _ = solve(frame, mode, **args)
+        totals = new.sum(axis=1)
+        weekends = new[special].sum(axis=1)
+        assert totals.max() - totals.min() == 0, (mode, totals.to_dict())
+        assert weekends.max() - weekends.min() == 0, (mode, weekends.to_dict())
