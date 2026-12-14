@@ -109,8 +109,6 @@ def apply_renames(renames):
         ]
     if st.session_state.get("work_rules"):
         st.session_state.work_rules = {renames.get(p, p): v for p, v in st.session_state.work_rules.items()}
-    if st.session_state.get("weekly_rules"):
-        st.session_state.weekly_rules = {renames.get(p, p): v for p, v in st.session_state.weekly_rules.items()}
     if st.session_state.get("share_pins"):
         st.session_state.share_pins = {renames.get(_p, _p): _d for _p, _d in st.session_state.share_pins.items()}
     for _key in ("schedule_bool", "pref_df", "cached_role_schedule"):

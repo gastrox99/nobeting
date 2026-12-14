@@ -1942,15 +1942,6 @@ def _work_rules(value):
     return valid
 
 
-def _weekly_rules(value):
-    if not isinstance(value, dict):
-        return None
-    return {name: codes for name, codes in value.items()
-            if isinstance(name, str) and name.strip() and isinstance(codes, list)
-            and len(codes) == 7 and all(type(v) is int and v in (0, 1, 2, 4) for v in codes)
-            and any(codes)}
-
-
 def _share_pins(value):
     """{kişi: "tuz$özet"} biçimindeki paylaşım PIN özetlerini doğrular (PIN'in kendisi saklanmaz)."""
     if not isinstance(value, dict):
@@ -2005,7 +1996,6 @@ APP_SETTINGS_FIELDS = {
     "personnel": ("personel_text", _text),
     "place_rules": ("place_rules", _place_rules),
     "work_rules": ("work_rules", _work_rules),
-    "weekly_rules": ("weekly_rules", _weekly_rules),
     "share_pins": ("share_pins", _share_pins),
 }
 
@@ -2050,7 +2040,6 @@ SETTINGS_FIELD_LABELS = {
     "open_months": "açılan aylar", "carried_backups": "devreden telafi", "personnel": "personel listesi",
     "place_rules": "tarihli görev yerleri",
     "work_rules": "kişisel nöbet sınırları",
-    "weekly_rules": "haftalık çalışma kuralları",
     "share_pins": "paylaşım PIN'leri",
 }
 
