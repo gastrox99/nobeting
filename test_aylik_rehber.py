@@ -45,6 +45,6 @@ monthly_guide(2027, 1, {pending}, [], 62, 62, [], {published}, True)
 
 def test_rehber_yayindaki_ayda_tamam_der():
     # Eskiden yayında ve eksiksiz ayda da "Önerilen adım 4 · Yayın" yazıyordu.
-    assert _title(True) == "Hazırlık · 01/2027 · ✓ Yayında"
-    assert _title(False) == "Hazırlık · 01/2027 · Sıradaki: Yayın"
-    assert _title(True, pending=2) == "Hazırlık · 01/2027 · Sıradaki: Talepler"
+    assert _title(True) == "Hazırlık · Ocak 2027 · ✓ Yayında"
+    assert _title(False) == "Hazırlık · Ocak 2027 · Sıradaki: Yayın"
+    assert _title(True, pending=2) == "Hazırlık · Ocak 2027 · Sıradaki: Talepler"

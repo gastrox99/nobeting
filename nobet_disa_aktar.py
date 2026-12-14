@@ -765,7 +765,7 @@ def render_toolbar(df_liste, df_stats_load, df_stats_finance, liste_rows, liste_
                 # Liste hazırlanırken ekip yarım nöbetleri görmesin: ay, siz yayınlayana kadar linkte gizli.
                 if (yil, ay) in _published:
                     st.success(f"✅ {TR_AY_ADLARI[ay]} {yil} listesi yayında. "
-                               "Taslağı yeniden yayımlayana kadar ekip son onaylı listeyi görür.")
+                               "Taslağı yeniden yayınlayana kadar ekip son onaylı listeyi görür.")
                     if st.toggle("Yayındaki listeyle karşılaştır", key=f"diff_{yil}_{ay}"):
                         from nobet_planlama import show_diff
                         show_diff(current_owner, yil, ay, current=liste_rows, pay_context=pay_context)
@@ -812,7 +812,7 @@ def render_toolbar(df_liste, df_stats_load, df_stats_finance, liste_rows, liste_
                     st.error("Yayınlanamadı. Ay veya komşu aylar değişmiş olabilir. Sayfayı yenileyin.")
                 st.caption(
                     "Ekip arkadaşlarınız bu tek bağlantıyla giriş yapmadan bütün ayların listesini görebilir; "
-                    "her ay yeni bağlantı göndermeniz gerekmez. Takvim aboneliği için ekip bağlantısını açıp adınızı seçin. Nöbet Listesi sekmesinde PIN olmadan bağlantı oluşturabilirsiniz. Ekip bağlantısını bilen herkes seçtiği kişinin yayımlanan nöbetlerine abone olabilir. İptal için ücret PIN’i gerekir."
+                    "her ay yeni bağlantı göndermeniz gerekmez. Takvim aboneliği için ekip bağlantısını açıp adınızı seçin. Nöbet Listesi sekmesinde PIN olmadan bağlantı oluşturabilirsiniz. Ekip bağlantısını bilen herkes seçtiği kişinin yayınlanan nöbetlerine abone olabilir. İptal için ücret PIN’i gerekir."
                 )
                 if _token:
                     _share_url = f"{app_base_url()}?paylas={_token}"

@@ -216,7 +216,7 @@ def render_subscription(owner, person, share):
     from nobet_disa_aktar import app_base_url
     if not st.toggle("Takvim aboneliği", key="subscription_" + person):
         return
-    st.caption("Önceki, mevcut ve sonraki ayın yayımlanan nöbetleri otomatik güncellenir. "
+    st.caption("Önceki, mevcut ve sonraki ayın yayınlanan nöbetleri otomatik güncellenir. "
                "Yenileme sıklığını takvim uygulaman belirler. Her cihaz için ayrı bağlantı oluşturabilirsin.")
     st.warning("Bağlantıyı bilen herkes seçilen kişinin nöbet günlerini ve görev yerlerini görebilir. "
                "Ekip bağlantısı yenilenirse yeniden abone ol.")
@@ -502,7 +502,7 @@ def _render_list(_owner, _year, _month, _person, _pin_digest=None, _share=None):
     elif _person and _share:
         _calendar_hint.caption("Abonelik oluşturmak için PIN gerekmez. İptal ve becayiş için "
                                "Ücretim ve yıllık özetim bölümünü ücret PIN’inle aç. PIN’in yoksa yöneticinden iste.")
-    st.caption("Son yayımlanan liste gösteriliyor.")
+    st.caption("Son yayınlanan liste gösteriliyor.")
 
 
 def _render_next_shift(_owner, _person, _updated, _today):
@@ -865,11 +865,11 @@ def _swap_reply(owner, year, month, stamp, person, digest):
         if "no" in votes.values():
             st.info("Teklif reddedildi. Yayın değişmedi.")
         elif person in votes:
-            st.info("Kabul ettin. Yönetici yeni listeyi yayımlayana kadar mevcut nöbetin geçerli.")
+            st.info("Kabul ettin. Yönetici yeni listeyi yayınlayana kadar mevcut nöbetin geçerli.")
         elif date(year, month, min(int(c.split()[0]) for _, c in cells)) <= now_tr().date():
             st.info("Teklifin süresi doldu.")
         else:
-            st.caption("Yanıt verdikten sonra değiştirilemez. Takas, yönetici yeni listeyi yayımlayınca geçerli olur.")
+            st.caption("Yanıt verdikten sonra değiştirilemez. Becayiş, yönetici yeni listeyi yayınlayınca geçerli olur.")
             with st.form("swap_" + offer["id"] + person):
                 _yes_col, _no_col = st.columns(2)
                 yes = _yes_col.form_submit_button("✅ Kabul et", type="primary", width="stretch")

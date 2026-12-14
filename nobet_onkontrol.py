@@ -3,7 +3,7 @@
 import streamlit as st
 
 from nobet_algoritma import _is_special_day, is_friday_column, full_weekends
-from nobet_core import MISSING_DAY_FREE_LABEL, explain_missing_day, flexible_notes, md_kacis
+from nobet_core import MISSING_DAY_FREE_LABEL, TR_AY_ADLARI, explain_missing_day, flexible_notes, md_kacis
 from nobet_gunler import _column_day
 
 _EN_FAZLA_GUN = 8
@@ -258,7 +258,7 @@ def monthly_guide(year, month, pending, warnings, assigned, required, errors, pu
     next_step = 0 if pending else 1 if warnings else 2 if assigned != required or errors else 3
     # Yayında ve bekleyen iş yoksa "tamam" der; eskiden her ay "yeniden yayınlayın" diyordu.
     status = "✓ Yayında" if published and next_step == 3 else f"Sıradaki: {steps[next_step].split(' · ')[1]}"
-    with st.expander(f"Hazırlık · {month:02}/{year} · {status}"):
+    with st.expander(f"Hazırlık · {TR_AY_ADLARI[month]} {year} · {status}"):
         choice = st.radio("Hazırlık adımı", steps, horizontal=True, index=next_step,
                           key=f"guide_{year}_{month}_{next_step}", label_visibility="collapsed")
         if choice == steps[0]:
