@@ -106,3 +106,42 @@ def test_onayli_teklif_baska_takasla_degistirilemez():
     args["locks"].clear()
     args["blocked"].at[cells[0][0], cells[1][1]] = True
     assert checked_swap(f, cells, args) is None
+
+
+def test_onayli_becayis_baska_gundeki_bilincli_ihlale_takilmaz():
+    # GEL-5: yönetici başka bir gün "müsait değil" güne onaylı elle nöbet yazdıysa
+    # ya da aralık kuralını bilerek aştıysa, ilgisiz bir becayiş yine uygulanabilmeli.
+    from nobet_planlama import checked_swap
+    f, args = fixture()
+    new, _ = solve(f, "Becayiş", swap=("C", f.columns[2]), **args)
+    cells = [[p, c] for c in f for p in f.index if f.at[p, c] and not new.at[p, c]]
+    others = [p for p in f.index if p not in {p for p, _ in cells}]
+    owner_last = next(p for p in others if f.at[p, f.columns[-1]] or f.at[p, f.columns[-2]])
+    day = next(c for c in f.columns[-2:] if f.at[owner_last, c])
+    args["blocked"].at[owner_last, day] = True
+    args["locks"] = {(owner_last, day)}
+    assert checked_swap(f, cells, args).equals(new)
+    # Takasın kendisi kuralı bozuyorsa yine reddedilir.
+    args["blocked"].at[cells[0][0], cells[1][1]] = True
+    assert checked_swap(f, cells, args) is None
+
+
+def test_onayli_becayis_baska_kisinin_aralik_ihlaline_takilmaz():
+    from nobet_planlama import checked_swap
+    f, args = fixture()
+    new, _ = solve(f, "Becayiş", swap=("C", f.columns[2]), **args)
+    cells = [[p, c] for c in f for p in f.index if f.at[p, c] and not new.at[p, c]]
+    swap_people = {p for p, _ in cells}
+    swap_days = {c for _, c in cells}
+    # Takasa girmeyen biri, takasa girmeyen iki ardışık günde (aralık 1) elle yazılmış.
+    other = next(p for p in f.index if p not in swap_people)
+    days = [c for c in f.columns if c not in swap_days]
+    pair = next((a, b) for a, b in zip(days, days[1:])
+                if list(f.columns).index(b) - list(f.columns).index(a) == 1)
+    g, h = f.copy(), new.copy()
+    for frame in (g, h):
+        for c in pair:
+            frame.loc[:, c] = False
+            frame.at[other, c] = True
+    args["locks"] = {(other, c) for c in pair}
+    assert checked_swap(g, cells, args).equals(h)

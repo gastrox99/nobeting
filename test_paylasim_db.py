@@ -577,7 +577,19 @@ pending_swap({owner!r}, f, args, lambda: None)
     next(b for b in at.button if b.label.startswith("Kuralları denetle")).click().run()
     assert not at.exception
     assert at.session_state["schedule_bool"].equals(new)
+    # INC-2: teklif, taslak kaydedilmeden kapanmaz (kayıt olmazsa takas kaybolmasın).
+    assert db.swap_offer(*k) is not None
+    assert at.session_state["swap_take_pending"] == (k, offer["id"])
+    from nobet_planlama import finish_pending_swap
+    state = {"swap_take_pending": (k, offer["id"])}
+
+    class _State(dict):
+        __getattr__ = dict.__getitem__
+        __setattr__ = dict.__setitem__
+    state = _State(state)
+    finish_pending_swap(state)
     assert db.swap_offer(*k) is None
+    assert state["swap_applied"] == k
     assert db.load_schedule("Otomatik_2099_01", 2099, 1, owner=owner, published_only=True)[1].equals(f)
 
 
