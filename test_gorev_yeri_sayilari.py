@@ -4,6 +4,7 @@ import pandas as pd
 
 from nobet_core import (
     apply_app_settings, build_gun_detaylari, distribute_roles, normalize_role_places,
+    single_place_with_count,
     run_scheduling_core,
 )
 
@@ -25,6 +26,21 @@ def test_iki_nokta_yoksa_eski_yazim_degismez():
     assert normalize_role_places("AYB, GYB") is None
     assert normalize_role_places("") is None
     assert normalize_role_places(":") is None
+
+
+def test_tek_yer_ve_kisi_sayisi_tek_yer_sayilir():
+    # "AYB" yazıp kaydırıcıyı 3 yapınca "AYB, Görev1, Görev2" değil, 3 kişilik tek AYB olmalı.
+    r = single_place_with_count("AYB", 3)
+    assert r["groups"] == [("AYB", ["AYB 1", "AYB 2", "AYB 3"])]
+    assert r["total"] == 3
+    assert single_place_with_count("  AYB , ", 2)["names"] == ["AYB 1", "AYB 2"]
+
+
+def test_tek_yer_donusumu_diger_yazimlara_dokunmaz():
+    assert single_place_with_count("AYB", 1) is None
+    assert single_place_with_count("AYB, GYB", 3) is None
+    assert single_place_with_count("AYB:2", 3) is None
+    assert single_place_with_count("", 3) is None
 
 
 def test_toplam_en_fazla_12_olur_ve_not_dusulur():
