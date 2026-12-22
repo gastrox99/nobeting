@@ -650,7 +650,7 @@ def _answer_rename(same):
 # ve kapalıyken yalnızca hesaplar yapılır, kutular çizilmez.
 _settings_panel = st.container(border=True, key="ayarlar-panel")
 _settings_panel.button(
-    "⚙️ Ayarlar", key="ayarlar_ac_kapa", on_click=_toggle_settings, type="tertiary",
+    "Ayarlar", key="ayarlar_ac_kapa", on_click=_toggle_settings, type="tertiary",
     width="stretch", icon=":material/expand_more:" if settings_expanded else ":material/chevron_right:",
 )
 # Bayrak panel işlendikten sonra silinir: yarıda kesilen çalışma sonraki çalışmada tekrarlanır.
@@ -1488,7 +1488,7 @@ if 'edit_mode' not in st.session_state:
     # Ayda nöbet varsa açılış Nöbet Ata modunda; elle düzeltme için her açılışta mod değiştirmek gerekiyordu.
     if bool(st.session_state.schedule_bool.to_numpy().any()):
         st.session_state.edit_mode = "atama"
-        st.session_state.setdefault("mode_radio", "✏️ Nöbet Ata/Kaldır")
+        st.session_state.setdefault("mode_radio", "Nöbet Ata/Kaldır")
     else:
         st.session_state.edit_mode = "tercih"
 
@@ -1993,7 +1993,7 @@ if _improve_notice:
     st.toast("✨ Liste iyileştirildi. Ayrıntı tablonun altında." if _kind == "success" else _lines[0])
     if _kind == "success":
         st.success(
-            "✨ Liste iyileştirildi: " + ", ".join(_lines) + ". Beğenmezseniz ↩️ Geri ile dönebilirsiniz."
+            "✨ Liste iyileştirildi: " + ", ".join(_lines) + ". Beğenmezseniz Geri ile dönebilirsiniz."
         )
     else:
         st.info(_lines[0])

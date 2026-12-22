@@ -267,12 +267,12 @@ def render_grid_tab(isimler, sutunlar, gun_detaylari, yil, ay, today_date, ui,
         # Simülasyondan sonra düzeltme yapılacağı için tablo Nöbet Ata moduna geçer
         # (tercih modunda dokunulan hücre nöbet yerine tercih boyuyordu).
         if st.session_state.pop("switch_to_assign_mode", False):
-            st.session_state.mode_radio = "✏️ Nöbet Ata/Kaldır"
+            st.session_state.mode_radio = "Nöbet Ata/Kaldır"
             st.toast("Düzenleme modu Nöbet Ata/Kaldır'a geçti. Tercih işaretlemek için Tercih Belirle'yi seçin.",
                      icon="✏️")
         edit_mode = st.radio(
             "Düzenleme Modu:",
-            ["🎨 Tercih Belirle", "✏️ Nöbet Ata/Kaldır"],
+            ["Tercih Belirle", "Nöbet Ata/Kaldır"],
             horizontal=True,
             key="mode_radio",
             help="**Tercih Belirle:** renk seçip günlere dokunun. "
@@ -308,7 +308,7 @@ def render_grid_tab(isimler, sutunlar, gun_detaylari, yil, ay, today_date, ui,
             st.session_state.run_simulation = True
     with action_cols[1]:
         if st.button(
-            "✨ İyileştir", width="stretch",
+            "İyileştir", width="stretch",
             disabled=not bool(st.session_state.schedule_bool.values.any()),
             help="Mevcut listeden başlayıp birkaç saniye içinde daha adilini arar. "
                  "Kurallar ve kilitli nöbetler aynen korunur; hafta sonu/tatil, Cuma ve "
@@ -316,14 +316,14 @@ def render_grid_tab(isimler, sutunlar, gun_detaylari, yil, ay, today_date, ui,
         ):
             st.session_state.run_improve = True
     with action_cols[2]:
-        if st.button("↩️ Geri", width="stretch", disabled=len(st.session_state.undo_history)==0):
+        if st.button("Geri", width="stretch", disabled=len(st.session_state.undo_history)==0):
             _snap = undo_history_state(st.session_state, current_state_snapshot())
             if _snap is not None:
                 restore_snapshot(_snap, sutunlar, gun_detaylari)
                 st.session_state.save_action = "Geri"
                 st.rerun()
     with action_cols[3]:
-        if st.button("↪️ İleri", width="stretch", disabled=len(st.session_state.redo_history)==0):
+        if st.button("İleri", width="stretch", disabled=len(st.session_state.redo_history)==0):
             _snap = redo_history_state(st.session_state, current_state_snapshot())
             if _snap is not None:
                 restore_snapshot(_snap, sutunlar, gun_detaylari)
@@ -614,11 +614,11 @@ def render_grid_tab(isimler, sutunlar, gun_detaylari, yil, ay, today_date, ui,
         + "".join(_legend_item(x, x["description"]) for x in _off)
         + "</div></div>"
     )
-    # Masaüstünde açık; telefonda "🎨 Renkler" altında katlı (CSS: .legend-wide/.legend-fold).
+    # Masaüstünde açık; telefonda "Renkler" altında katlı (CSS: .legend-wide/.legend-fold).
     legend_container.markdown(
         f"<div class='legend-wide'>{_legend_rows}</div>"
         f"<details class='legend-fold'><summary style='cursor:pointer;color:{ui['legend_text']};font-size:13px;'>"
-        f"🎨 Renkler</summary>{_legend_rows}</details>",
+        f"Renkler</summary>{_legend_rows}</details>",
         unsafe_allow_html=True,
     )
 
@@ -647,7 +647,7 @@ def _clear_quick_entry_days():
 def _render_quick_entry(isimler, sutunlar, gun_detaylari):
     """Kişi + gün aralığı ile tek seferde izin/tercih girişi (hücre hücre boyamaya ek)."""
     _notice = st.session_state.pop("quick_entry_notice", None)
-    with st.expander("⚡ Hızlı giriş: kişi + günler", expanded=bool(_notice)):
+    with st.expander("Hızlı giriş: kişi + günler", expanded=bool(_notice)):
         if _notice:
             getattr(st, _notice[0])(_notice[1])
         # Tek satır: etiketler gizli, kutuların içindeki yazı yol gösterir. Telefonda da
@@ -694,7 +694,7 @@ def _render_quick_entry(isimler, sutunlar, gun_detaylari):
         st.session_state.quick_entry_notice = (
             "success",
             f"✅ {_person}: {_changed} gün {_kind.replace(' (sil)', '')} olarak işaretlendi. "
-            "Beğenmezseniz ↩️ Geri ile alabilirsiniz.",
+            "Beğenmezseniz Geri ile alabilirsiniz.",
         )
         st.rerun()
 

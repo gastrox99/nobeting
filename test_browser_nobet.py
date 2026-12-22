@@ -119,7 +119,7 @@ def test_manual_assignment_updates_visible_total_without_simulation(app_url):
             _goto(page, app_url)
             _set_team(page, f"{PERSON}, Browser Test Ayşe")
             # Streamlit hides the native radio input; click its visible label.
-            page.get_by_text("✏️ Nöbet Ata/Kaldır", exact=True).click()
+            page.get_by_text("Nöbet Ata/Kaldır", exact=True).click()
 
             grid = page.locator(".st-key-schedule-grid")
             row = grid.locator("[data-testid='stHorizontalBlock']").filter(
@@ -144,7 +144,7 @@ def _open_app(playwright, app_url, team, color_scheme="light"):
     page = browser.new_context(viewport={"width": 1600, "height": 1000}, color_scheme=color_scheme).new_page()
     _goto(page, app_url)
     _set_team(page, team)
-    page.get_by_text("✏️ Nöbet Ata/Kaldır", exact=True).click()
+    page.get_by_text("Nöbet Ata/Kaldır", exact=True).click()
     return browser, page
 
 
@@ -156,7 +156,7 @@ def _goto(page, app_url):
     (test_browser_yedek._open_app ile aynı bekleme).
     """
     page.goto(app_url)
-    page.get_by_text("⚙️ Ayarlar").wait_for()
+    page.get_by_text("Ayarlar", exact=True).wait_for()
     _wait_idle(page)
 
 
@@ -211,20 +211,20 @@ def _settings_box(page, role, name):
     görünmez, bu yüzden panelin açıklığı bölüm başlığından anlaşılır.
     """
     box = page.get_by_role(role, name=name)
-    page.get_by_text("⚙️ Ayarlar").wait_for()
+    page.get_by_text("Ayarlar", exact=True).wait_for()
     oneki = _BOLUMLER.get(name)
     if oneki:
         baslik = _bolum_basligi(page, oneki)
         if not baslik.is_visible():
             _wait_idle(page, 1.0)
             if not baslik.is_visible():
-                page.get_by_text("⚙️ Ayarlar").click()
+                page.get_by_text("Ayarlar", exact=True).click()
         _bolumu_ac(page, box, oneki)
         return box
     if not box.is_visible():
         _wait_idle(page, 1.0)
         if not box.is_visible():
-            page.get_by_text("⚙️ Ayarlar").click()
+            page.get_by_text("Ayarlar", exact=True).click()
     box.wait_for()
     return box
 
@@ -500,21 +500,21 @@ def test_ayar_kutulari_art_arda_duzenlenebilir(app_url):
 
 
 def test_ayarlar_kapanirken_yazilan_isim_ve_ucret_kaybolmaz(app_url):
-    # Enter/Tab'a basmadan doğrudan "⚙️ Ayarlar" başlığına tıklanınca yazılan
+    # Enter/Tab'a basmadan doğrudan "Ayarlar" başlığına tıklanınca yazılan
     # kaybolmamalı; kapalı panelde ay oku ve yeniden çizimler ücreti eskiye döndürmemeli.
     with sync_playwright() as playwright:
         browser, page = _open_app(playwright, app_url, "Kapa Ali, Kapa Ayşe")
         try:
             _team_values(page)
             _team_box(page, 3).fill("Kapa Can")
-            page.get_by_text("⚙️ Ayarlar").click()
+            page.get_by_text("Ayarlar", exact=True).click()
             _wait_idle(page)
             assert not _team_box(page, 1).is_visible()
             _settings_box(page, "textbox", "1. kişi")
             _wait_idle(page)  # tablo satır satır çizilir; hepsi gelsin
             assert _team_values(page) == ["Kapa Ali", "Kapa Ayşe", "Kapa Can"]
             _settings_box(page, "spinbutton", "💰 Saat Ücreti (TL):").fill("275")
-            page.get_by_text("⚙️ Ayarlar").click()
+            page.get_by_text("Ayarlar", exact=True).click()
             _wait_idle(page)
             page.get_by_role("button", name="›").click()
             _wait_idle(page)
@@ -666,7 +666,7 @@ def test_iyilestir_dugmesi_listeyi_iyilestirir_ve_geri_alinir(app_url):
     with sync_playwright() as playwright:
         browser, page = _open_app(playwright, app_url, "İyi Ali, İyi Ayşe, İyi Can, İyi Deniz, İyi Ece, İyi Fatma")
         try:
-            improve = page.get_by_role("button", name="✨ İyileştir")
+            improve = page.get_by_role("button", name="İyileştir", exact=True)
             # Boş listede iyileştirilecek bir şey yok.
             expect(improve).to_be_disabled()
             page.get_by_role("button", name="Liste oluştur").click()
@@ -678,8 +678,8 @@ def test_iyilestir_dugmesi_listeyi_iyilestirir_ve_geri_alinir(app_url):
             _wait_idle(page)
             _no_exception(page)
             if page.get_by_text("Liste iyileştirildi").count():
-                expect(page.get_by_role("button", name="↩️ Geri")).to_be_enabled()
-                page.get_by_role("button", name="↩️ Geri").click()
+                expect(page.get_by_role("button", name="Geri", exact=True)).to_be_enabled()
+                page.get_by_role("button", name="Geri", exact=True).click()
                 _wait_idle(page)
                 _no_exception(page)
         finally:
@@ -695,7 +695,7 @@ def test_tercihler_toplu_tablo_ve_whatsapp_metni(app_url):
             page.get_by_text("📝 Tercihler").click()
             expect(page.locator("[data-testid='stPopoverBody']").get_by_text("işaretli tercih, kaçınma")).to_be_visible()
             page.keyboard.press("Escape")
-            page.get_by_text("🎨 Tercih Belirle", exact=True).click()
+            page.get_by_text("Tercih Belirle", exact=True).click()
             _wait_idle(page, 1.0)
             page.get_by_role("button", name="🟥İzin").click()
             _wait_idle(page, 1.0)
@@ -723,11 +723,11 @@ def test_hizli_giris_telefonda_tek_satir(app_url):
     with sync_playwright() as playwright:
         browser, page = _open_app(playwright, app_url, "Tek Satır Ali, Tek Satır Ayşe")
         try:
-            page.get_by_text("🎨 Tercih Belirle", exact=True).click()
+            page.get_by_text("Tercih Belirle", exact=True).click()
             _wait_idle(page, 1.0)
             page.set_viewport_size({"width": 390, "height": 844})
             _wait_idle(page, 0.5)
-            page.get_by_text("⚡ Hızlı giriş: kişi + günler").click()
+            page.get_by_text("Hızlı giriş: kişi + günler").click()
             _wait_idle(page, 1.0)
             boxes = [
                 page.locator(".st-key-quick_entry_person").get_by_role("combobox").bounding_box(),
@@ -749,9 +749,9 @@ def test_hizli_giriste_kisi_degisince_gunler_temizlenir(app_url):
     with sync_playwright() as playwright:
         browser, page = _open_app(playwright, app_url, "Hızlı Giriş Ali, Hızlı Giriş Ayşe")
         try:
-            page.get_by_text("🎨 Tercih Belirle", exact=True).click()
+            page.get_by_text("Tercih Belirle", exact=True).click()
             _wait_idle(page, 1.0)
-            page.get_by_text("⚡ Hızlı giriş: kişi + günler").click()
+            page.get_by_text("Hızlı giriş: kişi + günler").click()
             days = page.get_by_role("textbox", name="Günler")
             days.fill("3-8")
             # Uygula'ya basmadan kişi değişirse önceki kişinin günleri kutuda kalmamalı.
@@ -832,14 +832,14 @@ def test_renk_secimi_sayfanin_tamamini_yeniden_cizmez(app_url):
             page = context.new_page()
             _goto(page, app_url)
             _set_team(page, "Renk Ali, Renk Ayşe")
-            page.get_by_text("🎨 Tercih Belirle", exact=True).click()
+            page.get_by_text("Tercih Belirle", exact=True).click()
             _wait_idle(page, 1.5)
             palette = page.locator(".st-key-paint-palette")
             # Tam sayfa çizimi yüzlerce mesaj gönderir; ölçüt için önce birini say.
             before = page.evaluate("window.__wsMessages")
-            page.get_by_text("✏️ Nöbet Ata/Kaldır", exact=True).click()
+            page.get_by_text("Nöbet Ata/Kaldır", exact=True).click()
             _wait_idle(page, 1.5)
-            page.get_by_text("🎨 Tercih Belirle", exact=True).click()
+            page.get_by_text("Tercih Belirle", exact=True).click()
             _wait_idle(page, 1.5)
             full_rerun = (page.evaluate("window.__wsMessages") - before) / 2
             assert full_rerun > 200
@@ -866,7 +866,7 @@ def test_tercih_tablosunda_kural_panelleri_yok(app_url):
     with sync_playwright() as playwright:
         browser, page = _open_app(playwright, app_url, "Test Ali, Test Ece, Test Can")
         try:
-            page.get_by_text("🎨 Tercih Belirle", exact=True).click()
+            page.get_by_text("Tercih Belirle", exact=True).click()
             _wait_idle(page, 1.0)
             for label in ("Kişisel nöbet sınırları", "Haftalık çalışma kuralları"):
                 expect(page.get_by_text(label, exact=True)).to_have_count(0)
@@ -910,7 +910,7 @@ def test_liste_islemleri_mobil_ve_masaustu(app_url):
                     _wait_idle(page)
                     page.get_by_role("button", name="Yalnız nöbetleri sil").click()
                     expect(day).to_have_text("·", timeout=15000)
-                    bar.get_by_role("button", name="↩️ Geri").click()
+                    bar.get_by_role("button", name="Geri", exact=True).click()
                     expect(day).to_have_text("✓", timeout=15000)
             _no_exception(page)
         finally:

@@ -49,7 +49,7 @@ def test_hizli_tiklamada_kayit_cakismasi_cikmaz(app_url):  # noqa: F811
             # Sayfa yenilenince son hâl veritabanından aynen gelmeli.
             page.reload()
             _wait_idle(page)
-            page.get_by_text("✏️ Nöbet Ata/Kaldır", exact=True).click()
+            page.get_by_text("Nöbet Ata/Kaldır", exact=True).click()
             _wait_idle(page, 1.0)
             assert [_cell(page, "Hızlı Ali", day) for day in range(10)] == ali
             assert _cell(page, "Hızlı Ayşe", 0) == "·"
@@ -86,7 +86,7 @@ def test_art_arda_dokunuslarin_hepsi_islenir(app_url):  # noqa: F811
             _wait_idle(page)
             page.reload()
             _wait_idle(page)
-            page.get_by_text("✏️ Nöbet Ata/Kaldır", exact=True).click()
+            page.get_by_text("Nöbet Ata/Kaldır", exact=True).click()
             _wait_idle(page, 1.0)
             assert [_cell(page, "Dokunuş Ayşe", day) for day in days] == ["✓"] * len(days)
         finally:
@@ -189,7 +189,7 @@ def test_tercihler_toplu_kaydedilir(app_url):  # noqa: F811
             _wait_idle(page)
             # Kayıtlı bir başlangıç: çizelgede bir değişiklik hemen kaydedilir.
             _toggle(page, "Tercih Ayşe", 5, "✓")
-            page.get_by_text("🎨 Tercih Belirle", exact=True).click()
+            page.get_by_text("Tercih Belirle", exact=True).click()
             _wait_idle(page, 1.0)
             page.get_by_role("button", name="🟩Tercih").click()
             _wait_idle(page, 1.0)
@@ -209,7 +209,7 @@ def test_tercihler_toplu_kaydedilir(app_url):  # noqa: F811
             expect(_pref_button(page, person, 2)).to_have_text("T")
             _wait_idle(page, 1.0)
             assert _pref_code(person, 2) == 0
-            page.get_by_text("✏️ Nöbet Ata/Kaldır", exact=True).click()
+            page.get_by_text("Nöbet Ata/Kaldır", exact=True).click()
             _wait_idle(page, 1.0)
             assert _pref_code(person, 2) == 1
             text = page.locator("body").inner_text()
@@ -227,7 +227,7 @@ def test_kaydedilmemis_tercihler_yenilemede_kaybolmaz(app_url):  # noqa: F811
         try:
             _wait_idle(page)
             _toggle(page, "Bekleyen Ayşe", 5, "✓")
-            page.get_by_text("🎨 Tercih Belirle", exact=True).click()
+            page.get_by_text("Tercih Belirle", exact=True).click()
             _wait_idle(page, 1.0)
             page.get_by_role("button", name="🟥İzin").click()
             _wait_idle(page, 1.0)
@@ -241,7 +241,7 @@ def test_kaydedilmemis_tercihler_yenilemede_kaybolmaz(app_url):  # noqa: F811
             page.reload()
             _wait_idle(page)
             assert (_pref_code(person, 0), _pref_code(person, 1)) == (3, 3)
-            page.get_by_text("🎨 Tercih Belirle", exact=True).click()
+            page.get_by_text("Tercih Belirle", exact=True).click()
             _wait_idle(page, 1.0)
             expect(_pref_button(page, person, 0)).to_have_text("İ")
             expect(page.get_by_text("Tercih değişiklikleri henüz kaydedilmedi")).to_have_count(0)
@@ -375,7 +375,7 @@ def test_kayit_surerken_dokunmak_cakisma_uyarisi_vermez(slow_db_app_url):
             _no_exception(page)
             page.reload()
             _wait_idle(page)
-            page.get_by_text("✏️ Nöbet Ata/Kaldır", exact=True).click()
+            page.get_by_text("Nöbet Ata/Kaldır", exact=True).click()
             _wait_idle(page, 1.0)
             # Hepsi kaydedilmiş olmalı (ardışık günler kural işaretiyle görünebilir).
             for person in ("Yarış Ali", "Yarış Can"):
@@ -444,11 +444,11 @@ def _open_with_limits(playwright, app_url, team):  # noqa: F811
         };
     """)
     page.goto(app_url)
-    page.get_by_text("⚙️ Ayarlar").wait_for()
+    page.get_by_text("Ayarlar", exact=True).wait_for()
     _wait_idle(page)
     name = page.get_by_role("textbox", name="1. kişi", exact=True)
     if not name.is_visible():
-        page.get_by_text("⚙️ Ayarlar").click()
+        page.get_by_text("Ayarlar", exact=True).click()
     name.fill(team)
     name.press("Tab")
     _wait_idle(page, 1.0)

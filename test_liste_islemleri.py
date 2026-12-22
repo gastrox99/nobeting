@@ -28,12 +28,12 @@ def test_sifirla_onay_vazgec_ve_geri(clear_prefs):
         assert not at.session_state["locked_cells"]
         assert ("Deneme" in at.session_state["hidden_people"]) == (not clear_prefs)
         assert at.session_state["pref_df"].iat[1, 1] == (0 if clear_prefs else 3)
-        click("↩️ Geri")
+        click("Geri")
         assert at.session_state["schedule_bool"].iat[0, 0]
         assert (owner, day) in at.session_state["locked_cells"]
         assert at.session_state["hidden_people"]["Deneme"]["prefs"] == {"7": 3}
         assert at.session_state["pref_df"].iat[1, 1] == 3
-        click("↪️ İleri")
+        click("İleri")
         assert not at.session_state["schedule_bool"].values.any()
     finally:
         _stop(patches)
