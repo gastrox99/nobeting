@@ -175,17 +175,11 @@ def _bolum_basligi(page, oneki):
 
 
 def _liste_ac(page, combobox, secenek):
-    """Açılır listeyi ok tuşuyla açar; yoğun makinede ilk tuş yutulabildiği için birkaç kez dener."""
-    option = page.get_by_role("option", name=secenek)
-    for _ in range(4):
-        _wait_idle(page, 0.5)
-        combobox.press("ArrowDown")
-        try:
-            option.wait_for(timeout=5000)
-            return
-        except PlaywrightTimeoutError:
-            page.keyboard.press("Escape")
-    option.wait_for()
+    """Açılır listeyi ok tuşuyla açar. Bölüm açıldıktan sonra çalışma bitene kadar beklenir;
+    tek deneme yapılır (yeniden deneme gerçek bir kaybolan dokunuşu gizlerdi)."""
+    _wait_idle(page, 1.0)
+    combobox.press("ArrowDown")
+    page.get_by_role("option", name=secenek).wait_for()
 
 
 def _bolumu_ac(page, box, oneki):
