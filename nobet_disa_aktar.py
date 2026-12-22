@@ -506,7 +506,7 @@ def ortak_liste_html(liste_rows, liste_roles, uzman_adlari, gun_detaylari):
 
 def _render_personel_listesi():
     """Uzman ve pratisyenlerin ad-soyad listesi; kısa adlar buradan bulunur, ayarlarla birlikte kaydedilir."""
-    with st.expander("📇 Personel listesi"):
+    with st.expander("📇 Personel listesi (kısa adlar için)"):
         st.caption("Ad, soyad ve grup (Uzman / Pratisyen). Ortak listedeki kısa adlar buradan bulunur; "
                    "Kısa ad boşsa adın ilk sözcüğü kullanılır. Satır ekleyip silerek düzenleyin.")
         _kayit = st.session_state.get("personel_text", "")
@@ -594,7 +594,7 @@ def render_uzman_birlestirme(liste_rows, liste_roles, yil, ay, gun_detaylari, ow
     """
     _render_personel_listesi()
     _kayitli = _kayitli_uzman_listesi(owner, yil, ay) if db_ready else None
-    with st.expander("👥 Uzman listesi ile birleştir" + (" ✓" if _kayitli else ""), expanded=True):
+    with st.expander("👥 Uzman listesi ile ortak liste yap" + (" ✓" if _kayitli else ""), expanded=True):
         if _kayitli:
             st.caption(f"Uzman listesi: {_kayitli[0]} yüklendi. Değiştirmek için yeni dosyayı yükleyin.")
         else:
@@ -745,7 +745,7 @@ def render_toolbar(df_liste, df_stats_load, df_stats_finance, liste_rows, liste_
             if len(liste_roles) > 2:
                 st.caption("⚠️ İdare şablonunda yalnız ilk iki görev sütunu var; 3. ve sonraki "
                            "kişiler şablona yazılmaz.")
-            if st.toggle("Uzman listesiyle birleştir", key="uzman_birlestir",
+            if st.toggle("Uzman listesiyle birleştir (ortak liste)", key="uzman_birlestir",
                          help="Personel listesini, bu ayın kayıtlı uzmanlarını ve ortak liste aktarımını açar."):
                 render_uzman_birlestirme(liste_rows, liste_roles, yil, ay, gun_detaylari,
                                          owner=current_owner, db_ready=db_ready)
@@ -823,7 +823,7 @@ def render_toolbar(df_liste, df_stats_load, df_stats_finance, liste_rows, liste_
                         width="stretch",
                     )
                     render_pin_yonetimi(isimler)
-                    with st.expander("Gelişmiş paylaşım ayarları"):
+                    with st.expander("Gelişmiş paylaşım ayarları (bağlantıyı yenile)"):
                         st.caption("Bu işlemler eski ekip bağlantısını ve ona bağlı takvim aboneliklerini geçersiz kılar.")
                         if st.button("🔄 Yeni bağlantı oluştur (eskileri çalışmaz)", width="stretch"):
                             # Eski aylık bağlantılar da kapanır.

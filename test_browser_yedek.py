@@ -274,10 +274,9 @@ def test_surum_gecmisi_islem_adini_gosterir_ve_geri_alinca_haber_verir(app_url):
             page.get_by_role("button", name="Liste oluştur").click()
             _wait_idle(page, 2.0)
             _toggle(page, "Sürüm Ali", 0, "·" if _cell(page, "Sürüm Ali", 0) == "✓" else "✓")
-            section = _open_backup_section(page)
-            section.get_by_text("Sürüm geçmişi ve Drive durumu").first.click()
+            page.get_by_text("Çizelge sürüm geçmişi").first.click()
             _wait_idle(page, 1.0)
-            section = _open_backup_section(page)  # yeniden çizimde bölüm kapanabiliyor
+            section = page
             select = section.get_by_role("combobox", name="Kayıtlı çizelge sürümü")
             expect(select).to_have_value(re.compile("Elle düzenleme"))
             select.press("ArrowDown")

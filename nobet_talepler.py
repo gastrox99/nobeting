@@ -66,6 +66,7 @@ def _all_requests(owner):
 
 def _period_controls(owner, yil, ay, isimler):
     key = f"talep_donemi_{owner}_{yil}_{ay}"
+    st.caption("Ekibin talep gönderebileceği tarih aralığını belirler; listeyi kimlerin okuduğunu gösterir.")
     if not st.toggle("Talep takvimi ve okundu bilgisi", key=key):
         return
     today = now_tr().date()

@@ -606,8 +606,8 @@ def run_round(page, rnd, seed, plan=None):
 
     def act_history():
         # Sürüm geçmişinden rastgele bir sürümü taslağa geri al; sonra sayfa tutarlı kalmalı.
-        section = open_backup_section(page)
-        toggle = section.get_by_text("Sürüm geçmişi ve Drive durumu")
+        section = page
+        toggle = section.get_by_text("Çizelge sürüm geçmişi")
         if not toggle.count():
             raise _Skip()
         toggle.first.click()

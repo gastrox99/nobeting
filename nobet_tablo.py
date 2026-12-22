@@ -701,6 +701,7 @@ def _render_quick_entry(isimler, sutunlar, gun_detaylari):
 
 def _personal_panel(team, details):
     from nobet_algoritma import full_weekends
+    st.caption("Kişi başına en çok cuma, boş hafta sonu, izin öncesi/sonrası dinlenme gibi kişisel sınırlar.")
     if not st.toggle("Kişisel nöbet sınırları", key="personal_limits_open"):
         return
     rules = st.session_state.get("work_rules") or {}

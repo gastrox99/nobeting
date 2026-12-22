@@ -4,16 +4,16 @@ from streamlit.testing.v1 import AppTest
 def test_excel_ve_yedek_ayri():
     at = AppTest.from_string("""
 import streamlit as st
-from nobet_yedek import render_backup_section
+from nobet_yedek import render_backup_section, render_excel_section
 st.session_state.backup_snapshots = []
-render_backup_section("test", 2027, 1, ["Ali"], st.session_state.online,
-                      excel_import=lambda: st.text("Excel giriş alanı"))
+render_backup_section("test", 2027, 1, ["Ali"], st.session_state.online)
+render_excel_section(lambda: st.text("Excel giriş alanı"))
 """)
     for online in (False, True):
         at.session_state["online"] = online
         at.run()
         assert not at.exception
-        excel = [e for e in at.expander if e.label == "Excel’den yükle"]
+        excel = [e for e in at.expander if e.label == "📥 Excel’den yükle"]
         assert len(excel) == 1 and excel[0].text[0].value == "Excel giriş alanı"
         assert any(e.label.startswith("💾 Yedek") for e in at.expander) == online
 

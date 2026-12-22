@@ -182,7 +182,7 @@ def test_ucret_pin_olmadan_ve_yanlis_pinle_acilmaz(shared):
         try:
             # PIN'i hiç tanımlanmamış kişi: ücret ve yıl özeti yok, nöbet listesi var.
             _choose(page, "Bugün Ali", all_rows=False)
-            page.get_by_text("Takvim aboneliği", exact=True).click()
+            page.get_by_text("Telefon takvimime ekle", exact=False).click()
             page.get_by_role("button", name="Yeni abonelik bağlantısı oluştur").click()
             page.locator("code").filter(has_text="/takvim/").first.wait_for()
             page.get_by_text("🔒 Ücretim ve yıllık özetim").click()
@@ -225,7 +225,7 @@ def test_dogru_pin_cihazda_hatirlanir_sahte_cerez_acmaz(shared):
             _wait_idle(page)
             expect(page.get_by_text("🔒 Ücretim ve yıllık özetim")).to_have_count(0)
             expect(page.get_by_text("📆")).to_have_count(1)
-            expect(page.get_by_text("Takvim aboneliği", exact=True)).to_be_visible()
+            expect(page.get_by_text("Telefon takvimime ekle", exact=False)).to_be_visible()
             expect(page.get_by_text("Takvim aboneliği ve becayiş için", exact=False)).to_have_count(0)
             # Çerezi bozuk bir değerle değiştirmek ücreti açmaz.
             for cookie in page.context.cookies():
@@ -423,9 +423,9 @@ def test_takvim_aboneligi_ve_iptal(shared):
         browser, page = _open(p, f"{url}/?paylas={data['permanent']}")
         try:
             _choose(page, "Ücret Ali", all_rows=False)
-            expect(page.get_by_text("Takvim aboneliği", exact=True)).to_be_visible()
+            expect(page.get_by_text("Telefon takvimime ekle", exact=False)).to_be_visible()
             expect(page.get_by_text("📅 Bu ayı indir (.ics) · Tek seferlik", exact=True)).to_be_visible()
-            page.get_by_text("Takvim aboneliği", exact=True).click()
+            page.get_by_text("Telefon takvimime ekle", exact=False).click()
             expect(page.get_by_text("Aboneliklerimi yönet", exact=True)).to_have_count(0)
             page.get_by_role("button", name="Yeni abonelik bağlantısı oluştur").click()
             link = page.locator("code").filter(has_text="/takvim/").first
