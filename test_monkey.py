@@ -234,7 +234,7 @@ def ensure_settings(page, role, name):
     oneki = BOLUMLER.get(name)
     baslik = page.get_by_text(re.compile("^" + re.escape(oneki))).first if oneki else None
     if baslik is None or not baslik.is_visible():
-        page.get_by_text("⚙️ Ayarlar", exact=True).click()
+        page.get_by_text("Ayarlar", exact=True).click()
         if baslik is not None:
             baslik.wait_for(timeout=5000)
     if baslik is not None and not box.is_visible():
@@ -371,7 +371,7 @@ def run_round(page, rnd, seed, plan=None):
         page.get_by_text(label, exact=True).click()
 
     def act_cell():
-        click_mode("✏️ Nöbet Ata/Kaldır")
+        click_mode("Nöbet Ata/Kaldır")
         wait_idle(page)
         rows = grid(page)
         name = rnd.choice([r["name"] for r in rows])
@@ -382,7 +382,7 @@ def run_round(page, rnd, seed, plan=None):
         row.locator(":scope > [data-testid='stColumn']").nth(d + 1).get_by_role("button").click()
 
     def act_pref():
-        click_mode("🎨 Tercih Belirle")
+        click_mode("Tercih Belirle")
         wait_idle(page)
         color = rnd.choice(["⬜Nötr", "🟩Tercih", "🟨Kaçın", "🟥İzin", "🟪Müsait Değil"])
         page.get_by_role("button", name=color).click()
@@ -396,8 +396,8 @@ def run_round(page, rnd, seed, plan=None):
         row.locator(":scope > [data-testid='stColumn']").nth(d + 1).get_by_role("button").click()
 
     def act_undo():
-        label = rnd.choice(["↩️ Geri", "↪️ İleri"])
-        btn = page.get_by_role("button", name=label)
+        label = rnd.choice(["Geri", "İleri"])
+        btn = page.get_by_role("button", name=label, exact=True)
         if btn.is_enabled():
             history.append(label)
             btn.click()
@@ -412,7 +412,7 @@ def run_round(page, rnd, seed, plan=None):
             page.get_by_role("button", name=choice).click()
 
     def act_improve():
-        button = page.get_by_role("button", name="✨ İyileştir")
+        button = page.get_by_role("button", name="İyileştir", exact=True)
         if not button.count() or not button.is_enabled():
             return
         history.append("iyileştir")
@@ -554,7 +554,7 @@ def run_round(page, rnd, seed, plan=None):
         wait_idle(page)
         state["month"] = m.group(1)
         if m.group(2) == "yedeklendi;":
-            click_mode("✏️ Nöbet Ata/Kaldır")
+            click_mode("Nöbet Ata/Kaldır")
             wait_idle(page)
             backups[m.group(1)] = (list(team), assigned_cells(page))
 
@@ -572,7 +572,7 @@ def run_round(page, rnd, seed, plan=None):
         section.get_by_role("button", name="♻️ Bu yedeğe dön").click()
         page.get_by_text("✅ Yedek geri yüklendi").wait_for(timeout=30000)
         wait_idle(page)
-        click_mode("✏️ Nöbet Ata/Kaldır")
+        click_mode("Nöbet Ata/Kaldır")
         wait_idle(page)
         after = assigned_cells(page)
         if expected is not None and after != expected[1]:
@@ -651,7 +651,7 @@ def run_round(page, rnd, seed, plan=None):
         history.append("sürüm-geri-yükle")
         button.click()
         wait_idle(page, limit=60)
-        page.get_by_text("✏️ Nöbet Ata/Kaldır", exact=True).click()
+        page.get_by_text("Nöbet Ata/Kaldır", exact=True).click()
         wait_idle(page)
 
     def act_reload():
@@ -660,7 +660,7 @@ def run_round(page, rnd, seed, plan=None):
         history.append("sayfa-yenile")
         page.reload()
         wait_idle(page, limit=60)
-        page.get_by_text("✏️ Nöbet Ata/Kaldır", exact=True).click()
+        page.get_by_text("Nöbet Ata/Kaldır", exact=True).click()
         wait_idle(page)
         after = snapshot(page)
         if after != before:

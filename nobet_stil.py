@@ -405,8 +405,8 @@ def ui_colors(_dark_theme):
         "soft_amber_text": "#fcd34d" if _dark_theme else "#78350f",
         "soft_red_bg": "rgba(239,68,68,0.18)" if _dark_theme else "#fecaca",
         "soft_red_text": "#fca5a5" if _dark_theme else "#7f1d1d",
-        "soft_purple_bg": "rgba(168,85,247,0.18)" if _dark_theme else "#e9d5ff",
-        "soft_purple_text": "#d8b4fe" if _dark_theme else "#581c87",
+        "soft_purple_bg": "rgba(168,85,247,0.12)" if _dark_theme else "#f0e2fe",
+        "soft_purple_text": "rgba(203,170,242,0.75)" if _dark_theme else "#7c4fa3",
         # Takvim sekmesi ve kişi kartı
         "card_bg": "#1e293b" if _dark_theme else "#f8fafc",
         "stat_bg": "#0f172a" if _dark_theme else "#ffffff",

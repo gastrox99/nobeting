@@ -215,7 +215,7 @@ def render_planner(frame, context, undo, disabled, **args):
     _plan_days = state.pop("plan_applied", None)
     if _plan_days:
         # Uygulamadan sonra öneri tablosu kayboluyor ve hiçbir şey yazmıyordu.
-        st.success(f"Plan taslağa işlendi ({_plan_days} gün değişti). Beğenmezseniz ↩️ Geri ile dönebilirsiniz; "
+        st.success(f"Plan taslağa işlendi ({_plan_days} gün değişti). Beğenmezseniz Geri ile dönebilirsiniz; "
                    "kontrol edip yayınlayın.")
     if action == "Bekleyen becayiş":
         if disabled:

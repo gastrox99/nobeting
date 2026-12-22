@@ -343,7 +343,7 @@ def test_ayarlar_kapaliyken_ici_cizilmez_acilip_kapanir(uygulama):
     at.run()
     assert [e.value for e in at.exception] == []
     # Ekip varken kapalı başlar: ekip tablosu ve çapraz tablolar çizilmez.
-    assert at.button(key="ayarlar_ac_kapa").label == "⚙️ Ayarlar"
+    assert at.button(key="ayarlar_ac_kapa").label == "Ayarlar"
     assert not _acik(at)
     assert not any(str(box.key).startswith(("w_yasak_", "w_birlikte_")) for box in at.selectbox)
     assert not any(box.key == "ay_input_direct" for box in at.selectbox)

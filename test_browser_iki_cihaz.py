@@ -19,7 +19,7 @@ TEAM = "Cihaz Ali, Cihaz Ayşe, Cihaz Can"
 def _new_device(browser, app_url):  # noqa: F811
     page = browser.new_context(viewport={"width": 1600, "height": 1000}).new_page()
     page.goto(app_url)
-    page.get_by_text("⚙️ Ayarlar").wait_for()
+    page.get_by_text("Ayarlar", exact=True).wait_for()
     _wait_idle(page)
     return page
 
@@ -54,7 +54,7 @@ def test_baska_aya_bakmak_diger_cihazin_ayar_kaydini_durdurmaz(app_url):  # noqa
 
             # Değişiklik veritabanına yazılmış olmalı: yenileyince geri gelir.
             bilgisayar.reload()
-            bilgisayar.get_by_text("⚙️ Ayarlar").wait_for()
+            bilgisayar.get_by_text("Ayarlar", exact=True).wait_for()
             _wait_idle(bilgisayar)
             assert _most(bilgisayar).input_value() == "4"
 
@@ -65,7 +65,7 @@ def test_baska_aya_bakmak_diger_cihazin_ayar_kaydini_durdurmaz(app_url):  # noqa
             _wait_idle(telefon, 1.5)
             assert "başka bir yerde" not in telefon.locator("body").inner_text()
             telefon.reload()
-            telefon.get_by_text("⚙️ Ayarlar").wait_for()
+            telefon.get_by_text("Ayarlar", exact=True).wait_for()
             _wait_idle(telefon)
             assert _most(telefon).input_value() == "2"
             telefon.get_by_role("button", name="‹").click()

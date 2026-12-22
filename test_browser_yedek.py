@@ -107,15 +107,15 @@ def _open_app(playwright, app_url, team):
     browser = _launch(playwright)
     page = browser.new_page(viewport={"width": 1600, "height": 1000})
     page.goto(app_url)
-    page.get_by_text("⚙️ Ayarlar").wait_for()
+    page.get_by_text("Ayarlar", exact=True).wait_for()
     _wait_idle(page)
     box = page.get_by_role("textbox", name="1. kişi", exact=True)
     if not box.is_visible():
-        page.get_by_text("⚙️ Ayarlar").click()
+        page.get_by_text("Ayarlar", exact=True).click()
     # Virgüllü liste ekip tablosunda satırlara bölünür.
     box.fill(team)
     box.press("Tab")
-    page.get_by_text("✏️ Nöbet Ata/Kaldır", exact=True).click()
+    page.get_by_text("Nöbet Ata/Kaldır", exact=True).click()
     return browser, page
 
 
@@ -156,7 +156,7 @@ def _restore_selected(page, section, option_text):
     restore.click()
     expect(page.get_by_text("Yedek geri yüklendi")).to_be_visible(timeout=20000)
     _wait_idle(page)
-    page.get_by_text("✏️ Nöbet Ata/Kaldır", exact=True).click()
+    page.get_by_text("Nöbet Ata/Kaldır", exact=True).click()
     _wait_idle(page, 1.0)
 
 
@@ -196,7 +196,7 @@ def test_yedekle_ve_geri_yukle(app_url, tmp_path):
             # Sayfa yenilenince de aynı kalır (geri yükleme kaydedildi).
             page.reload()
             _wait_idle(page)
-            page.get_by_text("✏️ Nöbet Ata/Kaldır", exact=True).click()
+            page.get_by_text("Nöbet Ata/Kaldır", exact=True).click()
             _wait_idle(page, 1.0)
             assert _cell(page, ALI, 0) == "·"
             assert _cell(page, AYSE, 1) == "✓"
@@ -225,7 +225,7 @@ def test_yedekle_ve_geri_yukle(app_url, tmp_path):
             section = _open_backup_section(page)
             expect(section.get_by_text("Son indirme:")).to_be_visible()
 
-            page.get_by_text("✏️ Nöbet Ata/Kaldır", exact=True).click()
+            page.get_by_text("Nöbet Ata/Kaldır", exact=True).click()
             _toggle(page, AYSE, 1, "·")
             _toggle(page, ALI, 2, "✓")
 
@@ -238,7 +238,7 @@ def test_yedekle_ve_geri_yukle(app_url, tmp_path):
             restore.click()
             expect(page.get_by_text("Yedek geri yüklendi")).to_be_visible(timeout=20000)
             _wait_idle(page)
-            page.get_by_text("✏️ Nöbet Ata/Kaldır", exact=True).click()
+            page.get_by_text("Nöbet Ata/Kaldır", exact=True).click()
             _wait_idle(page, 1.0)
             assert _cell(page, ALI, 0) == "·"
             assert _cell(page, AYSE, 1) == "✓"

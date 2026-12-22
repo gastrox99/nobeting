@@ -50,7 +50,7 @@ def test_tercih_notu_cikinca_alt_dugmeler_kaymaz(app_url):  # noqa: F811
         browser, page = _open_app(p, app_url, "Not Ali, Not Ayşe")
         try:
             _wait_idle(page)
-            page.get_by_text("🎨 Tercih Belirle", exact=True).click()
+            page.get_by_text("Tercih Belirle", exact=True).click()
             _wait_idle(page, 1.0)
             page.get_by_role("button", name="🟥İzin").click()
             _wait_idle(page, 1.0)
