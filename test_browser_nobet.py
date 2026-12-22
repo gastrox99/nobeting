@@ -174,6 +174,20 @@ def _bolum_basligi(page, oneki):
     return page.get_by_text(re.compile("^" + re.escape(oneki))).first
 
 
+def _liste_ac(page, combobox, secenek):
+    """Açılır listeyi ok tuşuyla açar; yoğun makinede ilk tuş yutulabildiği için birkaç kez dener."""
+    option = page.get_by_role("option", name=secenek)
+    for _ in range(4):
+        _wait_idle(page, 0.5)
+        combobox.press("ArrowDown")
+        try:
+            option.wait_for(timeout=5000)
+            return
+        except PlaywrightTimeoutError:
+            page.keyboard.press("Escape")
+    option.wait_for()
+
+
 def _bolumu_ac(page, box, oneki):
     """Kutu görünmüyorsa bölüm başlığına tıklar (Ayarlar açık olmalı)."""
     baslik = _bolum_basligi(page, oneki)
@@ -776,7 +790,7 @@ def test_sabit_gorev_yeri_secilen_kisiyi_o_goreve_koyar(app_url):
             roles.press("Enter")
             _wait_idle(page)
             _bolumu_ac(page, page.locator(".st-key-sabit-gorev").get_by_role("combobox", name="GYB"), "📌 Sabit görev yeri: ")
-            page.locator(".st-key-sabit-gorev").get_by_role("combobox", name="GYB").press("ArrowDown")
+            _liste_ac(page, page.locator(".st-key-sabit-gorev").get_by_role("combobox", name="GYB"), "Sabit Ali")
             page.get_by_role("option", name="Sabit Ali").click()
             page.keyboard.press("Escape")
             _wait_idle(page)
@@ -789,7 +803,7 @@ def test_sabit_gorev_yeri_secilen_kisiyi_o_goreve_koyar(app_url):
             assert "GYB: Sabit Ali" in _whatsapp_first_day(page)
             # Başka göreve seçilince oraya taşınır ve bu ayın listesi hemen düzelir.
             _wait_idle(page, 1.0)
-            page.locator(".st-key-sabit-gorev").get_by_role("combobox", name="AYB").press("ArrowDown")
+            _liste_ac(page, page.locator(".st-key-sabit-gorev").get_by_role("combobox", name="AYB"), "Sabit Ali")
             page.get_by_role("option", name="Sabit Ali").click()
             _wait_idle(page, 1.0)
             page.keyboard.press("Escape")
