@@ -194,7 +194,8 @@ from nobet_stil import GLOBAL_CSS, contrast_css, ui_colors
 from nobet_durum import apply_renames, render_recent_errors, save_undo_state
 from nobet_paylasim import render_shared_view
 from nobet_disa_aktar import render_excel_import, render_toolbar
-from nobet_yedek import finish_daily_snapshot, render_backup_section, run_requested_snapshot, take_daily_snapshot
+from nobet_yedek import (finish_daily_snapshot, render_backup_section, render_excel_section, run_requested_snapshot,
+                         take_daily_snapshot)
 from nobet_tablo import render_grid_tab
 from nobet_takvim import render_calendar_tab
 from nobet_analiz import render_analysis_tab, render_role_balance
@@ -2402,6 +2403,9 @@ _publication_errors = render_toolbar(df_liste, df_stats_load, df_stats_finance, 
                                   or _persist_fp != st.session_state.get("last_saved_fingerprint")
                                   or kayit_durdu_mu(st.session_state, (yil, ay)) else [])),
                neighbors=_prev_ctx.get("neighbors"), fixed_roles=_fixed_roles)
+render_excel_section(lambda: render_excel_import(
+    yil, ay, gun_detaylari, isimler, sutunlar, role_names, save_undo_state,
+))
 # Paylaş menüsü de aynı sonuçlara yönlendirir. Yayın denetiminde hiçbir engeli atlama.
 with _checks_panel:
     _critical = list(dict.fromkeys(_place_errors + conflict_msg + forbidden_msg + violations + max_person_msg))
@@ -2488,12 +2492,7 @@ with tab_analysis:
         render_year_summary(current_owner, yil, isimler, _holidays)
 
 st.session_state.history_dirty = _persist_fp != st.session_state.get("last_saved_fingerprint")
-render_backup_section(
-    current_owner, yil, ay, isimler, _db_ready,
-    excel_import=lambda: render_excel_import(
-        yil, ay, gun_detaylari, isimler, sutunlar, role_names, save_undo_state,
-    ),
-)
+render_backup_section(current_owner, yil, ay, isimler, _db_ready)
 
 _uygun_gun = st.session_state.pop("uygun_gun", None)
 _uygun_sutun = next((c for c in sutunlar if gun_detaylari[c]["day_num"] == _uygun_gun), None)

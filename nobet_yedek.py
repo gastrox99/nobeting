@@ -214,11 +214,8 @@ def _history_label(revision, when, actor):
     return " · ".join(part for part in (f"#{revision}", f"{when:%d.%m.%Y %H:%M:%S}", action, device) if part)
 
 
-def _history_panel(owner, year, month):
-    _restored = st.session_state.pop("revision_restored_notice", None)
-    if _restored:
-        st.toast(f"#{_restored} sürümü taslağa geri alındı.", icon="↩️")
-    if not st.toggle("Sürüm geçmişi ve Drive durumu", key=f"history_{year}_{month}"):
+def _drive_panel(owner):
+    if not st.toggle("☁️ Drive yedeği durumu", key="drive_status_open"):
         return
     try:
         health = db.drive_health(owner)
@@ -233,6 +230,14 @@ def _history_panel(owner, year, month):
     except Exception as exc:
         log_unexpected("Drive durumu", exc)
         st.warning("Drive durumu okunamadı.")
+
+
+def _version_panel(owner, year, month):
+    _restored = st.session_state.pop("revision_restored_notice", None)
+    if _restored:
+        st.toast(f"#{_restored} sürümü taslağa geri alındı.", icon="↩️")
+    if not st.toggle("🕓 Çizelge sürüm geçmişi (taslağı eski hâline al)", key=f"history_{year}_{month}"):
+        return
     try:
         versions = db.month_history(owner, year, month)
         if not versions:
@@ -268,14 +273,19 @@ def _history_panel(owner, year, month):
         st.warning("Sürüm okunamadı veya kayıt değişti. Sayfayı yenileyin.")
 
 
-def render_backup_section(current_owner, yil, ay, isimler, db_ready=True, excel_import=None):
-    """Excel aktarımını veritabanı yedeklerinden bağımsız tut."""
+def render_excel_section(excel_import):
+    """Excel aktarımı: listenin altındaki düğme satırının hemen altında, yedeklerden bağımsız."""
+    with st.expander("📥 Excel’den yükle"):
+        st.caption("Seçili ayın taslağına nöbet listesi aktarın. Uygulamadan önce değişiklikleri inceleyebilirsiniz.")
+        excel_import()
+
+
+def render_backup_section(current_owner, yil, ay, isimler, db_ready=True):
+    """Sürüm geçmişi, Drive durumu ve veritabanı yedekleri."""
     if db_ready:
+        _version_panel(current_owner, yil, ay)
+        _drive_panel(current_owner)
         _render_backups(current_owner, yil, ay, isimler)
-    if excel_import is not None:
-        with st.expander("Excel’den yükle"):
-            st.caption("Seçili ayın taslağına nöbet listesi aktarın. Uygulamadan önce değişiklikleri inceleyebilirsiniz.")
-            excel_import()
 
 
 def _render_backups(current_owner, yil, ay, isimler):
@@ -322,7 +332,6 @@ def _render_backups(current_owner, yil, ay, isimler):
         f" — {_backup_hint} Bilgisayara indirmeniz önerilir." if _backup_hint else ""
     )
     with st.expander(_backup_label, expanded=False):
-        _history_panel(current_owner, yil, ay)
         st.markdown("**Uygulamadaki yedekler**")
         st.caption(
             "Çizelge her değişiklikte zaten kaydediliyor. Ayı bitirince listenin üstündeki "

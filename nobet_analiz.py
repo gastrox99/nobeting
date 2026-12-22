@@ -106,6 +106,8 @@ def render_analysis_tab(isimler, role_names, prev_ctx, history_special, history_
 
     with an1:
         st.markdown("**Nöbet Yükü**")
+        if reasons and isimler:
+            st.caption("Bir kişinin nöbet sayısının neden diğerlerinden farklı olduğunu gösterir.")
         if reasons and isimler and st.toggle("Nöbet farkını açıkla", key="explain_load"):
             selected = st.selectbox("Yükü incelenecek kişi", isimler, key="load_person")
             for line in explain_load(edited_df, selected, st.session_state.get("person_limits", {}),

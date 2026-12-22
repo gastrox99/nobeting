@@ -96,6 +96,7 @@ def kisi_ve_ortalama(table, person):
 def render_year_summary(owner, yil, isimler, holidays_by_period):
     """Açılınca yılın on iki ayını bir sorguyla okur; kapalıyken veritabanına gitmez."""
     st.markdown("**📆 Yıl özeti**")
+    st.caption("Seçili yılın aylarında kimin kaç nöbet tuttuğunu toplar.")
     if not st.toggle(f"{yil} yılının kayıtlı aylarını göster", key="yil_ozeti_ac"):
         return
     try:
@@ -153,7 +154,9 @@ def rolling_balance(schedules, prefs, aliases, team, holidays):
 
 def render_balance(owner, year, month, team, holidays):
     from nobet_gunler import previous_period
-    if not st.toggle("6 ve 12 aylık adalet takibi",key="balance_window"):
+    st.markdown("**⚖️ Geçmiş aylara göre adalet**")
+    st.caption("Seçili aydan önceki 6 veya 12 ayda nöbet yükünün kişiler arasında nasıl dağıldığını gösterir.")
+    if not st.toggle("6 ve 12 aylık adalet takibini göster",key="balance_window"):
         return
     size = st.radio("Seçili aydan önceki dönem", [6,12], format_func=lambda n:f"{n} ay",horizontal=True)
     periods = [previous_period(year,month,i) for i in range(1,size+1)]

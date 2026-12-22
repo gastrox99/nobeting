@@ -197,11 +197,18 @@ def render_planner(frame, context, undo, disabled, **args):
     st.caption(
         "Bugün ve geçmiş günler ile kilitli nöbetler korunur. Yalnızca seçtiğiniz sonuç taslağa işlenir."
     )
-    action = st.selectbox(
-        "Planlama aracı",
-        ["En az değişiklikle onar", "Üç planı karşılaştır", "Becayiş bul", "Becayiş teklif et", "Bekleyen becayiş"],
-        key="plan_operation",
+    group = st.radio(
+        "Ne yapmak istiyorsunuz?", ["Listeyi onar / planları karşılaştır", "🔁 Becayiş (nöbet değişimi)"],
+        key="plan_group",
     )
+    if group.startswith("Listeyi"):
+        action = st.selectbox(
+            "Planlama aracı", ["En az değişiklikle onar", "Üç planı karşılaştır"], key="plan_tool",
+        )
+    else:
+        action = st.selectbox(
+            "Becayiş işlemi", ["Becayiş bul", "Becayiş teklif et", "Bekleyen becayiş"], key="plan_swap_tool",
+        )
     owner = context[0]
     if state.pop("swap_applied", None) == (owner, *args["period"]):
         st.success("Becayiş taslağa işlendi. Ekibin görmesi için kontrol edip yayınlayın.")
