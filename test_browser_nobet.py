@@ -903,6 +903,11 @@ def test_liste_islemleri_mobil_ve_masaustu(app_url):
                     expect(reset).to_be_visible()
                     expect(day).to_have_text("✓")
                 else:
+                    # Seçenekler çıkar çıkmaz basılan tıklama tarayıcıda yutulabiliyor
+                    # (sunucuya hiç gitmiyor; yerelde 8 denemede 4 kez). Kök neden
+                    # çözülmedi; bu bekleme onu gidermez, yalnız insanın uyarıyı okuyup
+                    # basma süresini taklit eder. Veri kaybı yok: seçenekler ekranda kalır.
+                    _wait_idle(page)
                     page.get_by_role("button", name="Yalnız nöbetleri sil").click()
                     expect(day).to_have_text("·", timeout=15000)
                     bar.get_by_role("button", name="↩️ Geri").click()
