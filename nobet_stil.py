@@ -177,7 +177,7 @@ GLOBAL_CSS = """
 @media (max-width: 768px) {
     .st-key-paint-palette [data-testid="stHorizontalBlock"] { justify-content: flex-start; }
     /* İşlem düğmeleri alt alta 5 satır yerine iki satır: Liste oluştur + İyileştir,
-       altında Geri + İleri + Diğer. */
+       altında Geri + İleri + Sıfırla. */
     .st-key-grid-actions [data-testid="stHorizontalBlock"] {
         flex-wrap: wrap !important;
         gap: 6px !important;
