@@ -559,9 +559,20 @@ def test_unvan_secilince_saat_ucreti_gelir_ve_elle_degisir(app_url):
             browser.close()
 
 
-def _pair_checkbox(page, first, second):
-    box = page.get_by_role("checkbox", name=f"{first} ile {second}", exact=True)
-    return box, page.locator("[data-testid='stCheckbox']").filter(has=box).first.locator("label")
+def _pair_add(page, kind, first, second):
+    """İki kişiyi seçip Ekle der (kind: Yasak / Birlikte)."""
+    for number, who in ((1, first), (2, second)):
+        box = page.get_by_role("combobox", name=f"{kind}: kişi {number}", exact=True)
+        box.scroll_into_view_if_needed()
+        box.click()
+        page.get_by_role("option", name=who, exact=True).click()
+        _wait_idle(page, 1.0)
+    page.get_by_role("button", name="➕ Ekle").nth(0 if kind == "Yasak" else 1).click()
+    _wait_idle(page, 1.5)
+
+
+def _pair_row(page, first, second):
+    return page.get_by_role("button", name=f"✕ {first} + {second}", exact=True)
 
 
 def test_yasak_ikili_capraz_tablodan_ve_limit_ekip_tablosundan_girilir(app_url):
@@ -569,23 +580,19 @@ def test_yasak_ikili_capraz_tablodan_ve_limit_ekip_tablosundan_girilir(app_url):
         browser, page = _open_app(playwright, app_url, "Ayar Ali, Ayar Ayşe, Ayar Can, Ayar Deniz")
         try:
             _settings_box(page, "textbox", "1. kişi")
-            box, label = _pair_checkbox(page, "Ayar Ali", "Ayar Ayşe")
-            label.click()
+            _pair_add(page, "Yasak", "Ayar Ali", "Ayar Ayşe")
+            # Eklenen ikili listede görünür; tıklayınca kalkar.
+            expect(_pair_row(page, "Ayar Ali", "Ayar Ayşe")).to_have_count(1)
+            _pair_add(page, "Yasak", "Ayar Can", "Ayar Deniz")
+            expect(_pair_row(page, "Ayar Can", "Ayar Deniz")).to_have_count(1)
+            _pair_row(page, "Ayar Can", "Ayar Deniz").click()
             _wait_idle(page, 1.5)
-            # Her ikili bir kez (ekip sırasıyla) gösterilir; tekrar tıklayınca kalkar.
-            expect(box).to_be_checked()
-            assert _pair_checkbox(page, "Ayar Ayşe", "Ayar Ali")[0].count() == 0
-            _pair_checkbox(page, "Ayar Can", "Ayar Deniz")[1].click()
-            _wait_idle(page, 1.5)
-            _pair_checkbox(page, "Ayar Can", "Ayar Deniz")[1].click()
-            _wait_idle(page, 1.5)
-            expect(_pair_checkbox(page, "Ayar Can", "Ayar Deniz")[0]).not_to_be_checked()
-            expect(_pair_checkbox(page, "Ayar Ali", "Ayar Ayşe")[0]).to_be_checked()
-            # Birlikte çalışmak isteyenler ayrı tabloda; yasak tablosunu etkilemez.
-            _pair_checkbox(page, "Ayar Can", "Ayar Deniz birlikte")[1].click()
-            _wait_idle(page, 1.5)
-            expect(_pair_checkbox(page, "Ayar Can", "Ayar Deniz birlikte")[0]).to_be_checked()
-            expect(_pair_checkbox(page, "Ayar Can", "Ayar Deniz")[0]).not_to_be_checked()
+            expect(_pair_row(page, "Ayar Can", "Ayar Deniz")).to_have_count(0)
+            expect(_pair_row(page, "Ayar Ali", "Ayar Ayşe")).to_have_count(1)
+            # Birlikte çalışmak isteyenler ayrı listede; yasak listesini etkilemez.
+            _pair_add(page, "Birlikte", "Ayar Can", "Ayar Deniz")
+            expect(_pair_row(page, "Ayar Can", "Ayar Deniz")).to_have_count(1)
+            expect(_pair_row(page, "Ayar Ali", "Ayar Ayşe")).to_have_count(1)
 
             most = page.get_by_role("spinbutton", name="3. kişi en fazla nöbet", exact=True)
             assert most.input_value() == ""
@@ -609,7 +616,7 @@ def test_yasak_ikili_capraz_tablodan_ve_limit_ekip_tablosundan_girilir(app_url):
             _wait_idle(page, 1.5)
             page.get_by_role("button", name="Aynı kişi (adı düzeltildi)").click()
             _wait_idle(page, 1.5)
-            expect(_pair_checkbox(page, "Ayar Alican", "Ayar Ayşe")[0]).to_be_checked()
+            expect(_pair_row(page, "Ayar Alican", "Ayar Ayşe")).to_have_count(1)
             page.get_by_role("button", name="Liste oluştur").click()
             _wait_idle(page)
             _no_exception(page)
