@@ -7,6 +7,7 @@ oturumdaki sürüm güncellenmiyor, sonraki kayıt kendi kaydını "başka yerde
 değişmiş" sanıyordu.
 """
 
+import contextlib
 import os
 import socket
 import subprocess
@@ -379,5 +380,157 @@ def test_kayit_surerken_dokunmak_cakisma_uyarisi_vermez(slow_db_app_url):
             # Hepsi kaydedilmiş olmalı (ardışık günler kural işaretiyle görünebilir).
             for person in ("Yarış Ali", "Yarış Can"):
                 assert "·" not in [_cell(page, person, day) for day in range(3)]
+        finally:
+            browser.close()
+
+
+@contextlib.contextmanager
+def _settings_save_held():
+    """Ayar kaydını veritabanında bekletir: uzak veritabanında süren kaydın yerini tutar."""
+    import psycopg2
+    from test_browser_yedek import TEST_DB
+    conn = psycopg2.connect(TEST_DB)
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT 1 FROM app_settings FOR UPDATE")
+            yield conn
+    finally:
+        conn.close()
+
+
+def _wait_save_blocked():
+    """Kayıt veritabanında kilit bekleyene kadar bekler."""
+    import psycopg2
+    from test_browser_yedek import TEST_DB
+    conn = psycopg2.connect(TEST_DB)
+    conn.autocommit = True
+    try:
+        with conn.cursor() as cur:
+            for _ in range(80):
+                cur.execute("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' "
+                            "AND datname = current_database()")
+                if cur.fetchone()[0]:
+                    return
+                time.sleep(0.05)
+        raise AssertionError("Kayıt başlamadı")
+    finally:
+        conn.close()
+
+
+def _saved_limits():
+    import json
+    import psycopg2
+    from test_browser_yedek import TEST_DB
+    conn = psycopg2.connect(TEST_DB)
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT value FROM app_settings")
+            return json.loads(cur.fetchone()[0]).get("limits", "")
+    finally:
+        conn.close()
+
+
+def _open_with_limits(playwright, app_url, team):  # noqa: F811
+    """Üç kişinin hafta sonu sınırı 3 olan sayfa; bağlantısı testten koparılabilir."""
+    from test_browser_yedek import _clear_anonymous_data, _launch
+    _clear_anonymous_data()
+    browser = _launch(playwright)
+    page = browser.new_page(viewport={"width": 1600, "height": 1000})
+    page.add_init_script("""
+        const Real = window.WebSocket;
+        window.__sockets = [];
+        window.WebSocket = class extends Real {
+            constructor(...args) { super(...args); window.__sockets.push(this); }
+        };
+    """)
+    page.goto(app_url)
+    page.get_by_text("⚙️ Ayarlar").wait_for()
+    _wait_idle(page)
+    name = page.get_by_role("textbox", name="1. kişi", exact=True)
+    if not name.is_visible():
+        page.get_by_text("⚙️ Ayarlar").click()
+    name.fill(team)
+    name.press("Tab")
+    _wait_idle(page, 1.0)
+    for i in (1, 2, 3):
+        _set_weekend(page, i, "3")
+        _wait_idle(page, 1.0)
+    assert _saved_limits().count(":3") == 3
+    return browser, page
+
+
+def _set_weekend(page, row, value):
+    box = page.get_by_role("spinbutton", name=f"{row}. kişi en fazla hafta sonu", exact=True)
+    box.fill(value)
+    box.press("Tab")
+
+
+def test_kayit_surerken_baglanti_kopunca_ayar_cakismasi_cikmaz(app_url):  # noqa: F811
+    """Telefonda bağlantı kayıt sürerken bir an kopup gelirse uygulama kendi kaydıyla çakışmamalı.
+
+    Yeniden bağlanan sayfa, eski çalıştırma hâlâ veritabanına yazarken yenisini
+    başlatıyordu; yenisi eski sürümle yazıp "başka bir yerde değiştirilmiş" sanıyor
+    ve ondan sonraki hiçbir ayar kaydedilmiyordu.
+    """
+    from playwright.sync_api import sync_playwright
+    with sync_playwright() as playwright:
+        browser, page = _open_with_limits(playwright, app_url, "Kopuk Ali, Kopuk Ayşe, Kopuk Can")
+        try:
+            with _settings_save_held():
+                _set_weekend(page, 1, "")
+                _wait_save_blocked()
+                _set_weekend(page, 2, "")
+                time.sleep(0.3)
+                page.evaluate("window.__sockets.at(-1).close()")
+                page.wait_for_function("window.__sockets.at(-1).readyState === 1 && window.__sockets.length > 1")
+                time.sleep(3)  # yeni çalıştırma kayda ulaşsın
+            _wait_idle(page)
+            assert "başka bir yerde" not in page.locator("body").inner_text()
+            assert _saved_limits() == "Kopuk Can:0-999:3"
+            _no_exception(page)
+        finally:
+            browser.close()
+
+
+def test_kayit_surerken_geri_alinan_sinir_da_kaydedilir(app_url):  # noqa: F811
+    """Bir sayı yazılıp kaydı sürerken silinirse silme de kaydedilmeli.
+
+    Kayıt bitince gelen dokunuş betiği kesiyor, "son kaydedilen" eski kalıyordu;
+    eski hâle dönüş "değişiklik yok" sayılıp veritabanında yazılan sayı duruyordu.
+    """
+    from playwright.sync_api import sync_playwright
+    with sync_playwright() as playwright:
+        browser, page = _open_with_limits(playwright, app_url, "Geri Ali, Geri Ayşe, Geri Can")
+        try:
+            with _settings_save_held():
+                _set_weekend(page, 1, "5")
+                _wait_save_blocked()
+                _set_weekend(page, 1, "3")
+                time.sleep(0.5)
+            _wait_idle(page)
+            assert _saved_limits().splitlines()[0] == "Geri Ali:0-999:3"
+        finally:
+            browser.close()
+
+
+def test_sinirlari_temizle_tek_dokunusta_hepsini_bosaltir(app_url):  # noqa: F811
+    from playwright.sync_api import expect, sync_playwright
+    with sync_playwright() as playwright:
+        browser, page = _open_with_limits(playwright, app_url, "Temiz Ali, Temiz Ayşe, Temiz Can")
+        try:
+            most = page.get_by_role("spinbutton", name="2. kişi en fazla nöbet", exact=True)
+            most.fill("5")
+            most.press("Tab")
+            _wait_idle(page, 1.0)
+            assert "Temiz Ayşe:0-5:3" in _saved_limits()
+            page.get_by_role("button", name="Sınırları temizle").click()
+            _wait_idle(page, 1.0)
+            for i in (1, 2, 3):
+                for kind in ("nöbet", "hafta sonu"):
+                    expect(page.get_by_role("spinbutton", name=f"{i}. kişi en fazla {kind}", exact=True)).to_have_value("")
+            expect(page.get_by_role("textbox", name="2. kişi", exact=True)).to_have_value("Temiz Ayşe")
+            expect(page.get_by_role("button", name="Sınırları temizle")).to_be_disabled()
+            assert _saved_limits() == ""
+            _no_exception(page)
         finally:
             browser.close()

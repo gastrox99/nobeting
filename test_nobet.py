@@ -3227,7 +3227,7 @@ class TestAppSettingsPersistence(unittest.TestCase):
         self.assertNotIn("elapsed >= 30", source)
         self.assertIn("_persist_fp != st.session_state.get(\"last_saved_fingerprint\")", source)
         self.assertIn("load_app_settings(\n                owner=current_owner, raise_on_error=True,", source)
-        self.assertIn("save_app_settings(\n            _current_settings, owner=current_owner,", source)
+        self.assertIn("save_app_settings(\n                _current_settings, owner=current_owner,", source)
         # Ayarlar widget'lar çizilmeden önce yüklenmeli.
         self.assertLess(
             source.index("apply_app_settings(st.session_state"),
