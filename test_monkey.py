@@ -217,11 +217,32 @@ def grid(page):
     return page.evaluate(GRID_JS)
 
 
+# Ayarlar'ın katlanan bölümleri: kutu adı -> bölüm başlığının başı.
+BOLUMLER = {
+    "🩺 Ünvan:": "💰 Ücret: ",
+    "💰 Saat Ücreti (TL):": "💰 Ücret: ",
+    "🏷️ Görev yerleri:": "🏷️ Görev yerleri: ",
+    "Yasak: kişi 1": "🚫 Birlikte çalışamayanlar: ",
+    "Yasak: kişi 2": "🚫 Birlikte çalışamayanlar: ",
+}
+
+
 def ensure_settings(page, role, name):
     box = page.get_by_role(role, name=name, exact=True)
-    if not box.is_visible():
+    if box.is_visible():
+        return box
+    oneki = BOLUMLER.get(name)
+    baslik = page.get_by_text(re.compile("^" + re.escape(oneki))).first if oneki else None
+    if baslik is None or not baslik.is_visible():
         page.get_by_text("⚙️ Ayarlar", exact=True).click()
-        box.wait_for(timeout=5000)
+        if baslik is not None:
+            baslik.wait_for(timeout=5000)
+    if baslik is not None and not box.is_visible():
+        try:  # bölüm önceden açıksa kutu birazdan çizilir; başlığa tıklamak onu kapatırdı
+            box.wait_for(timeout=1500)
+        except Exception:
+            baslik.click()
+    box.wait_for(timeout=5000)
     return box
 
 
@@ -467,8 +488,8 @@ def run_round(page, rnd, seed, plan=None):
         # Birlikte Çalışamayan: iki kişi seçilip Ekle denir (aynı ikili tekrar eklenemez).
         first, second = rnd.sample(names, 2)
         history.append(f"yasak={first!r}-{second!r}")
-        ensure_settings(page, "textbox", "1. kişi")
         for label, who in (("Yasak: kişi 1", first), ("Yasak: kişi 2", second)):
+            ensure_settings(page, "combobox", label)
             box = page.get_by_role("combobox", name=label, exact=True)
             box.scroll_into_view_if_needed()
             box.click()

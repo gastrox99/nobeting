@@ -33,7 +33,7 @@ from nobet_tazele import code_version, fresh_modules
 _UI_MODULES = (
     "nobet_uretim", "nobet_planlama", "nobet_stil", "nobet_durum", "nobet_yil", "nobet_onkontrol", "nobet_pin", "nobet_disa_aktar", "nobet_paylasim",
     "nobet_yedek", "nobet_tablo", "nobet_takvim", "nobet_analiz",
-    "nobet_ekip", "nobet_talepler",
+    "nobet_ekip", "nobet_ayarlar_bolumleri", "nobet_talepler",
 )
 
 
@@ -205,7 +205,11 @@ from nobet_onkontrol import (
     precheck_messages, render_checks, monthly_guide,
 )
 from nobet_uretim import run_scheduling_algorithm_v98, auto_improve
-from nobet_ekip import adopt_period_records, ekip_kalan_ozeti, constraints_for_period, rename_in_other_periods, render_team_table, render_pair_matrix, render_fixed_roles, render_place_rules
+from nobet_ekip import adopt_period_records, ekip_kalan_ozeti, constraints_for_period, rename_in_other_periods, render_team_table
+from nobet_ayarlar_bolumleri import (
+    BASLIK_HATALAR, BASLIK_UCRET, BASLIK_YERLER, bolum, bolum_acik, bolum_kapaniyor_temizle,
+    render_kisi_kurallari, ucret_ozeti, yer_ozeti,
+)
 from nobet_talepler import (
     finish_approved_requests, pending_count, render_pending_badge, render_request_status, render_team_requests,
 )
@@ -614,8 +618,8 @@ def _toggle_settings():
     st.session_state._ayarlar_kapaniyor = not _open
 
 
-def _ayar_kutusu(widget, key, closed_value, *args, **kwargs):
-    """Ayarlar açıksa kutuyu çizer; kapalıysa çizmeden değeri döner ve kutu durumunu siler.
+def _ayar_kutusu(widget, key, closed_value, *args, acik=None, **kwargs):
+    """Ayarlar (ve verilmişse kutunun bölümü) açıksa kutuyu çizer; kapalıysa çizmeden değeri döner ve kutu durumunu siler.
 
     Kapalıyken kutunun durumu tamamen silinir (pop): Streamlit çizilmeyen kutunun
     son değerini (kutu kimliğiyle saklanan) atar ama aynı anahtara kodla daha önce
@@ -623,7 +627,7 @@ def _ayar_kutusu(widget, key, closed_value, *args, **kwargs):
     sonraki çalışmada geri gelirdi. Kalıcı değer ``closed_value`` (``*_val``) içinde;
     bu çalışmada kutudan ya da koddan gelen değer varsa o döner.
     """
-    if settings_expanded:
+    if settings_expanded if acik is None else acik:
         return widget(*args, key=key, **kwargs)
     if key in st.session_state:
         return st.session_state.pop(key)
@@ -758,7 +762,8 @@ with (_settings_panel.container(key="ayarlar-icerik") if settings_expanded else 
 
         gun_sayisi = calendar.monthrange(yil, ay)[1]
         # "AYB:5, GYB:2" yazılmışsa günlük kişi sayısı yerlerin toplamıdır, kaydırıcı çizilmez.
-        _yer_metni = st.session_state.get("w_role_names_text" if settings_expanded else "role_names_text", "")
+        _yerler_acik = settings_expanded and bolum_acik("yerler")
+        _yer_metni = st.session_state.get("w_role_names_text" if _yerler_acik else "role_names_text", "")
         _yerler = normalize_role_places(_yer_metni)
         if _yerler:
             kişi_sayısı = _yerler["total"]
@@ -816,13 +821,14 @@ with (_settings_panel.container(key="ayarlar-icerik") if settings_expanded else 
         _unvan_options = list(NOBET_UNVANLARI) + [ELLE_UNVAN]
         _unvan_saved = st.session_state.get("unvan_val", ELLE_UNVAN)
         # İlk kurulumda ücret alanları kalabalık yapmasın: ünvan ve saat ücreti katlı bölümde.
-        _ucret_bolumu = st.expander("💰 Ücret", expanded=False) if settings_expanded else contextlib.nullcontext()
+        _ucret_acik, _ucret_ozet, _ucret_bolumu = bolum("ucret", BASLIK_UCRET, settings_expanded)
         with _ucret_bolumu:
             unvan = _ayar_kutusu(
                 st.selectbox, "w_unvan_val", _unvan_saved if _unvan_saved in _unvan_options else ELLE_UNVAN,
                 "🩺 Ünvan:",
                 _unvan_options,
                 index=_unvan_options.index(_unvan_saved) if _unvan_saved in _unvan_options else len(_unvan_options) - 1,
+                acik=_ucret_acik,
             )
         st.session_state.unvan_val = unvan
         _rate_info = None
@@ -837,6 +843,7 @@ with (_settings_panel.container(key="ayarlar-icerik") if settings_expanded else 
                     "Riskli birim (%50 artırımlı)",
                     help="Acil, yoğun bakım, ameliyathane, diyaliz, 112 gibi birimler.",
                     value=st.session_state.get("riskli_birim_val", False),
+                    acik=_ucret_acik,
                 )
             st.session_state.riskli_birim_val = riskli
             _rate_info = unvan_saat_ucreti(unvan, yil, ay, riskli)
@@ -845,13 +852,13 @@ with (_settings_panel.container(key="ayarlar-icerik") if settings_expanded else 
             if st.session_state.get("nobet_ucreti_kaynak") != _rate_source:
                 st.session_state.nobet_ucreti_kaynak = _rate_source
                 st.session_state.nobet_ucreti_val = _rate_info["gunduz"]
-                if settings_expanded:
+                if _ucret_acik:
                     st.session_state["w_nobet_ucreti_val"] = float(_rate_info["gunduz"])
                 else:
                     st.session_state.pop("w_nobet_ucreti_val", None)
         else:
             st.session_state.nobet_ucreti_kaynak = None
-        if settings_expanded and "w_nobet_ucreti_val" not in st.session_state:
+        if _ucret_acik and "w_nobet_ucreti_val" not in st.session_state:
             st.session_state["w_nobet_ucreti_val"] = float(st.session_state.get("nobet_ucreti_val", 1.0))
         with _ucret_bolumu:
             nobet_ucreti = _ayar_kutusu(
@@ -867,6 +874,7 @@ with (_settings_panel.container(key="ayarlar-icerik") if settings_expanded else 
                     "1 Mayıs, 15 Temmuz'da %25 yok). Ünvan \"Elle gir\" ise her saat aynı ücretle "
                     "çarpılır (gece ve bayram farkı yok). Tutarlardan damga vergisi düşülmüştür."
                 ),
+                acik=_ucret_acik,
             )
         st.session_state.nobet_ucreti_val = nobet_ucreti
         # Ünvan tablosundaki ücretler; gündüz ücreti elle değişirse gece ve
@@ -882,7 +890,7 @@ with (_settings_panel.container(key="ayarlar-icerik") if settings_expanded else 
         st.session_state.ucret_gizli = bool(
             _rate_info and not _rate_info["tam"] and abs(nobet_ucreti - _rate_info["gunduz"]) <= 0.005
         )
-        if settings_expanded and _rate_info:
+        if _ucret_acik and _rate_info:
             _rate_note = (
                 f"Gündüz {tr_sayi(_rate_info['gunduz'])} · gece (20-08) {tr_sayi(_rate_info['gece'])} · "
                 f"bayram {tr_sayi(_rate_info['tatil'])} · bayram gece {tr_sayi(_rate_info['tatil_gece'])} TL/sa "
@@ -893,28 +901,38 @@ with (_settings_panel.container(key="ayarlar-icerik") if settings_expanded else 
                     st.caption("Ücret elle değiştirildi.")
                 if not _rate_info["tam"]:
                     st.caption("Bu dönemin katsayısı henüz açıklanmadı. Ücret elle girilmedikçe hesaplanmaz.")
-                with st.expander("Katsayı ve saat ücreti ayrıntıları"):
-                    st.caption(_rate_note)
+                st.caption(_rate_note)
+        if _ucret_ozet is not None:
+            _ucret_ozet.caption(ucret_ozeti(
+                unvan, st.session_state.get("riskli_birim_val", False) if unvan != ELLE_UNVAN else False,
+                nobet_ucreti, st.session_state.ucret_gizli))
 
-        role_names_input = _ayar_kutusu(
-            st.text_input, "w_role_names_text", st.session_state.get("role_names_text", ""),
-            "🏷️ Görev yerleri:",
-            value=st.session_state.get("role_names_text", ""),
-            placeholder="Örn: AYB, GYB  veya  AYB:5, GYB:2",
-            help="Her yerin kişi sayısını yazmak için ad:sayı kullanın (AYB:5, GYB:2). Günlük kişi sayısı toplamdır.",
-        )
+        _, _yerler_ozet, _yerler_bolumu = bolum("yerler", BASLIK_YERLER, settings_expanded)
+        with _yerler_bolumu:
+            role_names_input = _ayar_kutusu(
+                st.text_input, "w_role_names_text", st.session_state.get("role_names_text", ""),
+                "🏷️ Görev yerleri:",
+                value=st.session_state.get("role_names_text", ""),
+                placeholder="Örn: AYB, GYB  veya  AYB:5, GYB:2",
+                help="Her yerin kişi sayısını yazmak için ad:sayı kullanın (AYB:5, GYB:2). Günlük kişi sayısı toplamdır.",
+                acik=_yerler_acik,
+            )
         st.session_state.role_names_text = role_names_input
 
         # Aynı ad iki kez ya da "Tarih" yazılırsa kişiler listeden kayboluyordu.
         _yerler = normalize_role_places(role_names_input) or single_place_with_count(role_names_input, kişi_sayısı)
         if _yerler:
             role_names = _yerler["names"]
-            if settings_expanded and _yerler["notes"]:
-                st.caption(" ".join(_yerler["notes"]))
+            if _yerler_acik and _yerler["notes"]:
+                with _yerler_bolumu:
+                    st.caption(" ".join(_yerler["notes"]))
         else:
             role_names, _role_adjusted = normalize_role_names(role_names_input, kişi_sayısı)
-            if settings_expanded and _role_adjusted:
-                st.caption("Görev adları benzersiz olmalı: " + ", ".join(f"{a} → {b}" for a, b in _role_adjusted))
+            if _yerler_acik and _role_adjusted:
+                with _yerler_bolumu:
+                    st.caption("Görev adları benzersiz olmalı: " + ", ".join(f"{a} → {b}" for a, b in _role_adjusted))
+        if _yerler_ozet is not None:
+            _yerler_ozet.caption(yer_ozeti(role_names_input, role_names))
         st.session_state.rol_gruplari = _yerler["groups"] if _yerler else [(r, [r]) for r in role_names]
         st.session_state.rol_isimleri = role_names
         st.session_state.balance_history = _ayar_kutusu(
@@ -930,20 +948,10 @@ with (_settings_panel.container(key="ayarlar-icerik") if settings_expanded else 
 
     if settings_expanded:
         st.divider()
-        # Kişi kuralları yan yana: birlikte çalışamayan, birlikte çalışmak isteyen,
-        # sabit görev yeri (görev 2 ve üstüyse).
-        _yasak_col, _birlikte_col, _sabit_col = st.columns([2, 2, 1.3], gap="large")
-        with _yasak_col:
-            render_pair_matrix(isimler)
-        with _birlikte_col:
-            render_pair_matrix(isimler, "birlikte")
-        with _sabit_col:
-            render_fixed_roles(isimler, role_names)
-        render_place_rules(isimler, st.session_state.rol_gruplari, yil, ay)
-    elif _settings_closing:
-        render_pair_matrix(isimler, draw=False)
-        render_pair_matrix(isimler, "birlikte", draw=False)
-        render_fixed_roles(isimler, role_names, draw=False)
+    if settings_expanded or _settings_closing:
+        # Her kural ayrı başlıkta: birlikte çalışamayan, birlikte isteyen, sabit görev yeri
+        # (görev 2 ve üstüyse), tarihli görev yeri kısıtı (nobet_ayarlar_bolumleri.py).
+        render_kisi_kurallari(isimler, role_names, yil, ay, settings_expanded, _settings_closing)
     forbidden_input = st.session_state.get("forbidden_pairs_text", "")
     limits_text = st.session_state.get("limits_text", "")
 
@@ -981,10 +989,15 @@ with (_settings_panel.container(key="ayarlar-icerik") if settings_expanded else 
     if settings_expanded and _db_ready and (
         not AUTH_ENABLED or current_owner == normalize_owner_email(os.getenv("ADMIN_EMAIL", ""))
     ):
-        with st.expander("Gelişmiş · Teknik kayıtlar"):
-            render_recent_errors()
+        _hata_acik, _hata_ozet, _hata_bolumu = bolum("hatalar", BASLIK_HATALAR, True)
+        if _hata_ozet is not None:
+            _hata_ozet.caption("Açınca en yeni hata kayıtları listelenir.")
+        if _hata_acik:  # kapalıyken veritabanından okunmaz (açılış hızı)
+            with _hata_bolumu:
+                render_recent_errors()
 
 st.session_state.pop("_ayarlar_kapaniyor", None)
+bolum_kapaniyor_temizle()
 
 _revert_notice = st.session_state.pop("period_revert_notice", None)
 if _revert_notice == "version_unknown":

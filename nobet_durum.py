@@ -137,9 +137,7 @@ def apply_renames(renames):
 
 
 def render_recent_errors():
-    """Ayarlar'da «Son hatalar»: anahtar açılınca en yeni hataları (sürüm etiketiyle) listeler."""
-    if not st.toggle("🩺 Son hataları göster", key="son_hatalar_ac"):
-        return
+    """Ayarlar'da «Son hatalar» bölümü açılınca en yeni hataları (sürüm etiketiyle) listeler."""
     errors = list_recent_errors()
     if errors is None:
         st.warning("Hata kaydı okunamadı (veritabanına ulaşılamadı).")

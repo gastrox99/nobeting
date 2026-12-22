@@ -68,7 +68,6 @@ if st.button("Adı düzelt"):
     apply_renames({"Ali": "Can"})
 render_place_rules(["Ali", "Ece"], [("AYB", ["AYB"]), ("GYB", ["GYB"])], 2027, 1)
 """).run()
-    at.toggle[0].set_value(True).run()
     at.button[1].click().run()
     assert at.error and not at.exception
     at.multiselect[0].select("GYB")

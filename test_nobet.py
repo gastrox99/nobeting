@@ -104,7 +104,7 @@ from nobet_core import (
 APP_FILES = (
     "nobet_ui.py", "nobet_uretim.py", "nobet_planlama.py", "nobet_stil.py", "nobet_durum.py", "nobet_paylasim.py", "nobet_disa_aktar.py",
     "nobet_yedek.py", "nobet_tablo.py", "nobet_takvim.py", "nobet_analiz.py",
-    "nobet_ekip.py", "nobet_talepler.py", "nobet_yil.py", "nobet_onkontrol.py", "nobet_pin.py",
+    "nobet_ekip.py", "nobet_ayarlar_bolumleri.py", "nobet_talepler.py", "nobet_yil.py", "nobet_onkontrol.py", "nobet_pin.py",
 )
 
 
@@ -2677,7 +2677,7 @@ class TestSecmeliAyarlar(unittest.TestCase):
         self.assertNotIn('st.text_area(\n            "👥 Ekip', source)
         self.assertNotIn('"📊 Kişisel Limitler:"', source)
         self.assertIn("render_team_table(draw=settings_expanded)", source)
-        self.assertIn("render_pair_matrix(isimler)", source)
+        self.assertIn("render_pair_matrix(isimler, kind)", source)
 
 
 class TestTercihOzeti(unittest.TestCase):
@@ -4091,7 +4091,7 @@ class TestSimulasyonSonrasiModHaberi(unittest.TestCase):
 
 
 class TestUcretBolumuKatli(unittest.TestCase):
-    """Ayarlar'da ünvan ve saat ücreti "💰 Ücret" adlı katlı bölümde durur."""
+    """Ayarlar'da ünvan ve saat ücreti "💰 Ücret: ..." başlıklı kapalı bölümde durur."""
 
     def test_unvan_ve_saat_ucreti_katli_bolumde(self):
         from streamlit.testing.v1 import AppTest
@@ -4108,11 +4108,16 @@ class TestUcretBolumuKatli(unittest.TestCase):
             at.session_state["storage_init"] = {}
             at.run()  # ekip yok: Ayarlar açık gelir
             self.assertEqual([e.value for e in at.exception], [])
-            ucret = [e for e in at.expander if e.label == "💰 Ücret"]
-            self.assertEqual(len(ucret), 1)
-            self.assertFalse(ucret[0].proto.expanded)
-            self.assertEqual([s.key for s in ucret[0].selectbox], ["w_unvan_val"])
-            self.assertEqual([n.key for n in ucret[0].number_input], ["w_nobet_ucreti_val"])
+            baslik = [b for b in at.button if b.key == "bolum_ac_ucret"]
+            self.assertEqual(len(baslik), 1)
+            self.assertTrue(baslik[0].label.startswith("💰 Ücret"))
+            # Kapalıyken içindeki kutular çizilmez; başlığa tıklayınca gelir.
+            self.assertEqual([s.key for s in at.selectbox if s.key == "w_unvan_val"], [])
+            baslik[0].click()
+            at.run()
+            self.assertEqual([s.key for s in at.selectbox if s.key == "w_unvan_val"], ["w_unvan_val"])
+            self.assertEqual([n.key for n in at.number_input if n.key == "w_nobet_ucreti_val"], ["w_nobet_ucreti_val"])
+            self.assertEqual([e.label for e in at.expander if "Ücret" in e.label], [])
         import streamlit
         streamlit.cache_resource.clear()
 

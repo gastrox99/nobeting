@@ -91,6 +91,7 @@ def test_ayarlarda_yer_secenegi_ve_eski_kayit_yere_cevrilir():
     try:
         at.run()
         assert [e.value for e in at.exception] == []
+        at.button(key="bolum_ac_sabit").click().run()  # bölüm kapalı başlar
         assert at.multiselect(key="w_sabit_gorev::AYB").value == ["A1"]   # eski "AYB 2" kaydı AYB'de görünür
         assert "w_sabit_gorev::AYB 1" not in [m.key for m in at.multiselect]
         at.multiselect(key="w_sabit_gorev::AYB").select("A2").run()

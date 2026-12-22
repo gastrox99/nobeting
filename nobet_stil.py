@@ -97,6 +97,23 @@ GLOBAL_CSS = """
     padding: 1rem;
     border-top: 1px solid rgba(128, 128, 128, 0.25);
 }
+/* Ayarlar'ın katlanan bölümleri: başlık içindekini söyleyen düğme, altında özet satırı. */
+[class*="st-key-bolum-"] {
+    border-top: 1px solid rgba(128, 128, 128, 0.25);
+    padding-top: 0.25rem;
+    margin-top: 0.5rem;
+    gap: 0.25rem;
+}
+[class*="st-key-bolum_ac_"] button {
+    justify-content: flex-start !important;
+    width: 100% !important;
+    padding: 0.35rem 0 !important;
+    font-weight: 600;
+    text-align: left;
+    color: inherit !important;
+}
+[class*="st-key-bolum_ac_"] button > div { justify-content: flex-start !important; }
+[class*="st-key-bolum_ac_"] button p { text-align: left; }
 /* Ayarlar: ekip tablosu. Satırlar dar ekranda da yan yana kalır. */
 :is([data-testid="stExpander"], .st-key-ayarlar-panel) .st-key-ekip-tablo [data-testid="stHorizontalBlock"] {
     flex-wrap: nowrap !important;
