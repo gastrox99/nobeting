@@ -193,6 +193,7 @@ def test_ayarlarda_birlikte_tablosu_isaretlenir():
         at.session_state["settings_expanded"] = True  # Ayarlar açık
         at.run()
         assert [e.value for e in at.exception] == []
+        at.button(key="bolum_ac_birlikte").click().run()  # bölüm kapalı başlar
         at.selectbox(key="w_birlikte_a").select("Ali")
         at.selectbox(key="w_birlikte_b").select("Can")
         at.run()
@@ -202,6 +203,7 @@ def test_ayarlarda_birlikte_tablosu_isaretlenir():
         assert at.session_state["forbidden_pairs_text"] == ""
         assert at.session_state["together_pairs"] == {("Ali", "Can")}
         # Aynı ikili yasak da işaretlenirse yasak geçerli olur.
+        at.button(key="bolum_ac_yasak").click().run()
         at.selectbox(key="w_yasak_a").select("Ali")
         at.selectbox(key="w_yasak_b").select("Can")
         at.run()

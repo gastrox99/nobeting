@@ -58,7 +58,8 @@ def _ayar_ac(yer_metni):
         at.session_state["settings_expanded"] = True
         at.run()
         assert [e.value for e in at.exception] == []
-        return " ".join(m.value for m in at.markdown)
+        # Sabit görev yeri artık başlık düğmesi; yazılar ve düğme adları birlikte aranır.
+        return " ".join([m.value for m in at.markdown] + [b.label for b in at.button])
 
 
 def test_sabit_gorev_yeri_kutusu_tek_yerde_gizli_iki_yerde_var():

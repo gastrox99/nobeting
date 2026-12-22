@@ -261,6 +261,11 @@ def render_team_table(draw=True):
 _FIXED = "w_sabit_gorev::{}"
 
 
+def sabit_yer_secilebilir(role_names):
+    """Tek görev yerinde (ör. AYB:5) yere sabitlemenin anlamı yok; o zaman bölüm de çizilmez."""
+    return len(role_names) >= 2 and len(st.session_state.get("rol_gruplari") or ()) != 1
+
+
 def render_fixed_roles(isimler, role_names, draw=True):
     """Görev başına çoklu seçim: seçilen kişinin nöbetleri hep o görevde olur.
 
@@ -268,8 +273,7 @@ def render_fixed_roles(isimler, role_names, draw=True):
     göreve sabitlenebilir; başka bir görevde seçilince oraya taşınır.
     """
     state = st.session_state
-    # Tek görev yerinde (ör. AYB:5) yere sabitlemenin anlamı yok; kutu gösterilmez.
-    if len(role_names) < 2 or len(state.get("rol_gruplari") or ()) == 1:
+    if not sabit_yer_secilebilir(role_names):
         return
     # Seçenekler görev yerleridir ("AYB"); eski kayıttaki yuva adı ("AYB 2") yere çevrilir.
     groups = state.get("rol_gruplari")
@@ -303,7 +307,6 @@ def render_fixed_roles(isimler, role_names, draw=True):
     state["_sabit_shown"] = shown
 
     with st.container(key="sabit-gorev"):
-        st.markdown("**📌 Sabit görev yeri**")
         for role in places:
             st.multiselect(
                 role, isimler, key=_FIXED.format(role), placeholder="Kimse sabit değil",
@@ -318,13 +321,13 @@ def render_fixed_roles(isimler, role_names, draw=True):
 PAIR_TABLES = {
     "yasak": {
         "text": "forbidden_pairs_text",
-        "title": "**🚫 Birlikte Çalışamayan**",
+        "baslik": "🚫 Birlikte çalışamayanlar: aynı gün nöbet tutmayacak ikililer",
         "kisi": "Yasak: kişi {}",
         "caption": "Eklenen ikili aynı gün nöbet tutmaz.",
     },
     "birlikte": {
         "text": "together_pairs_text",
-        "title": "**🤝 Birlikte Çalışmak İsteyen**",
+        "baslik": "🤝 Birlikte çalışmak isteyenler: mümkünse aynı gün nöbet tutacaklar",
         "kisi": "Birlikte: kişi {}",
         "caption": ("Eklenen ikili mümkün olduğunca aynı gün nöbet tutar. Kesin kural "
                     "değildir: izin, dinlenme ve hafta sonu/toplam dengesi önce gelir. "
@@ -356,7 +359,6 @@ def render_pair_matrix(isimler, kind="yasak", draw=True):
         return
     pairs = parse_forbidden_pairs(text, isimler)
     with st.container(key=f"cift-{kind}"):
-        st.markdown(table["title"])
         if len(isimler) < 2:
             st.caption("Ekipte en az iki kişi olunca burada eklenebilir.")
         else:
@@ -387,7 +389,8 @@ def render_pair_matrix(isimler, kind="yasak", draw=True):
 
 
 def render_place_rules(team, groups, year, month):
-    if not team or not st.toggle("Tarihli görev yeri kısıtları", key="place_rules_open"):
+    if not team:
+        st.caption("Önce ekibi girin.")
         return
     rules = st.session_state.get("place_rules") or []
     places = [name for name, _ in groups]

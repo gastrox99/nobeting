@@ -302,8 +302,17 @@ def uygulama():
     streamlit.cache_resource.clear()
 
 
+def _bolum_ac(at, anahtar):
+    """Ayarlar'ın katlı bölümünü açar (ucret, yerler, yasak, birlikte, sabit, tarihli); açıksa dokunmaz."""
+    acik = at.session_state["_bolum_acik"] if "_bolum_acik" in at.session_state else {}
+    if not acik.get(anahtar):
+        at.button(key=f"bolum_ac_{anahtar}").click().run()
+        assert [e.value for e in at.exception] == []
+
+
 def _ikili_ekle(at, tur, a, b):
-    """İki kişiyi seçip Ekle der (tur: yasak / birlikte)."""
+    """İki kişiyi seçip Ekle der (tur: yasak / birlikte). Bölüm kapalıysa açılır."""
+    _bolum_ac(at, tur)
     at.selectbox(key=f"w_{tur}_a").select(a)
     at.selectbox(key=f"w_{tur}_b").select(b)
     at.run()
@@ -340,6 +349,9 @@ def test_ayarlar_kapaliyken_ici_cizilmez_acilip_kapanir(uygulama):
     assert not any(box.key == "ay_input_direct" for box in at.selectbox)
     _ac_kapa(at)
     assert _acik(at)
+    # Kural bölümleri kapalı başlar: içindeki kutular başlığa tıklanınca çizilir.
+    assert not any(box.key == "w_yasak_a" for box in at.selectbox)
+    _bolum_ac(at, "yasak")
     assert any(box.key == "w_yasak_a" for box in at.selectbox)
     # Açık kalır (başka bir tıklamada da).
     at.run()
@@ -362,6 +374,7 @@ def test_ayarlar_kapali_iken_degerler_korunur_ve_hesaplar_suruyor(uygulama):
     at = uygulama()
     at.run()
     _ac_kapa(at)
+    _bolum_ac(at, "yerler")
     at.slider(key="kisi_slider_direct").set_value(3).run()
     at.text_input(key="w_role_names_text").input("AYB, GYB, NB").run()
     _ikili_ekle(at, "yasak", "Ali", "Can")
@@ -533,6 +546,7 @@ def test_kapali_panelde_elle_girilen_ucret_varsayilana_donmez(kayitli_uygulama):
     at = app()
     at.run()
     _ac_kapa(at)
+    _bolum_ac(at, "ucret")
     at.number_input(key="w_nobet_ucreti_val").set_value(250.0).run()
     _ac_kapa(at)
     for _ in range(3):
@@ -558,6 +572,7 @@ def test_ayarlar_kapanirken_yazilan_ekip_ve_kutular_kaybolmaz(kayitli_uygulama):
     at.run()
     _ac_kapa(at)
     _ikili_ekle(at, "birlikte", "Ali", "Can")  # Ekle düğmesi hemen kaydeder
+    _bolum_ac(at, "yerler")
     rows = at.session_state["_ekip_rows"]
     at.text_input(key=f"w_ekip_ad_{rows - 1}").input("Ece")
     at.number_input(key="w_ekip_max_0").set_value(5)
@@ -628,9 +643,11 @@ def test_gorev_adlari_yazilip_kapatilinca_sabit_gorev_silinmez(uygulama):
     at = uygulama()
     at.run()
     _ac_kapa(at)
+    _bolum_ac(at, "yerler")
     at.text_input(key="w_role_names_text").input("AYB, GYB")
     _ac_kapa(at)  # yaz + kapat aynı çalışmada
     _ac_kapa(at)
+    _bolum_ac(at, "sabit")
     at.multiselect(key="w_sabit_gorev::AYB").select("Ali").run()
     assert at.session_state["fixed_roles"] == {"Ali": "AYB"}
     _ac_kapa(at)
@@ -647,7 +664,9 @@ def test_kapali_panelde_kutu_anahtari_saklanmaz(uygulama):
     at.run()
     _ac_kapa(at)
     _ikili_ekle(at, "yasak", "Ali", "Can")
+    _bolum_ac(at, "yerler")
     at.text_input(key="w_role_names_text").input("AYB, GYB").run()
+    _bolum_ac(at, "sabit")
     at.multiselect(key="w_sabit_gorev::GYB").select("Can").run()
     _ac_kapa(at)
     at.button(key="month_next").click().run()
@@ -684,6 +703,7 @@ def test_ikili_ekle_dugmesi_yalniz_iki_ayri_kisiyle_ve_bir_kez_calisir(uygulama)
     at = uygulama()
     at.run()
     _ac_kapa(at)
+    _bolum_ac(at, "yasak")
     assert at.button(key="w_yasak_ekle").disabled  # kimse seçilmedi
     at.selectbox(key="w_yasak_a").select("Ali")
     at.selectbox(key="w_yasak_b").select("Ali").run()
@@ -708,6 +728,7 @@ def test_ekipte_olmayan_kayitli_ikili_listede_kalir_ve_ekleme_onu_silmez(uygulam
     at.session_state["forbidden_pairs_text"] = "Ali-Can, Ali-Zeynep"
     at.run()
     _ac_kapa(at)
+    _bolum_ac(at, "yasak")
     assert _ikili_var(at, "yasak", "Ali", "Can") and not _ikili_var(at, "yasak", "Ali", "Zeynep")
     _ikili_ekle(at, "yasak", "Ayşe", "Deniz")
     assert at.session_state["forbidden_pairs_text"] == "Ali-Can, Ali-Zeynep, Ayşe-Deniz"
@@ -791,6 +812,7 @@ def test_gorev_yeri_sayilari_yazilinca_gunluk_kisi_toplam_olur(uygulama):
     at = uygulama(team=", ".join(f"K{i}" for i in range(12)))
     at.run()
     _ac_kapa(at)
+    _bolum_ac(at, "yerler")
     at.text_input(key="w_role_names_text").input("AYB:5, GYB:2").run()
     assert [e.value for e in at.exception] == []
     assert at.session_state["kisi_sayisi_val"] == 7

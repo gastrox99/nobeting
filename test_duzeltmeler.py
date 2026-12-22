@@ -204,6 +204,7 @@ def test_buyuk_ekipte_de_ikili_secilip_eklenir():
         assert [e.value for e in at.exception] == []
         # 27 kişi: 700'den fazla onay kutusu yok; iki kişi seçilip Ekle denir.
         assert len(at.checkbox) < 30
+        at.button(key="bolum_ac_yasak").click().run()  # bölüm kapalı başlar
         at.selectbox(key="w_yasak_a").select("Kişi00")
         at.selectbox(key="w_yasak_b").select("Kişi01")
         at.run()

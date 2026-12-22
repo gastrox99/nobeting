@@ -7,6 +7,7 @@ Requires Playwright and Chromium (set CHROMIUM_EXECUTABLE if not on PATH).
 import csv
 import io
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -159,32 +160,66 @@ def _goto(page, app_url):
     _wait_idle(page)
 
 
+# Ayarlar'ın katlanan bölümleri: kutu adı -> bölüm başlığının başı (başlık düğmesi içindekini söyler).
+_BOLUMLER = {
+    "🩺 Ünvan:": "💰 Ücret: ",
+    "💰 Saat Ücreti (TL):": "💰 Ücret: ",
+    "🏷️ Görev yerleri:": "🏷️ Görev yerleri: ",
+    "Yasak: kişi 1": "🚫 Birlikte çalışamayanlar: ",
+    "Birlikte: kişi 1": "🤝 Birlikte çalışmak isteyenler: ",
+}
+
+
+def _bolum_basligi(page, oneki):
+    return page.get_by_text(re.compile("^" + re.escape(oneki))).first
+
+
+def _liste_ac(page, combobox, secenek):
+    """Açılır listeyi ok tuşuyla açar. Bölüm açıldıktan sonra çalışma bitene kadar beklenir;
+    tek deneme yapılır (yeniden deneme gerçek bir kaybolan dokunuşu gizlerdi)."""
+    _wait_idle(page, 1.0)
+    combobox.press("ArrowDown")
+    page.get_by_role("option", name=secenek).wait_for()
+
+
+def _bolumu_ac(page, box, oneki):
+    """Kutu görünmüyorsa bölüm başlığına tıklar (Ayarlar açık olmalı)."""
+    baslik = _bolum_basligi(page, oneki)
+    baslik.wait_for()
+    try:  # bölüm önceden açıksa kutu birazdan çizilir; başlığa tıklamak onu kapatırdı
+        box.wait_for(timeout=1500)
+        return
+    except PlaywrightTimeoutError:
+        pass
+    for _ in range(3):
+        if box.is_visible():
+            return
+        baslik.click()
+        try:
+            box.wait_for(timeout=3000)
+        except PlaywrightTimeoutError:
+            pass
+    box.wait_for()
+
+
 def _settings_box(page, role, name):
     """Ayarlar paneli ekip girilince kapanır; gerekirse açıp alanı döndür.
 
     Panelin açık/kapalı durumu sunucuda tutulur: sayfa ilk yüklenirken (içi henüz
     çizilmeden) başlığa tıklamak açık gelecek paneli kapatırdı, önce çizim beklenir.
-    Ünvan ve saat ücreti katlı "💰 Ücret" bölümünde durur: panel açıkken de alan
+    Ücret, Görev yerleri ve ikili kuralları katlı bölümlerde durur: panel açıkken de alan
     görünmez, bu yüzden panelin açıklığı bölüm başlığından anlaşılır.
     """
     box = page.get_by_role(role, name=name)
     page.get_by_text("⚙️ Ayarlar").wait_for()
-    if name in ("🩺 Ünvan:", "💰 Saat Ücreti (TL):"):
-        summary = page.get_by_text("💰 Ücret", exact=True)
-        if not summary.is_visible():
+    oneki = _BOLUMLER.get(name)
+    if oneki:
+        baslik = _bolum_basligi(page, oneki)
+        if not baslik.is_visible():
             _wait_idle(page, 1.0)
-            if not summary.is_visible():
+            if not baslik.is_visible():
                 page.get_by_text("⚙️ Ayarlar").click()
-        summary.wait_for()
-        for _ in range(3):
-            if box.is_visible():
-                break
-            summary.click()
-            try:
-                box.wait_for(timeout=3000)
-            except PlaywrightTimeoutError:
-                pass
-        box.wait_for()
+        _bolumu_ac(page, box, oneki)
         return box
     if not box.is_visible():
         _wait_idle(page, 1.0)
@@ -537,10 +572,8 @@ def test_unvan_secilince_saat_ucreti_gelir_ve_elle_degisir(app_url):
             rate = lambda: float(_settings_box(page, "spinbutton", "💰 Saat Ücreti (TL):").input_value())
             auto = rate()
             assert 200 < auto < 400
-            details = page.locator("summary", has_text="Katsayı ve saat ücreti ayrıntıları")
-            details.click()
+            # Katsayı ve saat ücreti ayrıntıları açık yazı (iç içe katlanan kutu yok).
             expect(page.get_by_text("damga vergisi düşülmüş", exact=False)).to_be_visible()
-            details.click()
             # Elle yazılan ücret sonraki yeniden çizimlerde korunur.
             box = _settings_box(page, "spinbutton", "💰 Saat Ücreti (TL):")
             box.fill("300")
@@ -560,14 +593,16 @@ def test_unvan_secilince_saat_ucreti_gelir_ve_elle_degisir(app_url):
 
 
 def _pair_add(page, kind, first, second):
-    """İki kişiyi seçip Ekle der (kind: Yasak / Birlikte)."""
+    """İki kişiyi seçip Ekle der (kind: Yasak / Birlikte). İlgili bölüm kapalıysa açılır."""
+    bolum = "yasak" if kind == "Yasak" else "birlikte"
+    _settings_box(page, "combobox", f"{kind}: kişi 1")
     for number, who in ((1, first), (2, second)):
         box = page.get_by_role("combobox", name=f"{kind}: kişi {number}", exact=True)
         box.scroll_into_view_if_needed()
         box.click()
         page.get_by_role("option", name=who, exact=True).click()
         _wait_idle(page, 1.0)
-    page.get_by_role("button", name="➕ Ekle").nth(0 if kind == "Yasak" else 1).click()
+    page.locator(f".st-key-cift-{bolum}").get_by_role("button", name="➕ Ekle").click()
     _wait_idle(page, 1.5)
 
 
@@ -748,7 +783,8 @@ def test_sabit_gorev_yeri_secilen_kisiyi_o_goreve_koyar(app_url):
             roles.fill("AYB, GYB")
             roles.press("Enter")
             _wait_idle(page)
-            page.locator(".st-key-sabit-gorev").get_by_role("combobox", name="GYB").press("ArrowDown")
+            _bolumu_ac(page, page.locator(".st-key-sabit-gorev").get_by_role("combobox", name="GYB"), "📌 Sabit görev yeri: ")
+            _liste_ac(page, page.locator(".st-key-sabit-gorev").get_by_role("combobox", name="GYB"), "Sabit Ali")
             page.get_by_role("option", name="Sabit Ali").click()
             page.keyboard.press("Escape")
             _wait_idle(page)
@@ -761,7 +797,7 @@ def test_sabit_gorev_yeri_secilen_kisiyi_o_goreve_koyar(app_url):
             assert "GYB: Sabit Ali" in _whatsapp_first_day(page)
             # Başka göreve seçilince oraya taşınır ve bu ayın listesi hemen düzelir.
             _wait_idle(page, 1.0)
-            page.locator(".st-key-sabit-gorev").get_by_role("combobox", name="AYB").press("ArrowDown")
+            _liste_ac(page, page.locator(".st-key-sabit-gorev").get_by_role("combobox", name="AYB"), "Sabit Ali")
             page.get_by_role("option", name="Sabit Ali").click()
             _wait_idle(page, 1.0)
             page.keyboard.press("Escape")
