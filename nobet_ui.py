@@ -1727,7 +1727,7 @@ if _db_ready:
     with _badge_slot.container():
         render_pending_badge(current_owner, yil, ay)
     with (_talep_slot if _talep_yer else _talep_slot.container()):
-        render_team_requests(current_owner, yil, ay, isimler, save_undo_state)
+        render_team_requests(current_owner, yil, ay, isimler, save_undo_state, go_to_period=_set_period_state)
         render_request_status(current_owner, yil, ay, isimler)
 
 # ═══════════════════════════════════════════════════════

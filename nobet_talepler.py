@@ -231,7 +231,7 @@ def render_pending_badge(owner, yil, ay):
         st.caption(f"🔔 {len(_pending)} ekip talebi onay bekliyor" + (f" ({_months})" if _months else ""))
 
 
-def render_team_requests(owner, yil, ay, isimler, save_undo_state):
+def render_team_requests(owner, yil, ay, isimler, save_undo_state, go_to_period=None):
     # Onaylanıp kaydı beklenenler listede ikinci kez görünmesin.
     _approved_ids = {_id for _id, *_ in st.session_state.get(_APPROVED_KEY) or []}
     _all = [_r for _r in _requests(owner) if _r["id"] not in _approved_ids]
@@ -284,7 +284,12 @@ def render_team_requests(owner, yil, ay, isimler, save_undo_state):
             with _cols[2]:
                 st.button("❌ Reddet", key=f"talep_ret_{_r['id']}", width="stretch",
                           on_click=_reject, args=(owner, _r))
-        if _others:
+        if _others and go_to_period:
+            # Ay değişimi ‹ › okuyla aynı yoldan gider; çıkılan ayın kaydedilmemiş değişiklikleri önce yazılır.
+            for (_y, _m), _n in sorted(_others.items()):
+                st.button(f"📅 {TR_AY_ADLARI[_m]} {_y} ayına git ({_n} talep)", key=f"talep_git_{_y}_{_m}",
+                          width="stretch", on_click=go_to_period, args=(_y, _m))
+        elif _others:
             st.caption(
                 "Diğer aylarda bekleyen talepler: "
                 + ", ".join(f"{TR_AY_ADLARI[_m]} {_y} ({_n})" for (_y, _m), _n in sorted(_others.items()))
