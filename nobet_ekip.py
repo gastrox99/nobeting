@@ -182,6 +182,13 @@ def _write_rows(rows):
     state["_ekip_mins"] = [row.get("min", 0) for row in rows]
 
 
+def _clear_limits():
+    """Herkesin iki sınır kutusunu boşaltır; isimler kalır. Metne render_team_table yazar."""
+    for i in range(st.session_state.get("_ekip_rows", 0)):
+        st.session_state[_MAX.format(i)] = None
+        st.session_state[_SPECIAL.format(i)] = None
+
+
 def render_team_table(draw=True):
     """Her satır bir kişi: isim, en fazla nöbet, en fazla hafta sonu (boş = sınırsız).
 
@@ -243,6 +250,10 @@ def render_team_table(draw=True):
                 f"{i + 1}. kişi en fazla hafta sonu", min_value=0, max_value=31, step=1, value=None,
                 key=_SPECIAL.format(i), label_visibility="collapsed", placeholder="—", disabled=last,
             )
+        st.button(
+            "Sınırları temizle", key="ekip_sinir_temizle", on_click=_clear_limits, width="stretch",
+            disabled=all(r["max"] is None and r["max_special"] is None for r in compacted),
+        )
         st.caption("Boş bırakılan sayı sınırsızdır. Hafta sonuna tatiller de dahildir. "
                    "Kişiyi çıkarmak için ismini silin.")
 

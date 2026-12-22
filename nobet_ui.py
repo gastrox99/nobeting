@@ -9,6 +9,7 @@ import contextlib
 import time
 import os
 import random
+import threading
 # Doğrulama koşusu aynı listeyi tekrar üretebilsin diye. Değişken boşsa
 # davranış aynı kalır; her sayfa çiziminde tohum başa alınır.
 _nobet_seed = os.environ.get("NOBET_SEED")
@@ -1014,66 +1015,73 @@ _offline = st.session_state.get("loaded_without_db")
 if _offline and _offline.get("settings_skipped") and _offline.get("settings") is None:
     # Yüklenmeden açılan ayarların hâli: veritabanı gelince değişmiş mi diye bakılır.
     _offline["settings"] = _current_settings
-_nothing_saved_yet = st.session_state.get("last_saved_settings") is None
-if (
-    _db_ready
-    and not st.session_state.get("app_settings_load_failed", False)
-    and _current_settings != st.session_state.get("last_saved_settings")
-    # İlk açılışta boş ekip kaydedilmesin (localStorage'dan gelecek ekip ezilmesin).
-    and not (_nothing_saved_yet and not st.session_state.get("isimler_text", "").strip())
-):
+# Kayıt sürerken bağlantı kopup gelirse Streamlit aynı oturumda ikinci bir çalıştırma
+# başlatır; ikincisi ilk kayıt bitip sürüm güncellenene kadar burada bekler.
+with st.session_state.setdefault("settings_save_lock", threading.Lock()):
     _settings_version = _version_box("settings_version")
-    try:
-        _settings_saved = save_app_settings(
-            _current_settings, owner=current_owner,
-            expected_version=_settings_version.get("version"), version_out=_settings_version,
-            writer=_writer,
-        )
-    except VersionUnknown:
-        # Kayıtlı ayarların sürümü bilinmiyor: başka yerdeki değişikliğin üzerine yazma.
-        _settings_saved = False
-        st.session_state.app_settings_load_failed = True
-        st.session_state.settings_version_unknown = True
-    except SaveConflict as _conflict:
-        # Başka bir yerde (ör. telefonda) ayarlar değişmiş. Öbür yerdeki fark
-        # yalnızca bakılan ay ya da bu sekmenin de aynen yaptığı değişiklikse
-        # birleştirilip kaydedilir; başka bir ayar değiştiyse onun üzerine yazılmaz.
-        _settings_saved = False
-        _their_settings = None
+    if "saved" in _settings_version:
+        st.session_state.last_saved_settings = _settings_version["saved"]
+    _nothing_saved_yet = st.session_state.get("last_saved_settings") is None
+    if (
+        _db_ready
+        and not st.session_state.get("app_settings_load_failed", False)
+        and _current_settings != st.session_state.get("last_saved_settings")
+        # İlk açılışta boş ekip kaydedilmesin (localStorage'dan gelecek ekip ezilmesin).
+        and not (_nothing_saved_yet and not st.session_state.get("isimler_text", "").strip())
+    ):
         try:
-            _their_box = {"version": None}
-            _their_settings = load_app_settings(owner=current_owner, raise_on_error=True, version_out=_their_box)
-            _their_version = _their_box["version"]
-            _merge = merge_app_settings(
-                st.session_state.get("last_saved_settings"), _current_settings, _their_settings,
+            _settings_saved = save_app_settings(
+                _current_settings, owner=current_owner,
+                expected_version=_settings_version.get("version"), version_out=_settings_version,
+                writer=_writer,
             )
-            if _merge is not None and not _merge[1] and _their_version is not None:
-                _current_settings = _merge[0]
-                _settings_version["version"] = _their_version
-                _settings_saved = save_app_settings(
-                    _current_settings, owner=current_owner,
-                    expected_version=_their_version, version_out=_settings_version,
-                    writer=_writer,
-                )
-                if _settings_saved:
-                    adopt_period_records(st.session_state, _current_settings)
-        except SaveConflict:
+        except VersionUnknown:
+            # Kayıtlı ayarların sürümü bilinmiyor: başka yerdeki değişikliğin üzerine yazma.
             _settings_saved = False
-        except Exception as _merge_error:
-            log_unexpected("Ayar birleştirme", _merge_error)
-            _settings_saved = False
-        if not _settings_saved:
             st.session_state.app_settings_load_failed = True
-            st.session_state.settings_conflict = (
-                (settings_difference_labels(_current_settings, _their_settings) or True) if _their_settings else True
-            )
-            st.session_state.settings_conflict_by = conflict_writer_text(
-                _conflict.writer, _conflict.saved_at, _writer,
-            )
-    if _settings_saved:
-        st.session_state.last_saved_settings = _current_settings
-        # Hazırlanmış yedek artık eski; yeniden hazırlanması gerekir.
-        st.session_state.pop("backup_bytes", None)
+            st.session_state.settings_version_unknown = True
+        except SaveConflict as _conflict:
+            # Başka bir yerde (ör. telefonda) ayarlar değişmiş. Öbür yerdeki fark
+            # yalnızca bakılan ay ya da bu sekmenin de aynen yaptığı değişiklikse
+            # birleştirilip kaydedilir; başka bir ayar değiştiyse onun üzerine yazılmaz.
+            _settings_saved = False
+            _their_settings = None
+            try:
+                _their_box = {"version": None}
+                _their_settings = load_app_settings(owner=current_owner, raise_on_error=True, version_out=_their_box)
+                _their_version = _their_box["version"]
+                _merge = merge_app_settings(
+                    st.session_state.get("last_saved_settings"), _current_settings, _their_settings,
+                )
+                if _merge is not None and not _merge[1] and _their_version is not None:
+                    _current_settings = _merge[0]
+                    _settings_version["version"] = _their_version
+                    _settings_saved = save_app_settings(
+                        _current_settings, owner=current_owner,
+                        expected_version=_their_version, version_out=_settings_version,
+                        writer=_writer,
+                    )
+                    if _settings_saved:
+                        adopt_period_records(st.session_state, _current_settings)
+            except SaveConflict:
+                _settings_saved = False
+            except Exception as _merge_error:
+                log_unexpected("Ayar birleştirme", _merge_error)
+                _settings_saved = False
+            if not _settings_saved:
+                st.session_state.app_settings_load_failed = True
+                st.session_state.settings_conflict = (
+                    (settings_difference_labels(_current_settings, _their_settings) or True) if _their_settings else True
+                )
+                st.session_state.settings_conflict_by = conflict_writer_text(
+                    _conflict.writer, _conflict.saved_at, _writer,
+                )
+        if _settings_saved:
+            # Kesilemez (bkz. _version_box): aşağıdaki session_state ataması yarıda kalabilir.
+            _settings_version["saved"] = _current_settings
+            st.session_state.last_saved_settings = _current_settings
+            # Hazırlanmış yedek artık eski; yeniden hazırlanması gerekir.
+            st.session_state.pop("backup_bytes", None)
 if st.session_state.get("settings_version_unknown"):
     st.warning(
         "⚠️ Kayıtlı ekip ve ayarların sürümü okunamadı. Başka bir yerde yapılmış "
