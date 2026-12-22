@@ -502,7 +502,6 @@ def run_round(page, rnd, seed, plan=None):
 
     def act_reset():
         history.append("sıfırla")
-        page.locator(".st-key-grid-actions").get_by_role("button", name="Diğer").click()
         page.get_by_role("button", name="Sıfırla", exact=True).click()
         wait_idle(page)
         r = rnd.random()

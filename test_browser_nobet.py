@@ -848,19 +848,16 @@ def test_liste_islemleri_mobil_ve_masaustu(app_url):
                 page.set_viewport_size({"width": width, "height": 844})
                 bar = page.locator(".st-key-grid-actions")
                 create = bar.get_by_role("button", name="Liste oluştur", exact=True)
-                menu = bar.get_by_role("button", name="Diğer")
-                reset = page.get_by_role("button", name="Sıfırla", exact=True)
+                reset = bar.get_by_role("button", name="Sıfırla", exact=True)
                 expect(create).to_be_visible()
-                expect(reset).not_to_be_visible()
-                for button in (create, menu):
+                for button in (create, reset):
                     box = button.bounding_box()
                     assert 0 <= box["x"] and box["x"] + box["width"] <= width + 1
-                menu.click()
                 reset.click()
                 expect(day).to_have_text("✓")
                 if width == 1600:
                     page.get_by_role("button", name="Vazgeç", exact=True).click()
-                    expect(menu).to_be_visible()
+                    expect(reset).to_be_visible()
                     expect(day).to_have_text("✓")
                 else:
                     page.get_by_role("button", name="Yalnız nöbetleri sil").click()
