@@ -234,3 +234,38 @@ def test_yanitlar_yonetici_ekraninda_ayrilir():
             assert line in lines
     finally:
         _stop(patches)
+
+
+def test_baska_aydaki_talep_icin_o_aya_git_dugmesi():
+    """Talep başka aydaysa 'ayına git' düğmesi çıkar ve dönemi o aya taşır."""
+    from streamlit.testing.v1 import AppTest
+
+    import nobet_talepler
+
+    def uygulama():
+        from datetime import datetime
+
+        import streamlit as st
+
+        import nobet_talepler as nt
+
+        nt._requests = lambda owner: [
+            {"id": 1, "year": 2026, "month": 11, "person": "Ayşe", "days": {"tercih": [3]},
+             "created_tr": datetime(2026, 12, 1, 10, 0), "status": "pending"},
+            {"id": 2, "year": 2026, "month": 11, "person": "Ali", "days": {"izin": [4]},
+             "created_tr": datetime(2026, 12, 1, 11, 0), "status": "pending"},
+        ]
+
+        def git(y, m):
+            st.session_state.donem = (y, m)
+
+        nt.render_team_requests("o", 2027, 3, ["Ayşe", "Ali"], lambda *a, **k: None, go_to_period=git)
+        st.write(f"donem={st.session_state.get('donem')}")
+
+    assert nobet_talepler  # modül içe aktarılabilir
+    at = AppTest.from_function(uygulama).run()
+    assert not at.exception
+    dugme = [b for b in at.button if b.key == "talep_git_2026_11"]
+    assert dugme and dugme[0].label == "📅 Kasım 2026 ayına git (2 talep)"
+    dugme[0].click().run()
+    assert any("donem=(2026, 11)" in m.value for m in at.markdown)
