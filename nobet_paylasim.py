@@ -214,7 +214,7 @@ def render_subscription(owner, person, share):
     """Kalıcı ekip bağlantısından, ücret kilidinden bağımsız abonelik."""
     import nobet_abonelik as feed
     from nobet_disa_aktar import app_base_url
-    if not st.toggle("📆 Telefon takvimime ekle (abonelik)", key="subscription_" + person):
+    if not st.toggle("Telefon takvimime ekle (abonelik)", key="subscription_" + person):
         return
     st.caption("Önceki, mevcut ve sonraki ayın yayınlanan nöbetleri otomatik güncellenir. "
                "Yenileme sıklığını takvim uygulaman belirler. Her cihaz için ayrı bağlantı oluşturabilirsin.")

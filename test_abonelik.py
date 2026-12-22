@@ -124,7 +124,7 @@ from nobet_paylasim import render_subscription
 render_subscription("test", "Ada", "digest")
 """).run()
     assert not app.exception
-    assert any(w.label == "📆 Telefon takvimime ekle (abonelik)" for w in app.toggle)
+    assert any(w.label == "Telefon takvimime ekle (abonelik)" for w in app.toggle)
     app.toggle[0].set_value(True).run()
     app.button[0].click().run()
     assert len(calls) == 1 and app.code[0].value == feed.CLOUD + "/~/+/takvim/deneme.ics"
