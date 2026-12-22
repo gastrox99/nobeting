@@ -496,7 +496,7 @@ def test_gercek_db_bozuk_ayda_yedekle_saglam_yedegin_yerine_gecmez(app_db):
     _seed_app()
     at = _session()
     at.run()
-    _button(at, "💾 Yedekle").click()
+    _button(at, "💾 Ayı yedekle").click()
     at.run()
     [snap] = [s for s in db.list_backup_snapshots() if s["reason"] == "Yedekle"]  # günlük kopya ayrı
     good = db.load_backup_snapshot(snap["id"])
@@ -504,7 +504,7 @@ def test_gercek_db_bozuk_ayda_yedekle_saglam_yedegin_yerine_gecmez(app_db):
 
     at = _session()
     at.run()
-    _button(at, "💾 Yedekle").click()
+    _button(at, "💾 Ayı yedekle").click()
     at.run()
     assert any("yedek alınmadı" in m and "önceki yedeği geri yükleme için saklı kalır" in m for m in _messages(at))
     [snap] = [s for s in db.list_backup_snapshots() if s["reason"] == "Yedekle"]  # günlük kopya ayrı
@@ -590,7 +590,7 @@ def test_uygulama_bozuk_ayda_yedegi_yoksa_saklı_kalir_demez():
                        export_owner_data=export, save_backup_snapshot=lambda *a, **k: snapshots.append(a))
     try:
         at.run()
-        _button(at, "💾 Yedekle").click()
+        _button(at, "💾 Ayı yedekle").click()
         at.run()
         messages = [m for m in _messages(at) if "yedek alınmadı" in m]
     finally:

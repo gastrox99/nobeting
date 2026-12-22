@@ -168,8 +168,8 @@ def test_yedekle_ve_geri_yukle(app_url, tmp_path):
             assert _cell(page, ALI, 0) == "·"
             _toggle(page, ALI, 0, "✓")
 
-            # 1) Listenin üstündeki 💾 Yedekle: bu ayın tek yedeği alınır.
-            page.get_by_role("button", name="💾 Yedekle").click()
+            # 1) Listenin üstündeki 💾 Ayı yedekle: bu ayın tek yedeği alınır.
+            page.get_by_role("button", name="💾 Ayı yedekle").click()
             expect(page.get_by_text("yedeklendi; bu ayın önceki yedeğinin yerine geçti").first).to_be_visible()
             _wait_idle(page)
             _no_exception(page)

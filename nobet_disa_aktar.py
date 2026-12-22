@@ -872,7 +872,7 @@ def render_toolbar(df_liste, df_stats_load, df_stats_finance, liste_rows, liste_
             # Tıklama sayfa yeniden çizilmeden önce işlenir; yedek, bu çalışmada
             # son değişiklik kaydedildikten sonra alınır (_run_requested_snapshot).
             st.button(
-                "💾 Yedekle", width="stretch", key="snapshot_take_btn",
+                "💾 Ayı yedekle", width="stretch", key="snapshot_take_btn",
                 help=f"{TR_AY_ADLARI[ay]} {yil} ayını yedekler. Her ayın tek yedeği olur; tekrar basarsanız eskisinin yerine geçer.",
                 on_click=lambda: st.session_state.update(snapshot_requested=True),
             )
