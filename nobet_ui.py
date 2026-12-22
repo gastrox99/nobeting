@@ -383,7 +383,7 @@ CORRUPT_PART_LABELS = {
 }
 CORRUPT_RECOVER_LABEL = "Okunamayan bölümü boşaltıp devam et"
 _BACKUP_HINT = (
-    "Bu ayın yedeği varsa sayfanın altındaki «Yedek ve geri yükleme» bölümünden "
+    "Bu ayın yedeği varsa sayfanın altındaki «Yedekler: indir ve geri yükle» bölümünden "
     "geri yükleyebilirsiniz"
 )
 
@@ -1102,7 +1102,7 @@ if st.session_state.get("settings_corrupt"):
         f"⚠️ Kayıtlı ayarlarda okunamayan bir bölüm var: {_corrupt_labels(st.session_state.settings_corrupt)}. "
         "Ekip ve ayarlar boş gösteriliyor; kayıtlı hâlin üzerine yazılmaması için ayarlar "
         "kaydedilmiyor. Bilgisayara indirdiğiniz tam yedek dosyası varsa sayfanın altındaki "
-        "«Yedek ve geri yükleme» › «Dosyadan geri yükle» ile geri yükleyebilirsiniz (uygulama "
+        "«Yedekler: indir ve geri yükle» › «Dosyadan geri yükle» ile geri yükleyebilirsiniz (uygulama "
         "içindeki aylık yedekler ekip ve ayarları içermez); yoksa aşağıdan okunamayan bölümü boşaltıp ekibi yeniden girebilirsiniz.",
         _corrupt_labels(st.session_state.settings_corrupt),
         _accept_corrupt_settings,

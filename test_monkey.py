@@ -512,14 +512,14 @@ def run_round(page, rnd, seed, plan=None):
         else:
             page.get_by_role("button", name="Vazgeç").click()
 
-    # Yedek bölümü: ay yedeği (💾 Yedekle) ve geri yükleme. Beklenen nöbetler
+    # Yedek bölümü: ay yedeği (💾 Ayı yedekle) ve geri yükleme. Beklenen nöbetler
     # yalnızca ekip ve ay aynıyken karşılaştırılır (ay yedeği ekibi içermez).
     backups = {}
     state = {"month": None, "undo": None}
 
     def act_backup():
         history.append("yedekle")
-        page.get_by_role("button", name="💾 Yedekle").click()
+        page.get_by_role("button", name="💾 Ayı yedekle").click()
         notice = page.get_by_text(re.compile(r"\S+ \d{4} (yedeklendi;|için henüz)")).first
         notice.wait_for(timeout=20000)
         m = re.search(r"(\S+ \d{4}) (yedeklendi;|için henüz)", notice.inner_text())

@@ -318,7 +318,7 @@ def _render_backups(current_owner, yil, ay, isimler):
             # Bölüm Yedekle tuşunun hemen altında; ayrıca bildirim gerekmez.
             st.success(f"✅ {_snapshot_notice}")
     _backup_hint = backup_reminder(st.session_state.get("last_backup_at"))
-    _backup_label = "💾 Yedek ve geri yükleme" + (
+    _backup_label = "💾 Yedekler: indir ve geri yükle" + (
         f" — {_backup_hint} Bilgisayara indirmeniz önerilir." if _backup_hint else ""
     )
     with st.expander(_backup_label, expanded=False):
@@ -326,7 +326,7 @@ def _render_backups(current_owner, yil, ay, isimler):
         st.markdown("**Uygulamadaki yedekler**")
         st.caption(
             "Çizelge her değişiklikte zaten kaydediliyor. Ayı bitirince listenin üstündeki "
-            "💾 Yedekle düğmesine basın: o ayın hâli saklanır. Her ayın tek yedeği olur; tekrar basarsanız eskisinin yerine geçer. "
+            "💾 Ayı yedekle düğmesine basın: o ayın hâli saklanır. Her ayın tek yedeği olur; tekrar basarsanız eskisinin yerine geçer. "
             "Ayrıca uygulama her gün ilk açılışta tüm verinin kopyasını kendisi alır; son 7 günün kopyası saklanır."
         )
         if "backup_snapshots" not in st.session_state:
@@ -379,14 +379,13 @@ def _render_backups(current_owner, yil, ay, isimler):
                 _snap_file = f"nobet_yedek_gunluk_{str(_snap_item.get('created_tr', ''))[:10]}.json"
             else:
                 _snap_file = f"nobet_yedek_geri_yukleme_oncesi_{now_tr():%Y-%m-%d}.json"
-            _sn_col1, _sn_col2 = st.columns(2)
-            with _sn_col1:
-                st.download_button(
-                    "⬇️ Bu yedeği indir (.json)", partial(_snapshot_bytes, _snap_id, current_owner),
-                    _snap_file, "application/json",
-                    key="snapshot_download_btn", width="stretch",
-                )
-            with _sn_col2:
+            st.download_button(
+                "⬇️ Bu yedeği indir (.json)", partial(_snapshot_bytes, _snap_id, current_owner),
+                _snap_file, "application/json",
+                key="snapshot_download_btn", width="stretch",
+            )
+            with st.container(border=True, key="snapshot-restore-box"):
+                st.markdown(":red[**⚠️ Eski yedeğe dön**] · mevcut kayıtların üzerine yazar")
                 _snap_confirm = st.checkbox(
                     "Mevcut kayıtların üzerine yazılsın", key="snapshot_restore_confirm",
                 )
@@ -424,9 +423,8 @@ def _render_backups(current_owner, yil, ay, isimler):
             st.caption("Henüz uygulamada yedek yok.")
 
         st.divider()
-        _bk_col1, _bk_col2 = st.columns(2)
-        with _bk_col1:
-            st.markdown("**Bilgisayara indir**")
+        with st.container():
+            st.markdown("**Bilgisayara indir (tüm veri)**")
             st.caption(
                 "Bütün aylar (nöbetler, tercihler, görev yerleri) ve ekip/ayarlar tek dosyada. "
                 "Ayda bir indirip bilgisayarınızda ya da Drive'da saklayın."
@@ -454,8 +452,8 @@ def _render_backups(current_owner, yil, ay, isimler):
                     f"nobet_yedek_{now_tr():%Y-%m-%d}.json", "application/json",
                     on_click=mark_backup_downloaded, width="stretch",
                 )
-        with _bk_col2:
-            st.markdown("**Dosyadan geri yükle**")
+        with st.container(border=True, key="file-restore-box"):
+            st.markdown(":red[**⚠️ Dosyadan geri yükle**]")
             st.caption("Yedekteki aylar mevcut kayıtların yerine geçer; yedekte olmayan aylara dokunulmaz.")
             _backup_file = st.file_uploader(
                 "Yedek dosyası (.json)", type=["json"], key="backup_uploader", label_visibility="collapsed",
