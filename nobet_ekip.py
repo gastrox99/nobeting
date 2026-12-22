@@ -14,7 +14,7 @@ import streamlit as st
 
 from nobet_core import (
     compact_team_rows,
-    escape_html,
+    md_kacis,
     forbidden_pairs_to_text,
     parse_forbidden_pairs,
     place_of_role,
@@ -312,143 +312,77 @@ def render_fixed_roles(isimler, role_names, draw=True):
                    "kişi sabitlenebilir. Kimin nöbet tutacağını değiştirmez, yalnız görev yerini belirler.")
 
 
-# İki çapraz tablo aynı kodla çizilir: birlikte çalışamayanlar ve birlikte
-# nöbet tutmak isteyenler. Her biri kendi metnini ve kutu anahtarlarını kullanır.
+# İki ikili listesi aynı kodla çizilir: birlikte çalışamayanlar ve birlikte
+# nöbet tutmak isteyenler. İki kişi seçilip Ekle denir; kayıtlı ikililer altta
+# sıralanır ve tek dokunuşla silinir. Her biri kendi metnini kullanır.
 PAIR_TABLES = {
     "yasak": {
         "text": "forbidden_pairs_text",
         "title": "**🚫 Birlikte Çalışamayan**",
-        "list_label": "Aynı gün nöbet tutamayan ikililer",
-        "caption": "İşaretlenen ikili aynı gün nöbet tutmaz.",
-        "box": "{} ile {}",
+        "kisi": "Yasak: kişi {}",
+        "caption": "Eklenen ikili aynı gün nöbet tutmaz.",
     },
     "birlikte": {
         "text": "together_pairs_text",
         "title": "**🤝 Birlikte Çalışmak İsteyen**",
-        "list_label": "Mümkünse aynı gün nöbet tutacak ikililer",
-        "caption": ("İşaretlenen ikili mümkün olduğunca aynı gün nöbet tutar. Kesin kural "
+        "kisi": "Birlikte: kişi {}",
+        "caption": ("Eklenen ikili mümkün olduğunca aynı gün nöbet tutar. Kesin kural "
                     "değildir: izin, dinlenme ve hafta sonu/toplam dengesi önce gelir. "
-                    "Birlikte çalışamayan olarak da işaretli ikili için yasak geçerlidir."),
-        "box": "{} ile {} birlikte",
+                    "Birlikte çalışamayan olarak da eklenen ikili için yasak geçerlidir."),
     },
 }
 
 
-def _pair_key(a, b, kind="yasak"):
-    return f"w_{kind}::{a}::{b}"
-
-
-# Çapraz tablo kişi sayısının karesi kadar kutu çizer; büyük ekipte tek bir seçim listesi kullanılır.
-PAIR_MATRIX_MAX_PEOPLE = 25
-
-
-def _pair_list_key(kind):
-    return f"w_{kind}_liste"
-
-
-def _pair_label(pair):
-    return f"{pair[0]} + {pair[1]}"
-
-
-def _render_pair_list(isimler, text, kind="yasak", draw=True):
-    """Büyük ekip için ikililer tek çoklu seçim kutusunda işaretlenir; yeni metni döner."""
+def _pair_toggle(kind, isimler, a, b, temizle=False):
+    """İkiliyi metne ekler ya da çıkarır; düğmenin geri çağrısıdır (çalışmanın başında işler)."""
     state = st.session_state
-    list_key = _pair_list_key(kind)
-    shown_key = f"_{kind}_liste_shown"
-    options = {
-        _pair_label(tuple(sorted((a, b)))): tuple(sorted((a, b)))
-        for i, a in enumerate(isimler) for b in isimler[i + 1:]
-    }
-    shown = state.get(shown_key)
-    if shown is not None and list_key in state and set(state[list_key]) != set(shown):
-        chosen = {options[label] for label in state[list_key] if label in options}
-        outside = {p for p in parse_forbidden_pairs(text, isimler) if unknown_names(p, isimler)}
-        text = forbidden_pairs_to_text(chosen | outside)
-    if not draw:
-        _forget_boxes(list_key, shown_key)
-        return text, options
-    pairs = parse_forbidden_pairs(text, isimler)
-    current = [_pair_label(p) for p in sorted(pairs) if p in options.values()]
-    state[list_key] = current
-    state[shown_key] = list(current)
-    return text, options
+    text_key = PAIR_TABLES[kind]["text"]
+    state[text_key] = toggle_pair_text(state.get(text_key, ""), isimler, (a, b))
+    if temizle:
+        state[f"w_{kind}_a"] = state[f"w_{kind}_b"] = None
 
 
 def render_pair_matrix(isimler, kind="yasak", draw=True):
-    """Kişi × kişi çapraz tablo, bir tıkla işaretlenir (``kind``: yasak / birlikte).
+    """İki kişi seç + Ekle, altta silinebilen ikili listesi (``kind``: yasak / birlikte).
 
-    ``draw=False``: son tıklama metne işlenir, tablo çizilmez (Ayarlar kapanırken).
+    ``draw=False``: Ayarlar kapanırken çizilmez; kutu anahtarları unutulur.
+    Ekle/sil düğmeleri metni geri çağrıyla değiştirir; kutu değerinden tıklama çıkarılmaz.
     """
     state = st.session_state
     table = PAIR_TABLES[kind]
-    text_key = table["text"]
-    text = state.get(text_key, "")
-    if len(isimler) > PAIR_MATRIX_MAX_PEOPLE:
-        text, options = _render_pair_list(isimler, text, kind, draw)
-        if text != state.get(text_key, ""):
-            state[text_key] = text
-        if not draw:
-            return
-        with st.container(key=f"{kind}-tablo"):
-            st.markdown(table["title"])
-            st.multiselect(
-                table["list_label"], list(options), key=_pair_list_key(kind),
-                placeholder="İkili seçin (ör. Ali + Ayşe)",
-            )
-            st.caption(f"Ekip {PAIR_MATRIX_MAX_PEOPLE} kişiden büyük olduğu için tablo yerine liste kullanılıyor.")
-        return
-    shown_key = f"_{kind}_shown"
-    shown = state.get(shown_key, set())
-    # Tablo simetrik olduğu için her ikili bir kez (üst üçgende) gösterilir.
-    _ikililer = [(a, b) for i, a in enumerate(isimler) for b in isimler[i + 1:]]
-    # Son çizimden bu yana tıklanan kutuyu bul ve metne uygula.
-    for a, b in _ikililer:
-        key = _pair_key(a, b, kind)
-        if shown_key in state and key in state and bool(state[key]) != (tuple(sorted((a, b))) in shown):
-            text = toggle_pair_text(text, isimler, (a, b))
-            break
-    if text != state.get(text_key, ""):
-        state[text_key] = text
+    text = state.get(table["text"], "")
     if not draw:
-        _forget_boxes(f"w_{kind}::", shown_key)
+        _forget_boxes(f"w_{kind}_")
         return
     pairs = parse_forbidden_pairs(text, isimler)
-    for a, b in _ikililer:
-        state[_pair_key(a, b, kind)] = tuple(sorted((a, b))) in pairs
-    state[shown_key] = {pair for pair in pairs}
-
-    with st.container(key=f"{kind}-tablo"):
+    with st.container(key=f"cift-{kind}"):
         st.markdown(table["title"])
         if len(isimler) < 2:
-            st.caption("Ekipte en az iki kişi olunca burada işaretlenebilir.")
+            st.caption("Ekipte en az iki kişi olunca burada eklenebilir.")
         else:
-            # Satırlar ilk kişiden sondan bir öncekine, sütunlar ikinciden sona.
-            _sutun_kisiler = isimler[1:]
-            widths = [3] + [1] * len(_sutun_kisiler)
-            head = st.columns(widths, gap=None, vertical_alignment="bottom")
-            for j, b in enumerate(_sutun_kisiler):
-                head[j + 1].markdown(
-                    f"<div class='yasak-baslik' title='{escape_html(b)}'>{escape_html(b)}</div>",
-                    unsafe_allow_html=True,
-                )
-            for i, a in enumerate(isimler[:-1]):
-                cols = st.columns(widths, gap=None, vertical_alignment="center")
-                cols[0].markdown(
-                    f"<div class='yasak-isim' title='{escape_html(a)}'>{escape_html(a)}</div>",
-                    unsafe_allow_html=True,
-                )
-                for j, b in enumerate(_sutun_kisiler):
-                    if j < i:
-                        cols[j + 1].markdown("<div class='yasak-kendi'></div>", unsafe_allow_html=True)
-                    else:
-                        cols[j + 1].checkbox(table["box"].format(a, b), key=_pair_key(a, b, kind), label_visibility="collapsed")
-            st.caption(table["caption"])
-        _outside = [p for p in parse_forbidden_pairs(text, isimler)
-                    if unknown_names(p, isimler)]
-        if _outside and st.button("Ekipte olmayanların ikililerini sil", key=f"w_{kind}_temizle"):
-            state[text_key] = forbidden_pairs_to_text(
-                p for p in parse_forbidden_pairs(text, isimler) if p not in _outside
+            a = st.selectbox(table["kisi"].format(1), isimler, index=None, key=f"w_{kind}_a", placeholder="Kişi seçin")
+            b = st.selectbox(table["kisi"].format(2), isimler, index=None, key=f"w_{kind}_b", placeholder="Kişi seçin")
+            hazir = a is not None and b is not None and a != b
+            zaten = hazir and tuple(sorted((a, b))) in pairs
+            st.button(
+                "➕ Ekle", key=f"w_{kind}_ekle", width="stretch", on_click=_pair_toggle,
+                args=(kind, list(isimler), a, b, True), disabled=not hazir or zaten,
             )
+            if a is not None and a == b:
+                st.caption("İki ayrı kişi seçin.")
+            elif zaten:
+                st.caption("Bu ikili zaten listede.")
+        icerde = sorted(p for p in pairs if not unknown_names(p, isimler))
+        for a, b in icerde:
+            st.button(
+                f"✕ {md_kacis(a)} + {md_kacis(b)}", key=f"w_{kind}_sil::{a}::{b}", width="stretch",
+                on_click=_pair_toggle, args=(kind, list(isimler), a, b), help="Listeden kaldır",
+            )
+        if len(isimler) >= 2:
+            st.caption(table["caption"] if icerde else "Henüz ikili eklenmedi. " + table["caption"])
+        _outside = [p for p in pairs if unknown_names(p, isimler)]
+        if _outside and st.button("Ekipte olmayanların ikililerini sil", key=f"w_{kind}_temizle"):
+            state[table["text"]] = forbidden_pairs_to_text(p for p in pairs if p not in _outside)
             st.rerun()
 
 

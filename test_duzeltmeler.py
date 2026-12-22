@@ -183,7 +183,7 @@ def test_alt_siniri_altindaki_kisinin_nobeti_azalmaz_ama_artabilir():
     assert after["min_short"] < before["min_short"]
 
 
-def test_buyuk_ekipte_yasak_ikili_listesi_kullanilir():
+def test_buyuk_ekipte_de_ikili_secilip_eklenir():
     from streamlit.testing.v1 import AppTest
     fakes = dict(
         init_db=lambda: True, get_last_error=lambda: None, is_database_configured=lambda: False, SCHEMA_VERSION="test",
@@ -202,16 +202,16 @@ def test_buyuk_ekipte_yasak_ikili_listesi_kullanilir():
         at.session_state["settings_expanded"] = True  # Ayarlar açık
         at.run()
         assert [e.value for e in at.exception] == []
-        # 27 kişi: 700'den fazla onay kutusu yerine tek seçim listesi.
+        # 27 kişi: 700'den fazla onay kutusu yok; iki kişi seçilip Ekle denir.
         assert len(at.checkbox) < 30
-        pairs = at.multiselect(key="w_yasak_liste")
-        pairs.select("Kişi00 + Kişi01")
+        at.selectbox(key="w_yasak_a").select("Kişi00")
+        at.selectbox(key="w_yasak_b").select("Kişi01")
         at.run()
+        at.button(key="w_yasak_ekle").click().run()
         assert [e.value for e in at.exception] == []
         assert at.session_state["forbidden_pairs_text"] == "Kişi00-Kişi01"
-        # İşaretli ikili kaldırılabilir.
-        at.multiselect(key="w_yasak_liste").unselect("Kişi00 + Kişi01")
-        at.run()
+        # İşaretli ikili listeden kaldırılabilir.
+        at.button(key="w_yasak_sil::Kişi00::Kişi01").click().run()
         assert at.session_state["forbidden_pairs_text"] == ""
 
 
