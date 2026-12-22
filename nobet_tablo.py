@@ -274,7 +274,14 @@ def render_grid_tab(isimler, sutunlar, gun_detaylari, yil, ay, today_date, ui,
             "Düzenleme Modu:",
             ["🎨 Tercih Belirle", "✏️ Nöbet Ata/Kaldır"],
             horizontal=True,
-            key="mode_radio"
+            key="mode_radio",
+            help="**Tercih Belirle:** renk seçip günlere dokunun. "
+                 "Tercih: bu güne nöbet yazılsın. Kaçın: mümkünse yazılmasın. "
+                 "İzin: nöbet yazılmaz, o iş günü mesaiden düşer. "
+                 "Müsait Değil: nöbet yazılmaz, mesaiden düşmez.\n\n"
+                 "**Nöbet Ata/Kaldır:** hücreye dokununca nöbet eklenir ya da kalkar. "
+                 "Elle eklenen nöbetler (sarı çerçeve) yeni liste oluştururken korunur.\n\n"
+                 "İsmin altındaki rozet: toplam nöbet · HS (hafta sonu/tatil) nöbeti.",
         )
         st.session_state.edit_mode = "tercih" if "Tercih" in edit_mode else "atama"
 
@@ -290,13 +297,6 @@ def render_grid_tab(isimler, sutunlar, gun_detaylari, yil, ay, today_date, ui,
             if 'paint_color' not in st.session_state:
                 st.session_state.paint_color = 0
             _render_palette(color_info)
-            st.caption("Tercih: bu güne nöbet yazılsın. Kaçın: mümkünse yazılmasın. "
-                       "İzin: nöbet yazılmaz, o iş günü mesaiden düşer. "
-                       "Müsait Değil: nöbet yazılmaz, mesaiden düşmez.")
-        else:
-            st.caption("Hücreye dokununca nöbet eklenir ya da kalkar. Elle eklenen nöbetler "
-                       "(sarı çerçeve) yeni liste oluştururken korunur.")
-        st.caption("İsmin altındaki rozet: toplam nöbet · HS (hafta sonu/tatil) nöbeti.")
 
     # Onayı açıldığı ayla sınırla. Ay değişince eski onay kullanılamaz.
     pending = st.session_state.get("reset_pending") == (yil, ay)
@@ -593,6 +593,13 @@ def render_grid_tab(isimler, sutunlar, gun_detaylari, yil, ay, today_date, ui,
             f"<span style='color:{ui['legend_text']};font-size:12px;'>{_label}</span></span>"
         )
 
+    # Sarı çerçeve: elle eklenen (kilitli) nöbet; renkli nöbet kutularında da görünür.
+    _legend_locked = (
+        "<span style='display:inline-flex;align-items:center;gap:6px;margin:2px 12px 2px 0;'>"
+        f"<span class='preference-legend-swatch swatch-locked' style='background:{ui['assigned_bg']};"
+        f"color:{ui['assigned_text']} !important;'>✓</span>"
+        f"<span style='color:{ui['legend_text']};font-size:12px;'>Elle eklendi</span></span>"
+    )
     _legend_states = get_preference_grid_legend()
     _on = [x for x in _legend_states if not x.get("soft")]
     _off = [x for x in _legend_states if x.get("soft")]
@@ -601,6 +608,7 @@ def render_grid_tab(isimler, sutunlar, gun_detaylari, yil, ay, today_date, ui,
         "<div style='display:flex;flex-direction:column;gap:4px;margin-top:6px;'>"
         f"<div style='display:flex;flex-wrap:wrap;align-items:center;'><span {_row_label}>NÖBETLİ</span>"
         + "".join(_legend_item(x, x["description"].replace("Atandı + ", "")) for x in _on)
+        + _legend_locked
         + "</div>"
         f"<div style='display:flex;flex-wrap:wrap;align-items:center;'><span {_row_label}>NÖBETSİZ</span>"
         + "".join(_legend_item(x, x["description"]) for x in _off)

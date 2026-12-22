@@ -4051,9 +4051,13 @@ class TestTerimAciklamalari(unittest.TestCase):
             at.session_state["yil_val"], at.session_state["ay_val"] = 2026, 10
             at.run()
             self.assertEqual([e.value for e in at.exception], [])
-            captions = [c.value for c in at.caption]
-            self.assertTrue(any("HS (hafta sonu/tatil)" in c for c in captions))
-            self.assertTrue(any("Müsait Değil: nöbet yazılmaz, mesaiden düşmez" in c for c in captions))
+            # Açıklamalar ekranı kalabalıklaştırmasın diye "?" simgesinin (help) içinde.
+            yardim = at.radio(key="mode_radio").help
+            self.assertIn("HS (hafta sonu/tatil)", yardim)
+            self.assertIn("Müsait Değil: nöbet yazılmaz, mesaiden düşmez", yardim)
+            self.assertIn("sarı çerçeve", yardim)
+            # Sarı çerçevenin anlamı tablonun altındaki renk açıklamasında da yazar.
+            self.assertTrue(any("Elle eklendi" in m.value for m in at.markdown))
             self.assertIn("Her gün kaç kişi nöbet tutacak", Path(__file__).with_name("nobet_ui.py").read_text(encoding="utf-8"))
         import streamlit
         streamlit.cache_resource.clear()

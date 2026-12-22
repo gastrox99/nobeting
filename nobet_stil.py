@@ -193,8 +193,13 @@ GLOBAL_CSS = """
     }
 }
 
-/* Alttaki Dışa aktar · Paylaş · Tercihler · Yedekle: yazılar kırılmaz;
-   telefonda dördü tek satırda, eşit genişlik ve aynı yükseklikte. */
+/* Alttaki Dışa aktar · Paylaş · Tercihler · Yedekle: yazılar kırılmaz ve kesilmez.
+   Düğmeler en az 130 px; dar ekranda 2 × 2 alta kayar (ekran genişliğine bakmadan). */
+.st-key-bottom-actions [data-testid="stHorizontalBlock"] { flex-wrap: wrap !important; gap: 6px !important; }
+.st-key-bottom-actions :is([data-testid="column"],[data-testid="stColumn"]) {
+    flex: 1 1 130px !important; min-width: 130px !important; max-width: 200px !important; width: auto !important;
+}
+.st-key-bottom-actions :is([data-testid="column"],[data-testid="stColumn"]):last-child { display: none; }
 .st-key-bottom-actions :is(.stButton, [data-testid="stPopover"]) button p { white-space: nowrap; }
 .st-key-kayit-notu:has(.kayit-tercih) { min-height: 112px; }
 .st-key-talep-yer { min-height: 56px; }
@@ -202,16 +207,6 @@ GLOBAL_CSS = """
 /* Tarayıcı kaydı bileşenleri görünmez; yer ve boşluk kaplamasın. */
 .st-key-kayit-notu [data-testid="stElementContainer"]:has(iframe) { position: absolute; height: 0; overflow: hidden; }
 @media (max-width: 768px) {
-    .st-key-bottom-actions [data-testid="stHorizontalBlock"] {
-        flex-wrap: nowrap !important;
-        gap: 4px !important;
-    }
-    .st-key-bottom-actions :is([data-testid="column"],[data-testid="stColumn"]) {
-        flex: 1 1 0 !important;
-        min-width: 0 !important;
-        width: auto !important;
-    }
-    .st-key-bottom-actions :is([data-testid="column"],[data-testid="stColumn"]):last-child { display: none; }
     .st-key-bottom-actions :is(.stButton, [data-testid="stPopover"]) button {
         padding: 4px 2px !important;
         min-height: 40px;
@@ -665,6 +660,9 @@ def grid_css(ui, name_col_px, col_bg_css):
     color: #ffffff !important;
     font-weight: 800;
     line-height: 1;
+}}
+.st-key-preference-legend .preference-legend-swatch.swatch-locked {{
+    box-shadow: inset 0 0 0 2px #fbbf24;
 }}
 .st-key-preference-legend .preference-legend-swatch.swatch-assigned_neutral {{
     color: {ui['assigned_text']} !important;
