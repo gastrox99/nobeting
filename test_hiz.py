@@ -302,6 +302,24 @@ def uygulama():
     streamlit.cache_resource.clear()
 
 
+def _ikili_ekle(at, tur, a, b):
+    """İki kişiyi seçip Ekle der (tur: yasak / birlikte)."""
+    at.selectbox(key=f"w_{tur}_a").select(a)
+    at.selectbox(key=f"w_{tur}_b").select(b)
+    at.run()
+    at.button(key=f"w_{tur}_ekle").click().run()
+    assert [e.value for e in at.exception] == []
+
+
+def _ikili_var(at, tur, a, b):
+    return any(btn.key == f"w_{tur}_sil::{a}::{b}" for btn in at.button)
+
+
+def _ikili_sil(at, tur, a, b):
+    at.button(key=f"w_{tur}_sil::{a}::{b}").click().run()
+    assert [e.value for e in at.exception] == []
+
+
 def _acik(at):
     return any(box.key == "w_ekip_ad_0" for box in at.text_input)
 
@@ -318,11 +336,11 @@ def test_ayarlar_kapaliyken_ici_cizilmez_acilip_kapanir(uygulama):
     # Ekip varken kapalı başlar: ekip tablosu ve çapraz tablolar çizilmez.
     assert at.button(key="ayarlar_ac_kapa").label == "⚙️ Ayarlar"
     assert not _acik(at)
-    assert not any(str(box.key).startswith(("w_yasak::", "w_birlikte::")) for box in at.checkbox)
+    assert not any(str(box.key).startswith(("w_yasak_", "w_birlikte_")) for box in at.selectbox)
     assert not any(box.key == "ay_input_direct" for box in at.selectbox)
     _ac_kapa(at)
     assert _acik(at)
-    assert any(str(box.key).startswith("w_yasak::") for box in at.checkbox)
+    assert any(box.key == "w_yasak_a" for box in at.selectbox)
     # Açık kalır (başka bir tıklamada da).
     at.run()
     at.run()
@@ -346,7 +364,7 @@ def test_ayarlar_kapali_iken_degerler_korunur_ve_hesaplar_suruyor(uygulama):
     _ac_kapa(at)
     at.slider(key="kisi_slider_direct").set_value(3).run()
     at.text_input(key="w_role_names_text").input("AYB, GYB, NB").run()
-    at.checkbox(key="w_yasak::Ali::Can").check().run()
+    _ikili_ekle(at, "yasak", "Ali", "Can")
     # İkinci kişinin adı düzeltilir (kutudan gelen değer).
     at.text_input(key="w_ekip_ad_1").input("Ayşegül").run()
     at.button(key="ad_ayni_kisi").click().run()  # "Aynı kişi mi?" sorusu
@@ -370,7 +388,7 @@ def test_ayarlar_kapali_iken_degerler_korunur_ve_hesaplar_suruyor(uygulama):
     assert at.selectbox(key="ay_input_direct").value == 11
     assert at.slider(key="kisi_slider_direct").value == 3
     assert at.text_input(key="w_role_names_text").value == "AYB, GYB, NB"
-    assert at.checkbox(key="w_yasak::Ali::Can").value is True
+    assert _ikili_var(at, "yasak", "Ali", "Can")
     assert [at.text_input(key=f"w_ekip_ad_{i}").value for i in range(4)] == ["Ali", "Ayşegül", "Can", "Deniz"]
     at.run()
     assert at.session_state["isimler_text"] == "Ali, Ayşegül, Can, Deniz"
@@ -539,10 +557,10 @@ def test_ayarlar_kapanirken_yazilan_ekip_ve_kutular_kaybolmaz(kayitli_uygulama):
     at = app()
     at.run()
     _ac_kapa(at)
+    _ikili_ekle(at, "birlikte", "Ali", "Can")  # Ekle düğmesi hemen kaydeder
     rows = at.session_state["_ekip_rows"]
     at.text_input(key=f"w_ekip_ad_{rows - 1}").input("Ece")
     at.number_input(key="w_ekip_max_0").set_value(5)
-    at.checkbox(key="w_birlikte::Ali::Can").check()
     at.text_input(key="w_role_names_text").input("AYB, GYB")
     hk = next(t.key for t in at.text_input if str(t.key).startswith("w_holiday_text_"))
     at.text_input(key=hk).input("3,4")
@@ -557,7 +575,7 @@ def test_ayarlar_kapanirken_yazilan_ekip_ve_kutular_kaybolmaz(kayitli_uygulama):
     assert saved and saved[-1]["team"] == "Ali, Ayşe, Can, Deniz, Ece"
     _ac_kapa(at)
     assert [at.text_input(key=f"w_ekip_ad_{i}").value for i in range(5)] == ["Ali", "Ayşe", "Can", "Deniz", "Ece"]
-    assert at.checkbox(key="w_birlikte::Ali::Can").value is True
+    assert _ikili_var(at, "birlikte", "Ali", "Can")
 
 
 # --- Kapanma çalışmasında kutu anahtarlarına yazılmaz (yeni kişi/görev kutusu tıklama sanılmaz) ---
@@ -570,14 +588,14 @@ def test_yeni_kisi_yazilip_kapatilinca_sonra_isaretlenen_ikili_kalir(uygulama):
     at.text_input(key=f"w_ekip_ad_{rows - 1}").input("Ece")
     _ac_kapa(at)  # yaz + kapat aynı çalışmada
     _ac_kapa(at)
-    at.checkbox(key="w_yasak::Ali::Ece").check().run()
+    _ikili_ekle(at, "yasak", "Ali", "Ece")
     assert at.session_state["forbidden_pairs_text"] == "Ali-Ece"
     _ac_kapa(at)
     at.run()
     assert at.session_state["forbidden_pairs_text"] == "Ali-Ece"
     _ac_kapa(at)
     assert at.session_state["forbidden_pairs_text"] == "Ali-Ece"
-    assert at.checkbox(key="w_yasak::Ali::Ece").value is True
+    assert _ikili_var(at, "yasak", "Ali", "Ece")
     at.run()
     assert at.session_state["forbidden_pairs_text"] == "Ali-Ece"
 
@@ -587,7 +605,7 @@ def test_ad_degisikligiyle_tasinan_ikili_kaldirilinca_geri_gelmez(uygulama, ayni
     at = uygulama()
     at.run()
     _ac_kapa(at)
-    at.checkbox(key="w_yasak::Ali::Can").check().run()
+    _ikili_ekle(at, "yasak", "Ali", "Can")
     at.text_input(key="w_ekip_ad_0").input("Alp")
     if not ayni_calismada:
         at.run()
@@ -595,15 +613,15 @@ def test_ad_degisikligiyle_tasinan_ikili_kaldirilinca_geri_gelmez(uygulama, ayni
     at.button(key="ad_ayni_kisi").click().run()  # "Aynı kişi mi?" sorusu
     _ac_kapa(at)
     assert at.session_state["forbidden_pairs_text"] == "Alp-Can"
-    assert at.checkbox(key="w_yasak::Alp::Can").value is True
-    at.checkbox(key="w_yasak::Alp::Can").uncheck().run()
+    assert _ikili_var(at, "yasak", "Alp", "Can")
+    _ikili_sil(at, "yasak", "Alp", "Can")
     assert at.session_state["forbidden_pairs_text"] == ""
     _ac_kapa(at)
     at.run()
     _ac_kapa(at)
     at.run()
     assert at.session_state["forbidden_pairs_text"] == ""
-    assert at.checkbox(key="w_yasak::Alp::Can").value is False
+    assert not _ikili_var(at, "yasak", "Alp", "Can")
 
 
 def test_gorev_adlari_yazilip_kapatilinca_sabit_gorev_silinmez(uygulama):
@@ -628,7 +646,7 @@ def test_kapali_panelde_kutu_anahtari_saklanmaz(uygulama):
     at = uygulama()
     at.run()
     _ac_kapa(at)
-    at.checkbox(key="w_yasak::Ali::Can").check().run()
+    _ikili_ekle(at, "yasak", "Ali", "Can")
     at.text_input(key="w_role_names_text").input("AYB, GYB").run()
     at.multiselect(key="w_sabit_gorev::GYB").select("Can").run()
     _ac_kapa(at)
@@ -651,7 +669,7 @@ def test_kesilen_kapanma_tekrarlaninca_yasak_ikili_silinmez(uygulama):
     at = uygulama()
     at.run()
     _ac_kapa(at)
-    at.checkbox(key="w_yasak::Ali::Can").check().run()
+    _ikili_ekle(at, "yasak", "Ali", "Can")
     assert at.session_state["forbidden_pairs_text"] == "Ali-Can"
     at.session_state["settings_expanded"] = False
     at.session_state["_ayarlar_kapaniyor"] = True
@@ -660,6 +678,57 @@ def test_kesilen_kapanma_tekrarlaninca_yasak_ikili_silinmez(uygulama):
             del at.session_state[k]
     at.run()
     assert at.session_state["forbidden_pairs_text"] == "Ali-Can"
+
+
+def test_ikili_ekle_dugmesi_yalniz_iki_ayri_kisiyle_ve_bir_kez_calisir(uygulama):
+    at = uygulama()
+    at.run()
+    _ac_kapa(at)
+    assert at.button(key="w_yasak_ekle").disabled  # kimse seçilmedi
+    at.selectbox(key="w_yasak_a").select("Ali")
+    at.selectbox(key="w_yasak_b").select("Ali").run()
+    assert at.button(key="w_yasak_ekle").disabled  # aynı kişi
+    at.selectbox(key="w_yasak_b").select("Can").run()
+    assert not at.button(key="w_yasak_ekle").disabled
+    at.button(key="w_yasak_ekle").click().run()
+    assert at.session_state["forbidden_pairs_text"] == "Ali-Can"
+    # Eklenince seçimler boşalır; ters sırayla seçilen aynı ikili tekrar eklenemez.
+    assert at.selectbox(key="w_yasak_a").value is None and at.selectbox(key="w_yasak_b").value is None
+    at.selectbox(key="w_yasak_a").select("Can")
+    at.selectbox(key="w_yasak_b").select("Ali").run()
+    assert at.button(key="w_yasak_ekle").disabled
+    # Birlikte listesi ayrıdır; ikinci ikili sıralı yazılır.
+    _ikili_ekle(at, "birlikte", "Deniz", "Ayşe")
+    assert at.session_state["together_pairs_text"] == "Ayşe-Deniz"
+    assert at.session_state["forbidden_pairs_text"] == "Ali-Can"
+
+
+def test_ekipte_olmayan_kayitli_ikili_listede_kalir_ve_ekleme_onu_silmez(uygulama):
+    at = uygulama()
+    at.session_state["forbidden_pairs_text"] = "Ali-Can, Ali-Zeynep"
+    at.run()
+    _ac_kapa(at)
+    assert _ikili_var(at, "yasak", "Ali", "Can") and not _ikili_var(at, "yasak", "Ali", "Zeynep")
+    _ikili_ekle(at, "yasak", "Ayşe", "Deniz")
+    assert at.session_state["forbidden_pairs_text"] == "Ali-Can, Ali-Zeynep, Ayşe-Deniz"
+    _ikili_sil(at, "yasak", "Ali", "Can")
+    assert at.session_state["forbidden_pairs_text"] == "Ali-Zeynep, Ayşe-Deniz"
+
+
+def test_ikili_aya_ozel_kalir(uygulama):
+    at = uygulama()
+    at.run()
+    _ac_kapa(at)
+    _ikili_ekle(at, "yasak", "Ali", "Can")
+    at.button(key="month_next").click().run()
+    assert at.session_state["ay_val"] == 11
+    assert at.session_state["forbidden_pairs_text"] == "Ali-Can"  # yeni aya kopyalanır
+    _ikili_sil(at, "yasak", "Ali", "Can")
+    _ikili_ekle(at, "yasak", "Ayşe", "Deniz")
+    at.button(key="month_prev").click().run()
+    assert at.session_state["ay_val"] == 10
+    assert at.session_state["forbidden_pairs_text"] == "Ali-Can"
+    assert _ikili_var(at, "yasak", "Ali", "Can") and not _ikili_var(at, "yasak", "Ayşe", "Deniz")
 
 
 # --- Ad değişikliği mi, yeni kişi mi (S1) ------------------------------------------

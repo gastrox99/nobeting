@@ -193,13 +193,17 @@ def test_ayarlarda_birlikte_tablosu_isaretlenir():
         at.session_state["settings_expanded"] = True  # Ayarlar açık
         at.run()
         assert [e.value for e in at.exception] == []
-        at.checkbox(key="w_birlikte::Ali::Can").check()
+        at.selectbox(key="w_birlikte_a").select("Ali")
+        at.selectbox(key="w_birlikte_b").select("Can")
         at.run()
+        at.button(key="w_birlikte_ekle").click().run()
         assert [e.value for e in at.exception] == []
         assert at.session_state["together_pairs_text"] == "Ali-Can"
         assert at.session_state["forbidden_pairs_text"] == ""
         assert at.session_state["together_pairs"] == {("Ali", "Can")}
         # Aynı ikili yasak da işaretlenirse yasak geçerli olur.
-        at.checkbox(key="w_yasak::Ali::Can").check()
+        at.selectbox(key="w_yasak_a").select("Ali")
+        at.selectbox(key="w_yasak_b").select("Can")
         at.run()
+        at.button(key="w_yasak_ekle").click().run()
         assert at.session_state["together_pairs"] == set()

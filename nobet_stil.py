@@ -97,10 +97,8 @@ GLOBAL_CSS = """
     padding: 1rem;
     border-top: 1px solid rgba(128, 128, 128, 0.25);
 }
-/* Ayarlar: ekip tablosu ve birlikte çalışamayanlar çapraz tablosu.
-   Satırlar dar ekranda da yan yana kalır; çapraz tablo yana kayar. */
-:is([data-testid="stExpander"], .st-key-ayarlar-panel) .st-key-ekip-tablo [data-testid="stHorizontalBlock"],
-:is([data-testid="stExpander"], .st-key-ayarlar-panel) :is(.st-key-yasak-tablo, .st-key-birlikte-tablo) [data-testid="stHorizontalBlock"] {
+/* Ayarlar: ekip tablosu. Satırlar dar ekranda da yan yana kalır. */
+:is([data-testid="stExpander"], .st-key-ayarlar-panel) .st-key-ekip-tablo [data-testid="stHorizontalBlock"] {
     flex-wrap: nowrap !important;
     gap: 6px;
 }
@@ -118,49 +116,6 @@ GLOBAL_CSS = """
 :is([data-testid="stExpander"], .st-key-ayarlar-panel) .st-key-ekip-tablo [data-testid="stNumberInputStepDown"],
 :is([data-testid="stExpander"], .st-key-ayarlar-panel) .st-key-ekip-tablo [data-testid="stNumberInputStepUp"] { display: none; }
 :is([data-testid="stExpander"], .st-key-ayarlar-panel) .st-key-ekip-tablo [data-testid="stCaptionContainer"] { line-height: 1.2; }
-:is([data-testid="stExpander"], .st-key-ayarlar-panel) :is(.st-key-yasak-tablo, .st-key-birlikte-tablo) {
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-}
-:is([data-testid="stExpander"], .st-key-ayarlar-panel) :is(.st-key-yasak-tablo, .st-key-birlikte-tablo) [data-testid="stVerticalBlock"] { gap: 0; }
-:is([data-testid="stExpander"], .st-key-ayarlar-panel) :is(.st-key-yasak-tablo, .st-key-birlikte-tablo) [data-testid="stHorizontalBlock"] {
-    min-width: max-content;
-    gap: 0;
-}
-:is([data-testid="stExpander"], .st-key-ayarlar-panel) :is(.st-key-yasak-tablo, .st-key-birlikte-tablo) :is([data-testid="column"],[data-testid="stColumn"]) {
-    flex: 0 0 34px !important;
-    width: 34px !important;
-    min-width: 34px !important;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-}
-:is([data-testid="stExpander"], .st-key-ayarlar-panel) :is(.st-key-yasak-tablo, .st-key-birlikte-tablo) :is([data-testid="column"],[data-testid="stColumn"]):first-child {
-    flex: 0 0 110px !important;
-    width: 110px !important;
-    min-width: 110px !important;
-    justify-content: flex-start;
-}
-:is([data-testid="stExpander"], .st-key-ayarlar-panel) :is(.st-key-yasak-tablo, .st-key-birlikte-tablo) [data-testid="stCheckbox"] { margin: 0 auto; min-height: 0; }
-:is([data-testid="stExpander"], .st-key-ayarlar-panel) :is(.st-key-yasak-tablo, .st-key-birlikte-tablo) [data-testid="stCheckbox"] label { margin: 0; padding: 0; }
-.yasak-baslik {
-    writing-mode: vertical-rl;
-    transform: rotate(180deg);
-    white-space: nowrap;
-    max-height: 96px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    font-size: 12px;
-    margin: 0 auto;
-}
-.yasak-isim {
-    font-size: 13px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    max-width: 106px;
-}
-.yasak-kendi { opacity: 0.35; text-align: center; }
 
 /* Tablo üstü: boya renkleri bitişik, yazı genişliğinde düğmeler. */
 .st-key-paint-palette [data-testid="stHorizontalBlock"] {

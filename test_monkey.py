@@ -464,13 +464,20 @@ def run_round(page, rnd, seed, plan=None):
         names = [n for n in team[:4] if n]
         if len(names) < 2:
             return
-        # Birlikte Çalışamayan tablosu her ikiliyi bir kez (ekip sırasıyla) gösterir.
-        first, second = sorted(rnd.sample(names, 2), key=names.index)
+        # Birlikte Çalışamayan: iki kişi seçilip Ekle denir (aynı ikili tekrar eklenemez).
+        first, second = rnd.sample(names, 2)
         history.append(f"yasak={first!r}-{second!r}")
         ensure_settings(page, "textbox", "1. kişi")
-        box = page.get_by_role("checkbox", name=f"{first} ile {second}", exact=True)
-        if box.count():
-            page.locator("[data-testid='stCheckbox']").filter(has=box).first.locator("label").click()
+        for label, who in (("Yasak: kişi 1", first), ("Yasak: kişi 2", second)):
+            box = page.get_by_role("combobox", name=label, exact=True)
+            box.scroll_into_view_if_needed()
+            box.click()
+            page.get_by_role("option", name=who, exact=True).click()
+            wait_idle(page)
+        add = page.get_by_role("button", name="➕ Ekle").first
+        if add.is_enabled():
+            add.click()
+            wait_idle(page)
 
     def act_month():
         box = ensure_settings(page, "combobox", "📆 Ay")
