@@ -250,8 +250,7 @@ def render_role_balance(isimler, role_names):
     """Planlama sekmesinde yalnızca görev yerlerini yeniden dağıtır."""
     _yerler = [_yer for _yer, _ in st.session_state.get("rol_gruplari") or [(r, [r]) for r in role_names]]
     _single_role = len(_yerler) < 2
-    # Düğme görev adlarını kullanır (ör. "AYB / GYB sayılarını eşitle").
-    if not _single_role and st.button(f"🤖 {' / '.join(_yerler)} sayılarını eşitle", width="stretch",
+    if not _single_role and st.button("🤖 Görev yerlerine eşit dağıt", width="stretch",
                  disabled=bool(st.session_state.get("ay_kilitli")),
                  help="Nöbetçileri değiştirmeden yalnızca kimin hangi görev yerinde olduğunu "
                       "herkese eşit dağıtır."):
