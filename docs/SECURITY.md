@@ -35,12 +35,9 @@ doğrudan bildirilir.
    ekranını açar; veritabanı sızarsa 4 haneli özet kolay kırılır. Ücret gizliliği tam gizlilik değil, "meraklı gözü" önlemedir.
 4. **Talep sınırı doluluğu:** Bağlantıyı bilen biri 10 dakikada 40 talep yazarak diğer taleplerin
    kısa süre "çok talep" hatası almasına yol açabilir (veri kaybı yok).
-5. **Giriş izin listesi yok.** Kodda izinli e-posta listesi bulunmaz. Şu an korumayı Google
-   OAuth'un "Test" modu sağlar (yalnız test kullanıcıları girebilir; bu ayar depoda görünmez, kullanıcı bildirimine dayanır).
-   OAuth "Yayında" moduna alınırsa önce izin listesi eklenmelidir.
-6. **`email_verified` ayrıca denetlenmez.** Google hesaplarında e-posta doğrulanmış gelir.
-7. **Depo herkese açıktır** (kullanıcı kararı); kod gizli değildir, güvenlik sırlara ve verilere dayanır.
-8. **Eylemler etiketle (`@v7`) sabitli,** commit özetiyle değil. Küçük tedarik zinciri riski; zorunlu değil.
+5. **`email_verified` ayrıca denetlenmez.** Google hesaplarında e-posta doğrulanmış gelir.
+6. **Depo herkese açıktır** (kullanıcı kararı); kod gizli değildir, güvenlik sırlara ve verilere dayanır.
+7. **Eylemler etiketle (`@v7`) sabitli,** commit özetiyle değil. Küçük tedarik zinciri riski; zorunlu değil.
 
 ## Bu belge ne zaman güncellenir
 
