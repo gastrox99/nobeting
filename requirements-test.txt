@@ -2,3 +2,4 @@
 pytest==9.2.0
 playwright==1.65.2
 pyflakes==4.1.0
+pdfplumber==0.11.11
