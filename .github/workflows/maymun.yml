@@ -1,9 +1,13 @@
 name: Maymun testi
 
-# Elle başlatılır: GitHub'da Actions → "Maymun testi" → "Run workflow".
+# Her pazar sabahı kendiliğinden çalışır; elle de başlatılabilir:
+# GitHub'da Actions → "Maymun testi" → "Run workflow".
 # Uygulamaya gerçek tarayıcı ve gerçek veritabanıyla rastgele işlemler
 # yaptırır; bulgular çalıştırma sayfasında uyarı olarak görünür.
+# Bulgu çıkarsa çalıştırma kırmızı biter (GitHub bunu e-postayla bildirir).
 on:
+  schedule:
+    - cron: "0 3 * * 0"  # Pazar 03:00 UTC = 06:00 Türkiye saati
   workflow_dispatch:
     inputs:
       turlar:
@@ -36,9 +40,10 @@ jobs:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
       RUN_MONKEY: "1"
       GIRISSIZ_KULLANIM: "1"
-      MONKEY_ROUNDS: ${{ inputs.turlar }}
-      MONKEY_STEPS: ${{ inputs.adim }}
-      MONKEY_SHRINK_MINUTES: ${{ inputs.kucultme }}
+      # Zamanlanmış çalışmada girdiler boş gelir; varsayılanlar burada.
+      MONKEY_ROUNDS: ${{ inputs.turlar || '3' }}
+      MONKEY_STEPS: ${{ inputs.adim || '120' }}
+      MONKEY_SHRINK_MINUTES: ${{ inputs.kucultme || '30' }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -48,11 +53,12 @@ jobs:
       - run: pip install -r requirements.txt -r requirements-test.txt
       - run: python -m playwright install --with-deps chromium
       # Test, işin 90 dakikalık sınırından önce durdurulur; böylece aşağıdaki
-      # özet adımı yine çalışır ve o ana kadarki bulgular kaybolmaz.
+      # özet adımı yine çalışır ve o ana kadarki bulgular kaybolmaz. Test
+      # çökerse bu adım kırmızı biter (shell: bash → pipefail açık).
       - name: Maymun testi
         timeout-minutes: 80
         shell: bash
-        run: python -m pytest test_monkey.py -s -p no:cacheprovider --tb=short 2>&1 | tee monkey.log || true
+        run: python -m pytest test_monkey.py -s -p no:cacheprovider --tb=short 2>&1 | tee monkey.log
       - name: Bulgular
         if: always()
         shell: bash
@@ -60,6 +66,7 @@ jobs:
           tail -5 monkey.log || true
           python - <<'PY'
           import os
+          import sys
           path = "monkey_findings.txt"
           text = open(path, encoding="utf-8").read() if os.path.exists(path) else open("monkey.log", encoding="utf-8").read()[-12000:]
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
@@ -67,4 +74,10 @@ jobs:
           for i in range(0, min(len(text), 36000), 3500):
               chunk = text[i:i + 3500]
               print("::warning title=maymun::" + chunk.replace("%", "%25").replace("\r", "").replace("\n", "%0A"))
+          # Gerçek bulgu "[" ile başlar; "--- tur ..." satırları yalnız bilgidir.
+          # Bulgu varsa çalıştırma kırmızı bitsin (uyarılar tek başına yeşil bırakır).
+          findings = [e for e in text.split("\n\n") if e.lstrip().startswith("[")]
+          if findings:
+              print(f"::error title=maymun::{len(findings)} bulgu var; ayrıntı çalıştırma özetinde")
+              sys.exit(1)
           PY
