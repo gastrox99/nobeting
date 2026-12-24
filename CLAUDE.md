@@ -88,6 +88,13 @@ gözlemlerinden uyarlanmıştır (kaynak: github.com/multica-ai/andrej-karpathy-
    toplam test sayısı ve canlı sitede bir kez denenecek adımlar. Algoritma veya
    veri kaydetmeyi etkileyen büyük değişikliklerden sonra elle başlatılan
    "Maymun testi" iş akışını (yaklaşık 30 dk) öner.
+6. **Riske göre inceleme:** Algoritma dosyaları, `db.py`, ücret, PIN/paylaşım/takvim aboneliği
+   değişikliklerinde birleştirmeden önce `/code-review medium` ile ikinci bir inceleme yapılır;
+   bulgular giderilmeden birleştirilmez. Yalnız metin ya da görünüm değişikliğinde testler yeter.
+   Bilinen güvenlik kabulleri `docs/SECURITY.md`'dedir; incelemede yeniden "açık" sayılmaz.
+7. **Paketleme:** Aynı ekranın küçük görünüm istekleri tek PR'da toplanır: iş yazıldıkça başlar,
+   aynı ekrana gelen yeni istek henüz birleşmemiş açık PR'a eklenir. Hata, veri ve algoritma
+   işleri her zaman ayrı PR'dır.
 
 ## Denge
 
