@@ -120,21 +120,31 @@ def _calendar(token):
         if year is None:
             continue
         days = {int(col.split()[0]) for name, col, on in cells or [] if on and mine(name)}
-        units = {}
+        units, partners = {}, {}
         for row in json.loads(raw_rows or "[]") or []:
             day, _ = _row_day_and_weekday(row)
             groups = infer_place_groups(r for r in row if r != "Tarih")
             for role, name in row.items():
                 if role != "Tarih" and name and mine(name):
                     units.setdefault(day, {})[place_of_role(role, groups)] = None
+            if day in units:
+                partners.setdefault(day, []).extend(
+                    f"{resolve_alias(name, settings.get('name_aliases'), team)} ({place_of_role(role, groups)})"
+                    for role, name in row.items() if role != "Tarih" and name and name != "-" and not mine(name))
         for day in sorted(days):
             start = date(year, month, day)
             end = start + timedelta(days=1)
-            title = shift_title(", ".join(units.get(day, {})))
+            unit = ", ".join(units.get(day, {}))
+            note = [f"Görev yeri: {unit}"] if unit else []
+            if partners.get(day):
+                note.append("Birlikte: " + ", ".join(partners[day]))
             lines.extend(["BEGIN:VEVENT", f"UID:{_hash(token)[:20]}-{start:%Y%m%d}@nobeting",
                           "DTSTAMP:" + stamp, "LAST-MODIFIED:" + stamp,
                           f"DTSTART;VALUE=DATE:{start:%Y%m%d}", f"DTEND;VALUE=DATE:{end:%Y%m%d}",
-                          "SUMMARY:" + _ics_escape(title), "END:VEVENT"])
+                          "SUMMARY:" + _ics_escape(shift_title(unit))])
+            if note:
+                lines.append("DESCRIPTION:" + _ics_escape("\n".join(note)))
+            lines.append("END:VEVENT")
     lines.append("END:VCALENDAR")
     return "\r\n".join(_ics_fold(line) for line in lines) + "\r\n"
 

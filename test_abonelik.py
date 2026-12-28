@@ -42,7 +42,8 @@ def test_calendar(monkeypatch):
         assert db.set_month_published(owner,y,m,True)
         old = client.get(url)
         assert old.headers["content-type"].startswith("text/calendar")
-        assert "Ece" not in old.text and "Ali" not in old.text and "SUMMARY:Nöbet (AYB)" in old.text
+        assert "Ali" not in old.text and "SUMMARY:Nöbet (AYB)" in old.text
+        assert "DESCRIPTION:Görev yeri: AYB\\nBirlikte: Ece (GYB)" in old.text
         assert old.text.count("BEGIN:VEVENT") == 1
         save(2)
         assert old.text == client.get(url).text
@@ -102,7 +103,8 @@ def test_abonelikte_gorev_yeri_ve_bos_gun(monkeypatch):
     data = feed._calendar("test")
     assert [s for s in data.splitlines() if s.startswith("SUMMARY:")] == [
         "SUMMARY:Nöbet (AYB)", "SUMMARY:Nöbet (Çocuk Acil)", "SUMMARY:Nöbet"]
-    assert "Ece" not in data
+    assert [s for s in data.splitlines() if s.startswith("DESCRIPTION:")] == [
+        "DESCRIPTION:Görev yeri: AYB\\nBirlikte: Ece (AYB)", "DESCRIPTION:Görev yeri: Çocuk Acil"]
 
 
 def test_cloud_subscription_when_module_flag_is_stale(monkeypatch):

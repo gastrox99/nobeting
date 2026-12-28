@@ -437,7 +437,7 @@ def test_takvim_aboneligi_ve_iptal(shared):
             response = anonymous.get(feed)
             assert response.status == 200
             assert response.text().count("BEGIN:VEVENT") == 12
-            assert "Ücret Veli" not in response.text()
+            assert "Birlikte: Ücret Veli" in response.text().replace("\r\n ", "")
             _enter_pin(page, "2468")
             page.get_by_text("Aboneliklerimi yönet", exact=True).click()
             page.get_by_role("button", name="Abonelik bağlantısını iptal et").click()
