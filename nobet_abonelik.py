@@ -128,8 +128,9 @@ def _calendar(token):
                 if role != "Tarih" and name and mine(name):
                     units.setdefault(day, {})[place_of_role(role, groups)] = None
             if day in units:
-                partners[day] = [f"{name} ({place_of_role(role, groups)})" for role, name in row.items()
-                                 if role != "Tarih" and name and name != "-" and not mine(name)]
+                partners.setdefault(day, []).extend(
+                    f"{resolve_alias(name, settings.get('name_aliases'), team)} ({place_of_role(role, groups)})"
+                    for role, name in row.items() if role != "Tarih" and name and name != "-" and not mine(name))
         for day in sorted(days):
             start = date(year, month, day)
             end = start + timedelta(days=1)
