@@ -29,7 +29,7 @@ doğrudan bildirilir.
    Bağlantı yenilenince eskisi ölür.
 2. **Aynı bağlantıyla herkes, kişi seçerek o kişinin takvim abonelik adresini açabilir.** Nöbet listesi
    zaten bağlantıyı bilen herkese açıktır; abonelik ek veri vermez. Açılan adres yalnız o kişinin
-   nöbet günlerini ve görev yerlerini gösterir.
+   nöbet günlerini, görev yerlerini ve o günlerde birlikte nöbet tutanları gösterir (28 Aralık kararı).
 3. **4 haneli PIN deneme yanılmayla bulunabilir, yalnız yavaşlatılır.** Kilitler uzar, ama sayaç
    uygulama yeniden başlayınca sıfırlanır (9 Aralık kararı: değiştirilmeyecek). PIN yalnız ücret
    ekranını açar; veritabanı sızarsa 4 haneli özet kolay kırılır. Ücret gizliliği tam gizlilik değil, "meraklı gözü" önlemedir.
