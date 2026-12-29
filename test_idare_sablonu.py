@@ -56,6 +56,15 @@ def test_tam_ad_personel_listesinden_gelir():
     assert sonuc["Bilinmeyen"] == "Bilinmeyen"
 
 
+def test_tam_ad_elle_yazilan_kisa_adla_bulunur():
+    kisiler = [("Taha Orcan", "Sporcu", "Pratisyen", "ORCAN"), ("Ayşe", "Kaya", "Uzman", "AYŞE"),
+               ("Ali", "Veli", "Uzman", "Kısa"), ("Can", "Veli", "Uzman", "Kısa")]
+    sonuc = tam_adlar(kisiler, ["ORCAN", "orcan", "Ayşe", "Kısa"])
+    assert sonuc["ORCAN"] == sonuc["orcan"] == "Taha Orcan Sporcu"
+    assert sonuc["Ayşe"] == "Ayşe Kaya"
+    assert sonuc["Kısa"] == "Kısa"  # iki kişide aynı kısa ad: karışmasın
+
+
 _IDARE_INDIRMELERI = []
 
 

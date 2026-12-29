@@ -395,7 +395,10 @@ def tam_adlar(kisiler, adlar):
     _tam = {_k["sira"]: f"{kisiler[_k['sira']][0]} {kisiler[_k['sira']][1]}" for _k in _kayitlar}
     _sonuc = {}
     for _ad in adlar:
-        _k = _eslesen_kisi(_kayitlar, _ad)
+        # Personel listesine elle yazılmış kısa ad önce bakılır; tek kişiye uyuyorsa o kişidir.
+        _elle = [_k for _k in _kayitlar if len(kisiler[_k["sira"]]) > 3 and kisiler[_k["sira"]][3].strip()
+                 and _ascii_buyuk(kisiler[_k["sira"]][3]) == _ascii_buyuk(_ad)]
+        _k = _elle[0] if len(_elle) == 1 else (None if _elle else _eslesen_kisi(_kayitlar, _ad))
         _sonuc[_ad] = _tam[_k["sira"]] if _k else _ad
     return _sonuc
 
@@ -506,9 +509,10 @@ def ortak_liste_html(liste_rows, liste_roles, uzman_adlari, gun_detaylari):
 
 def _render_personel_listesi():
     """Uzman ve pratisyenlerin ad-soyad listesi; kısa adlar buradan bulunur, ayarlarla birlikte kaydedilir."""
-    with st.expander("📇 Personel listesi (kısa adlar için)"):
-        st.caption("Ad, soyad ve grup (Uzman / Pratisyen). Ortak listedeki kısa adlar buradan bulunur; "
-                   "Kısa ad boşsa adın ilk sözcüğü kullanılır. Satır ekleyip silerek düzenleyin.")
+    with st.expander("📇 Personel listesi (tam adlar ve kısa adlar için)"):
+        st.caption("Ad, soyad ve grup (Uzman / Pratisyen). İdare şablonundaki tam adlar ve ortak listedeki "
+                   "kısa adlar buradan bulunur; Kısa ad boşsa adın ilk sözcüğü kullanılır. "
+                   "Satır ekleyip silerek düzenleyin.")
         _kayit = st.session_state.get("personel_text", "")
         _tablo = pd.DataFrame(personel_oku(_kayit), columns=["Ad", "Soyad", "Grup", "Kısa ad"])
         _yeni = st.data_editor(
@@ -592,7 +596,6 @@ def render_uzman_birlestirme(liste_rows, liste_roles, yil, ay, gun_detaylari, ow
 
     Yüklenen liste aya kaydedilir; ay yeniden açılınca dosya yüklemeden hazır gelir.
     """
-    _render_personel_listesi()
     _kayitli = _kayitli_uzman_listesi(owner, yil, ay) if db_ready else None
     with st.expander("👥 Uzman listesi ile ortak liste yap" + (" ✓" if _kayitli else ""), expanded=True):
         if _kayitli:
@@ -745,6 +748,7 @@ def render_toolbar(df_liste, df_stats_load, df_stats_finance, liste_rows, liste_
             if len(liste_roles) > 2:
                 st.caption("⚠️ İdare şablonunda yalnız ilk iki görev sütunu var; 3. ve sonraki "
                            "kişiler şablona yazılmaz.")
+            _render_personel_listesi()
             if st.toggle("Uzman listesiyle birleştir (ortak liste)", key="uzman_birlestir",
                          help="Personel listesini, bu ayın kayıtlı uzmanlarını ve ortak liste aktarımını açar."):
                 render_uzman_birlestirme(liste_rows, liste_roles, yil, ay, gun_detaylari,
