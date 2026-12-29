@@ -24,6 +24,7 @@ BASLIK_UCRET = "💰 Ücret: ünvan, saat ücreti, riskli birim"
 BASLIK_YERLER = "🏷️ Görev yerleri: adları ve kişi sayıları"
 BASLIK_SABIT = "📌 Sabit görev yeri: kişiyi hep aynı göreve yaz"
 BASLIK_TARIHLI = "📅 Tarihli görev yeri kısıtı: belirli günlerde kişiyi yalnız seçili yerlere ver"
+BASLIK_PERSONEL = "📇 Personel listesi: tam adlar ve kısa adlar (idare şablonu, ortak liste)"
 BASLIK_HATALAR = "🩺 Son hatalar: sorun olunca yazılımcıya gösterilecek kayıtlar"
 
 
@@ -146,3 +147,25 @@ def render_kisi_kurallari(isimler, role_names, yil, ay, ayarlar_acik, ayarlar_ka
             render_place_rules(isimler, state.rol_gruplari, yil, ay)
     elif ozet is not None:
         ozet.caption(tarihli_ozeti(state.get("place_rules") or []))
+
+
+# --- Personel listesi -------------------------------------------------------------------------
+
+def personel_ozeti(metin):
+    from nobet_disa_aktar import personel_oku
+    kisiler = personel_oku(metin)
+    if not kisiler:
+        return "Henüz kişi eklenmedi."
+    ilk = ", ".join(md_kacis(_k[3] or f"{_k[0]} {_k[1]}") for _k in kisiler[:3])
+    return f"{len(kisiler)} kişi · " + ilk + (f" ve {len(kisiler) - 3} kişi daha" if len(kisiler) > 3 else "")
+
+
+def render_personel(ayarlar_acik):
+    """Personel listesi: idare şablonundaki tam adlar ve ortak listedeki kısa adlar buradan gelir."""
+    acik, ozet, icerik = bolum("personel", BASLIK_PERSONEL, ayarlar_acik)
+    if acik:
+        from nobet_disa_aktar import render_personel_listesi
+        with icerik:
+            render_personel_listesi()
+    elif ozet is not None:
+        ozet.caption(personel_ozeti(st.session_state.get("personel_text", "")))

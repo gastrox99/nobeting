@@ -507,33 +507,32 @@ def ortak_liste_html(liste_rows, liste_roles, uzman_adlari, gun_detaylari):
     )
 
 
-def _render_personel_listesi():
-    """Uzman ve pratisyenlerin ad-soyad listesi; kısa adlar buradan bulunur, ayarlarla birlikte kaydedilir."""
-    with st.expander("📇 Personel listesi (tam adlar ve kısa adlar için)"):
-        st.caption("Ad, soyad ve grup (Uzman / Pratisyen). İdare şablonundaki tam adlar ve ortak listedeki "
-                   "kısa adlar buradan bulunur; Kısa ad boşsa adın ilk sözcüğü kullanılır. "
-                   "Satır ekleyip silerek düzenleyin.")
-        _kayit = st.session_state.get("personel_text", "")
-        _tablo = pd.DataFrame(personel_oku(_kayit), columns=["Ad", "Soyad", "Grup", "Kısa ad"])
-        _yeni = st.data_editor(
-            _tablo, num_rows="dynamic", hide_index=True, width="stretch", key="personel_tablosu",
-            column_config={"Grup": st.column_config.SelectboxColumn("Grup", options=["Uzman", "Pratisyen"])},
-        )
-        with st.form("personel_toplu_ekle", clear_on_submit=True):
-            _toplu = st.text_area("Toplu ekle (her satıra bir ad soyad)", height=110)
-            _grup = st.selectbox("Grup", ["Uzman", "Pratisyen"])
-            if st.form_submit_button("Ekle"):
-                _var = {_ascii_buyuk(f"{_a} {_s}") for _a, _s, *_ in personel_oku(_kayit)}
-                _eklenen = [(" ".join(_p[:-1]), _p[-1], _grup, "") for _p in (_l.split() for _l in _toplu.splitlines())
-                            if len(_p) > 1 and _ascii_buyuk(" ".join(_p)) not in _var]
-                if _eklenen:
-                    st.session_state.personel_text = personel_yaz(personel_oku(_kayit) + _eklenen)
-                    st.rerun()
-        _yeni_metin = personel_yaz(_yeni.itertuples(index=False, name=None))
-        if _yeni_metin != _kayit:
-            # Ayarlar bir sonraki çalışmada kaydedilir; hemen yeniden çalıştırıp kaydı beklet.
-            st.session_state.personel_text = _yeni_metin
-            st.rerun()
+def render_personel_listesi():
+    """Uzman ve pratisyenlerin ad-soyad listesi (Ayarlar'da kendi başlığı altında); ayarlarla birlikte kaydedilir."""
+    st.caption("Ad, soyad ve grup (Uzman / Pratisyen). İdare şablonundaki tam adlar ve ortak listedeki "
+               "kısa adlar buradan bulunur; Kısa ad boşsa adın ilk sözcüğü kullanılır. "
+               "Satır ekleyip silerek düzenleyin.")
+    _kayit = st.session_state.get("personel_text", "")
+    _tablo = pd.DataFrame(personel_oku(_kayit), columns=["Ad", "Soyad", "Grup", "Kısa ad"])
+    _yeni = st.data_editor(
+        _tablo, num_rows="dynamic", hide_index=True, width="stretch", key="personel_tablosu",
+        column_config={"Grup": st.column_config.SelectboxColumn("Grup", options=["Uzman", "Pratisyen"])},
+    )
+    with st.form("personel_toplu_ekle", clear_on_submit=True):
+        _toplu = st.text_area("Toplu ekle (her satıra bir ad soyad)", height=110)
+        _grup = st.selectbox("Grup", ["Uzman", "Pratisyen"])
+        if st.form_submit_button("Ekle"):
+            _var = {_ascii_buyuk(f"{_a} {_s}") for _a, _s, *_ in personel_oku(_kayit)}
+            _eklenen = [(" ".join(_p[:-1]), _p[-1], _grup, "") for _p in (_l.split() for _l in _toplu.splitlines())
+                        if len(_p) > 1 and _ascii_buyuk(" ".join(_p)) not in _var]
+            if _eklenen:
+                st.session_state.personel_text = personel_yaz(personel_oku(_kayit) + _eklenen)
+                st.rerun()
+    _yeni_metin = personel_yaz(_yeni.itertuples(index=False, name=None))
+    if _yeni_metin != _kayit:
+        # Ayarlar bir sonraki çalışmada kaydedilir; hemen yeniden çalıştırıp kaydı beklet.
+        st.session_state.personel_text = _yeni_metin
+        st.rerun()
 
 
 def _kayitli_uzman_listesi(owner, yil, ay):
@@ -748,7 +747,7 @@ def render_toolbar(df_liste, df_stats_load, df_stats_finance, liste_rows, liste_
             if len(liste_roles) > 2:
                 st.caption("⚠️ İdare şablonunda yalnız ilk iki görev sütunu var; 3. ve sonraki "
                            "kişiler şablona yazılmaz.")
-            _render_personel_listesi()
+            st.caption("Tam adlar Ayarlar > Personel listesi'nden gelir.")
             if st.toggle("Uzman listesiyle birleştir (ortak liste)", key="uzman_birlestir",
                          help="Personel listesini, bu ayın kayıtlı uzmanlarını ve ortak liste aktarımını açar."):
                 render_uzman_birlestirme(liste_rows, liste_roles, yil, ay, gun_detaylari,

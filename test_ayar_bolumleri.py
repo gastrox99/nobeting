@@ -173,3 +173,18 @@ def test_son_hatalar_kapaliyken_veritabanindan_okunmaz(uygulama):
         assert okumalar and "Kayıtlı hata yok." in _yazilar(at)
     # İç içe anahtar kalmadı: başlığın içinde ayrıca "göster" anahtarı yok.
     assert not [t for t in at.toggle if t.key == "son_hatalar_ac"]
+
+
+def test_personel_listesi_ayarlarda_kendi_basligi_altinda(uygulama):
+    at = uygulama(personel_text="Taha Orcan;Sporcu;Pratisyen;ORCAN")
+    dugme = _dugme(at, "personel")
+    assert dugme is not None and "Personel listesi" in dugme.label and "tam ad" in dugme.label
+    assert "ORCAN" in _yazilar(at)  # kapalı başlığın özeti
+    assert not [e for e in at.expander if "Personel listesi" in e.label]
+    assert not [f for f in at.get("form") if "personel_toplu_ekle" in str(f.key)]  # kapalıyken çizilmez
+    dugme.click().run()
+    assert [e.value for e in at.exception] == []
+    assert [f for f in at.get("form") if "personel_toplu_ekle" in str(f.key)]
+    assert at.session_state["personel_text"] == "Taha Orcan;Sporcu;Pratisyen;ORCAN"
+    _dugme(at, "personel").click().run()  # kapat: kayıt kalır
+    assert at.session_state["personel_text"] == "Taha Orcan;Sporcu;Pratisyen;ORCAN"
