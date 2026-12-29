@@ -395,7 +395,10 @@ def tam_adlar(kisiler, adlar):
     _tam = {_k["sira"]: f"{kisiler[_k['sira']][0]} {kisiler[_k['sira']][1]}" for _k in _kayitlar}
     _sonuc = {}
     for _ad in adlar:
-        _k = _eslesen_kisi(_kayitlar, _ad)
+        # Personel listesine elle yazılmış kısa ad önce bakılır; tek kişiye uyuyorsa o kişidir.
+        _elle = [_k for _k in _kayitlar if len(kisiler[_k["sira"]]) > 3 and kisiler[_k["sira"]][3].strip()
+                 and _ascii_buyuk(kisiler[_k["sira"]][3]) == _ascii_buyuk(_ad)]
+        _k = _elle[0] if len(_elle) == 1 else (None if _elle else _eslesen_kisi(_kayitlar, _ad))
         _sonuc[_ad] = _tam[_k["sira"]] if _k else _ad
     return _sonuc
 
