@@ -27,11 +27,11 @@ def test_uzman_paneli_istege_bagli():
         at.run()
         assert not at.exception and not reads
         assert any(e.label == "Gelişmiş eşleşme analizi" for e in at.expander)
-        # Personel listesi idare şablonundaki tam adları da belirler: ortak liste anahtarı kapalıyken de görünür.
-        assert len([e for e in at.expander if e.label.startswith("📇 Personel listesi")]) == 1
+        # Personel listesi Ayarlar'da kendi başlığı altında (test_ayar_bolumleri); dışa aktarmada yok.
+        assert not [e for e in at.expander if e.label.startswith("📇 Personel listesi")]
         at.toggle(key="uzman_birlestir").set_value(True).run()
         assert not at.exception and len(reads) == 1
-        assert len([e for e in at.expander if e.label.startswith("📇 Personel listesi")]) == 1
+        assert not [e for e in at.expander if e.label.startswith("📇 Personel listesi")]
         assert any(e.label.startswith("👥 Uzman listesi") for e in at.expander)
         at.toggle(key="uzman_birlestir").set_value(False).run()
         assert not at.exception and not any(e.label.startswith("👥 Uzman listesi") for e in at.expander)
