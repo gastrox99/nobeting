@@ -1414,22 +1414,15 @@ def resolve_alias(name, aliases, team):
 def with_active_people(settings, teams):
     """Ayarların kopyası; ``team`` verilen ayların (bu ay ve sonrası) ekiplerinin birleşimidir.
 
+    ``teams``: [(ekip, own_names), ...]; eski adlar güncel ada çevrilir.
+
     Ekip aya özeldir ve ayarlardaki ``team`` en son bakılan ayınkidir. Paylaşım sayfası ve
     takvim aboneliği ona baksaydı kişiler, liste sahibinin baktığı aya göre kaybolur, geçmiş
     aya bakınca ayrılmış kişi geri gelirdi. Bu ay ve sonrası hiç kayıtlı değilse ``team`` kalır.
     """
-    teams = [[str(name) for name in team] for team in teams if team]
-    if not teams:
-        return settings
     aliases = settings.get("name_aliases")
-    names = list(dict.fromkeys(name for team in teams for name in team))
-    people = []
-    for name in names:
-        current = resolve_alias(name, aliases, [n for n in names if n != name])
-        # Eski ad, güncel adıyla başka ayda duruyorsa aynı kişidir; aynı ayda ikisi de varsa ayrı kişilerdir.
-        if current == name or any(name in team and current in team for team in teams):
-            people.append(name)
-    return {**settings, "team": ", ".join(people)}
+    people = dict.fromkeys(name for team, own in teams for name in month_team_now(team, aliases, own))
+    return {**settings, "team": ", ".join(people)} if people else settings
 
 
 def own_alias_names(team, aliases):
@@ -1440,14 +1433,19 @@ def own_alias_names(team, aliases):
     return {name: aliases[name] for name in team if name in (aliases or {})}
 
 
-def month_team_now(team, aliases, own_names=None):
-    """Kayıttaki ekip, güncel adlarla. Sonuç o an ekranda duran ayın ekibine bağlı değildir."""
-    team, aliases = [str(name) for name in team], aliases or {}
+def month_aliases(aliases, own_names):
+    """Bir ayın kaydında geçerli ad değişiklikleri: eski adı o ayda başka biri taşıyorsa çevrilmez."""
+    aliases = aliases or {}
     own = own_names if isinstance(own_names, dict) else {}
-    current = {
+    return {
         old: new for old, new in aliases.items()
         if old not in own or aliases.get(own[old], own[old]) != new
     }
+
+
+def month_team_now(team, aliases, own_names=None):
+    """Kayıttaki ekip, güncel adlarla. Sonuç o an ekranda duran ayın ekibine bağlı değildir."""
+    team, current = [str(name) for name in team], month_aliases(aliases, own_names)
     mapping = _alias_map(team, current, set(current.values()))
     return [mapping.get(name, name) for name in team]
 
@@ -2750,6 +2748,8 @@ def rename_in_pairs_text(text, old_team, renames):
     if not text or not renames:
         return text
     pairs = parse_forbidden_pairs(text, old_team)
+    if not any(name in renames for pair in pairs for name in pair):
+        return text
     return forbidden_pairs_to_text(
         tuple(renames.get(name, name) for name in pair) for pair in pairs
     )

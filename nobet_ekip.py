@@ -133,17 +133,23 @@ def ayin_ekibini_yukle(ss, period, load_fn):
         okuma["hata"] = error
         return okuma
     kayit = okuma["kayit"] or (None,) * 5
-    ekip, ayarlar = kayit[0], kayit[3]
+    ekip, own = kayit[0], (kayit[3] or {}).get("own_names")
     if not ekip:
-        kaynak, ekip, ayarlar = okuma.get("previous") or ((), None, None)
+        kaynak, ekip, own = okuma.get("previous") or ((), None, None)
         if yuklu and tuple(kaynak) <= yuklu < period:
             # Çıkılan ay daha yakın; son hâli henüz kaydedilmemiş olabilir, ekrandaki alınır.
-            kaynak, ekip, ayarlar = yuklu, None, None
+            kaynak, ekip = yuklu, None
             ekibi_yaz(ss, list(ss["schedule_bool"].index), period)
         okuma["kaynak"] = period_key(*kaynak) if kaynak else None
     if ekip:
-        own = ayarlar.get("own_names") if isinstance(ayarlar, dict) else None
-        ekibi_yaz(ss, month_team_now(ekip, ss.get("name_aliases"), own), period)
+        yeni = month_team_now(ekip, ss.get("name_aliases"), own)
+        adlar = {str(eski): ad for eski, ad in zip(ekip, yeni) if str(eski) != ad}
+        for by_key in ("forbidden_by_period", "together_by_period") if adlar else ():
+            # Tireli adlı ikili ancak o ayın ekibi bilinince doğru ayrılır; ad değişikliği burada tamamlanır.
+            kayitlar, anahtar = ss.get(by_key) or {}, okuma.get("kaynak") or period_key(*period)
+            if anahtar in kayitlar:
+                kayitlar[anahtar] = rename_in_pairs_text(kayitlar[anahtar], [*map(str, ekip), *yeni], adlar)
+        ekibi_yaz(ss, yeni, period)
     ss["ekip_donemi"] = period
     return okuma
 
@@ -192,6 +198,7 @@ def _sinir_metninde_adlari_degistir(text, renames):
 
 def rename_in_other_periods(ss, old_team, renames, period):
     """Ad değişikliğini diğer ayların kısıtlarına da uygular (bu ayınki zaten güncellendi)."""
+    old_team = set(old_team) | set(ss.get("seen_team_names") or ())
     for state_key, by_key, _empty in AYLIK_AYARLAR:
         for key, value in (ss.get(by_key) or {}).items():
             if key == period:

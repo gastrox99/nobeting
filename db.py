@@ -1028,6 +1028,15 @@ def _decode_team(raw):
         return [m.strip() for m in raw.split(',') if m.strip()]
 
 
+def _own_names(raw_settings):
+    """Ayın kaydındaki ``own_names`` (bkz. ``nobet_core.own_alias_names``); okunamazsa boş."""
+    try:
+        own = json.loads(raw_settings or "null")["own_names"]
+    except (ValueError, TypeError, KeyError):
+        return {}
+    return own if isinstance(own, dict) else {}
+
+
 def load_schedule(name, year, month, raise_on_error=False, owner="", include_preferences=True,
                   version_out=None, corrupt_out=None, published_only=False):
     """Load a schedule from database.
@@ -1042,7 +1051,7 @@ def load_schedule(name, year, month, raise_on_error=False, owner="", include_pre
 
     ``version_out`` bir sözlükse içerikle aynı anda (aynı anlık görüntüden)
     okunan sürüm ``version_out["version"]`` olur; kayıt yoksa "" ve önceki en
-    yakın kayıtlı ay ``version_out["previous"]`` olur: ((yıl, ay), ekip, ayarlar) ya da None.
+    yakın kayıtlı ay ``version_out["previous"]`` olur: ((yıl, ay), ekip, own_names) ya da None.
 
     Okunamayan alan (``pref_json``, ``settings_json``, ``rows_liste_json``):
     ``corrupt_out`` bir listeyse alan adı ona eklenir ve alan ``None`` döner,
@@ -1080,12 +1089,8 @@ def load_schedule(name, year, month, raise_on_error=False, owner="", include_pre
                         ORDER BY year DESC, month DESC LIMIT 1""", (owner, year * 12 + month))
                     previous = cur.fetchone()
                     if previous:
-                        try:
-                            settings = json.loads(previous["settings_json"] or "null")
-                        except ValueError:
-                            settings = None
                         previous = ((previous["year"], previous["month"]),
-                                    _decode_team(previous["team_members"]), settings)
+                                    _decode_team(previous["team_members"]), _own_names(previous["settings_json"]))
                     version_out["previous"] = previous
                 return None, None, None, None, None  # finally still runs — conn will be closed
 
@@ -1198,6 +1203,7 @@ def load_auto_saved_assignments(periods, owner="", include_preferences=False, pu
             frame = pd.DataFrame(False, index=team, columns=list(dict.fromkeys(c for _, c, _ in cells)))
             for person, col, assigned in cells:
                 frame.at[person, col] = assigned
+            frame.attrs["own_names"] = _own_names(payload.get("settings_json"))
             frames[y, m] = frame
             preferences[y, m] = payload.get("pref_json")
         return (frames, preferences) if include_preferences else frames
@@ -1207,7 +1213,7 @@ def load_auto_saved_assignments(periods, owner="", include_preferences=False, pu
         with conn.cursor(cursor_factory=RealDictCursor) as cur:
             # Ay başına tek satır, nöbetler json_agg ile: tek ağ turu (canlıda ~0,15 sn).
             # Tercih JSON'u büyük; satır ay başına tek olduğu için çoğalmaz.
-            pref_column = f""", s.pref_json, {_SCHEDULE_CONTENT_EXPR} AS digest,
+            pref_column = f""", s.pref_json, s.settings_json, {_SCHEDULE_CONTENT_EXPR} AS digest,
                 (SELECT p.snapshot->'data_rows' FROM published_months p
                  WHERE p.owner=s.owner AND p.year=s.year AND p.month=s.month) AS published_cells,
                 (SELECT p.snapshot->>'pref_json' FROM published_months p
@@ -1239,6 +1245,7 @@ def load_auto_saved_assignments(periods, owner="", include_preferences=False, pu
         except (json.JSONDecodeError, TypeError):
             team = [m.strip() for m in str(row['team_members'] or '').split(',') if m.strip()]
         versions[period] = {"version": "h:" + str(row.get("digest", "")),
+                            "own_names": _own_names(row.get("settings_json")),
                             "public_digest": row.get("public_digest"),
                             "published_preferences": row.get("published_preferences"),
                             "published_cells": [(p,c) for p,c,b in row.get("published_cells") or [] if b]}
@@ -1303,8 +1310,13 @@ def save_app_settings(settings, owner="", expected_version=_MISSING, version_out
 
 # Bir sahibin bu ayki ve sonraki aylardaki kayıtlı ekipleri. ``{owner}``: sahibin SQL ifadesi;
 # tek parametre ``active_from()``.
-ACTIVE_TEAMS_SQL = r"""(SELECT json_agg(t.team_members ORDER BY t.year, t.month) FROM schedules t
+ACTIVE_TEAMS_SQL = r"""(SELECT json_agg(json_build_array(t.team_members, t.settings_json) ORDER BY t.year, t.month) FROM schedules t
     WHERE t.owner={owner} AND t.name LIKE 'Otomatik\_%%' AND t.year*12+t.month >= %s)"""
+
+
+def active_teams(raw):
+    """``ACTIVE_TEAMS_SQL`` sonucu: [(ekip, own_names), ...]."""
+    return [(_decode_team(team), _own_names(settings)) for team, settings in raw or []]
 
 
 def active_from():
@@ -1347,7 +1359,7 @@ def load_app_settings(owner="", raise_on_error=False, version_out=None, corrupt_
             _report_corrupt(["app_settings"], corrupt_out, raise_on_error, "Load settings")
             return None
         if active_teams_out is not None:
-            active_teams_out.extend(_decode_team(raw) for raw in row["teams"] or [])
+            active_teams_out.extend(active_teams(row["teams"]))
         return settings
     except Exception as e:
         if isinstance(e, _DB_ERRORS + (CorruptRecord,)):

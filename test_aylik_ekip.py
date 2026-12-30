@@ -16,6 +16,7 @@ import db
 import nobet_abonelik
 from nobet_core import build_gun_detaylari, merge_app_settings, month_team_now, own_alias_names, with_active_people
 from nobet_ekip import ayin_ekibini_yukle, constraints_for_period
+from nobet_yil import yil_ozeti
 from test_koruma_db import TEST_DB, _session, _trouble, app_db  # noqa: F401 (fixture)
 
 needs_db = pytest.mark.skipif(not TEST_DB, reason="TEST_DATABASE_URL tanımlı değil")
@@ -187,16 +188,20 @@ def test_takvim_aboneligi_ve_paylasim_bakilan_aya_bagli_degil(monkeypatch):
 
 def test_eski_ad_guncel_kisiyle_iki_kez_sayilmaz():
     ayarlar = {"team": "Ece", "name_aliases": {"Ali": "Ali Can"}}
-    for ekipler in ([["Ali", "Ece"], ["Ali Can", "Can"]], [["Ali Can", "Can"], ["Ali", "Ece"]]):
+    for ekipler in ([(["Ali", "Ece"], {}), (["Ali Can", "Can"], {})], [(["Ali Can", "Can"], {}), (["Ali", "Ece"], {})]):
         assert set(with_active_people(ayarlar, ekipler)["team"].split(", ")) == {"Ali Can", "Can", "Ece"}
-    # Aynı ayda ikisi de varsa eski adı alan başka biridir.
-    assert with_active_people(ayarlar, [["Ali", "Ali Can"]])["team"] == "Ali, Ali Can"
+    # Yeni ad hiçbir kayıtta yoksa da güncel ad gösterilir (ücret PIN'i ve abonelik ona bağlı).
+    assert with_active_people(ayarlar, [(["Ali", "Ece"], {})])["team"] == "Ali Can, Ece"
+    # Aynı ayda ikisi de varsa ya da ay kaydı öyle diyorsa eski adı alan başka biridir.
+    assert with_active_people(ayarlar, [(["Ali", "Ali Can"], {})])["team"] == "Ali, Ali Can"
+    assert with_active_people(
+        ayarlar, [(["Ali Can", "Ece"], {}), (["Ali", "Ece"], {"Ali": "Ali Can"})])["team"] == "Ali Can, Ece, Ali"
     assert ayarlar["team"] == "Ece"
 
 
 def test_gecmis_aya_bakilirken_ayrilan_kisiye_erisim_geri_gelmez():
     ayarlar = {"team": "Ali, Eski"}
-    assert with_active_people(ayarlar, [["Ali", "Can"]])["team"] == "Ali, Can"
+    assert with_active_people(ayarlar, [(["Ali", "Can"], {})])["team"] == "Ali, Can"
     assert with_active_people(ayarlar, [])["team"] == "Ali, Eski"     # bu ay ve sonrası hiç kayıtlı değil
 
 
@@ -356,3 +361,68 @@ def test_ay_acilirken_kayit_bir_kez_okunur(app_db, monkeypatch):  # noqa: F811
     at = _ac(2027, 1)
     _bas(at, "month_prev")
     assert okunan == [(2027, 1), (2026, 12)]
+
+
+@needs_db
+def test_ad_sorusu_baska_ayda_cevaplanamaz(app_db):  # noqa: F811
+    _tohum()
+    at = _session()
+    at.session_state["settings_expanded"] = True
+    at.run()
+    at.text_input(key="w_ekip_ad_2").set_value("Canan")
+    at.run()
+    assert "pending_rename" in at.session_state
+    _bas(at, "month_next")                                            # Şubat aynı ekiple açılır
+    assert _ekip(at) == OCAK_EKIBI and "pending_rename" not in at.session_state
+
+
+@needs_db
+def test_geri_yazilan_kisinin_nobeti_hemen_ay_degisince_de_kaydedilir(app_db):  # noqa: F811
+    _tohum()
+    _kaydet(2027, 1, ARALIK_EKIBI, {31: ("Ali", "Derya")})
+    at = _ac(2027, 1)
+    at.session_state["isimler_text"] = ", ".join(OCAK_EKIBI)
+    at.run()
+    at.session_state["settings_expanded"] = True
+    at.run()
+    at.text_input(key="w_ekip_ad_3").set_value("Derya")
+    _bas(at, "month_next")
+    assert at.session_state["ay_val"] == 2
+    ekip, cizelge, _, ayarlar, _ = db.load_schedule("Otomatik_2027_01", 2027, 1)
+    satir = cizelge.loc["Derya"]
+    assert ekip == ARALIK_EKIBI and [int(c.split()[0]) for c in satir.index[satir]] == [31]
+    assert ayarlar["hidden"] == {}
+
+
+@needs_db
+def test_eski_adi_tasiyan_yeni_kisi_diger_aylarin_hesabinda_karismaz(monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", TEST_DB)
+    assert db.init_db()
+    owner = uuid.uuid4().hex
+    _kaydet(2026, 12, ["Ali", "Ece"], {5: ("Ali", "Ece")}, owner)
+    _kaydet(2027, 1, ["Ali", "Ece"], {1: ("Ali", "Ece"), 2: ("Ali", "-")}, owner)
+    kayit = db.load_schedule("Otomatik_2027_01", 2027, 1, owner=owner)
+    assert db.save_schedule("Otomatik_2027_01", 2027, 1, kayit[0], kayit[1], owner=owner, rows_liste=kayit[4],
+                            settings_dict={"own_names": {"Ali": "Ali Can"}}, expected_version=db.FORCE)
+    cizelgeler, tercihler = db.load_auto_saved_assignments([(2026, 12), (2027, 1)], owner=owner, include_preferences=True)
+    adlar, ekip = {"Ali": "Ali Can"}, ["Ali Can", "Ece"]
+    assert set(yil_ozeti(cizelgeler, tercihler, 2026, adlar, ekip, {})[0]["Kişi"]) == {"Ali Can", "Ece"}
+    tablo = yil_ozeti(cizelgeler, tercihler, 2027, adlar, ekip, {})[0].set_index("Kişi")
+    assert tablo["Nöbet"].to_dict() == {"Ece": 1, "Ali": 2}
+
+
+@needs_db
+def test_tireli_adli_yasak_cift_ad_degisince_diger_ayda_bozulmaz(app_db):  # noqa: F811
+    assert db.init_db()
+    _kaydet(2026, 12, ["Ayşe-Nur", "Can", "Ece"], {5: ("Can", "Ece")})
+    _kaydet(2027, 1, ["Can", "Ece"], {5: ("Can", "Ece")})
+    _ayarlar(["Can", "Ece"], forbidden_by_period={"2026-12": "Ayşe-Nur-Can", "2027-01": ""})
+    at = _session()
+    at.session_state["settings_expanded"] = True
+    at.run()
+    at.text_input(key="w_ekip_ad_0").set_value("Canan")
+    at.run()
+    _bas(at, "ad_ayni_kisi")
+    _bas(at, "month_prev")
+    assert _ekip(at) == ["Ayşe-Nur", "Canan", "Ece"]
+    assert at.session_state["forbidden_pairs"] == {("Ayşe-Nur", "Canan")}

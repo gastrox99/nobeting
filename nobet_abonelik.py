@@ -21,7 +21,7 @@ def _hash(value):
 
 
 def _settings(raw, teams):
-    return with_active_people(json.loads(raw), [db._decode_team(team) for team in teams or []])
+    return with_active_people(json.loads(raw), db.active_teams(teams))
 
 
 def _identity(settings, person):

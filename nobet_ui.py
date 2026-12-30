@@ -143,6 +143,7 @@ for _attempt in range(2):
             religious_holidays_known,
             active_locks,
             locks_to_json,
+            month_aliases,
             own_alias_names,
             assignment_warnings,
             collect_app_settings,
@@ -722,14 +723,17 @@ with (_settings_panel.container(key="ayarlar-icerik") if settings_expanded else 
         ):
             st.session_state.pending_rename = {
                 "renames": _renames,
+                "period": (_bar_year, _bar_month),
                 "base": _team_before[0],
                 "team": (st.session_state.get("isimler_text", ""), st.session_state.get("limits_text", "")),
             }
             st.session_state.isimler_text, st.session_state.limits_text = _team_before
             st.rerun()
         _pending_rename = st.session_state.get("pending_rename")
-        if _pending_rename and _pending_rename["base"] != isimler_input:
-            # Ekip başka yoldan değişti (yükleme, geri yükleme): soru geçersiz.
+        if _pending_rename and (
+            _pending_rename["base"] != isimler_input or _pending_rename["period"] != (_bar_year, _bar_month)
+        ):
+            # Ekip başka yoldan değişti (yükleme, geri yükleme) ya da başka aya geçildi: soru geçersiz.
             st.session_state.pop("pending_rename", None)
         elif _pending_rename:
             _pairs = ", ".join(f"**{md_kacis(_old)}** yerine **{md_kacis(_new)}**" for _old, _new in _pending_rename["renames"].items())
@@ -1190,8 +1194,8 @@ def _save_period(period, team, schedule, preferences, rows, locks, hidden, error
         _ok = save_schedule(
             otomatik_kayit_adi(_year, _month), _year, _month, team, schedule,
             pref_df=preferences, rows_liste=rows, owner=current_owner,
-            settings_dict={"locked": locks_to_json(locks), "hidden": hidden,
-                           **({"own_names": _own} if _own else {})},
+            settings_dict={"locked": locks_to_json(locks), "hidden": hidden}
+            | ({"own_names": _own} if _own else {}),
             expected_version=_box.get("version"), version_out=_box,
             writer=f"{_writer} · işlem: {_action}"[:200] if _action else _writer,
             **({"approvals": st.session_state["team_requests_approved"]}
@@ -1401,10 +1405,6 @@ else:
             st.session_state.cached_rows_liste = None  # Reset cache
 
 st.session_state.loaded_period = (yil, ay)
-if _ay_bekleyen and not st.session_state.get("pending_rename"):
-    # Ekip değişikliği bu aya işlendi; şimdi istenen aya geçilir (çıkarken bu ay kaydedilir).
-    st.session_state.ay_gecisi = _ay_bekleyen
-    st.rerun()
 
 
 def _accept_corrupt_schedule():
@@ -1589,14 +1589,16 @@ def _load_previous_context(year, month):
         if _back == 1:
             _edge = boundary((_py, _pm))
             if _edge is not None and not _edge.empty:
-                _edge = _edge.rename(index={p: resolve_alias(p, _aliases, isimler) for p in _edge.index})
+                _edge_aliases = month_aliases(_aliases, _edge.attrs.get("own_names"))
+                _edge = _edge.rename(index={p: resolve_alias(p, _edge_aliases, isimler) for p in _edge.index})
                 _ctx["last_shift"] = last_shift_offsets(_edge.groupby(level=0).any(), calendar.monthrange(_py, _pm)[1])
         if _prev is None or _prev.empty:
             continue
+        _prev_aliases = month_aliases(_aliases, _prev.attrs.get("own_names"))
         _prev = as_bool_frame(_prev)
         # Eski adla kaydedilmiş aylar güncel ada sayılsın.
         _prev = _prev.rename(index={
-            _p: resolve_alias(_p, _aliases, isimler) for _p in _prev.index
+            _p: resolve_alias(_p, _prev_aliases, isimler) for _p in _prev.index
         })
         if _prev.index.has_duplicates:
             _prev = _prev.groupby(level=0).any()
@@ -1621,7 +1623,7 @@ def _load_previous_context(year, month):
         # İzinli/müsait olmadığı günler yüzünden az tutan "eksik" sayılmasın.
         _available = {_p: _days_in_prev for _p in _prev.index}
         for _p, _n in unavailable_day_counts(_prefs_all.get((_py, _pm))).items():
-            _p = resolve_alias(_p, _aliases, isimler)
+            _p = resolve_alias(_p, _prev_aliases, isimler)
             if _p in _available:
                 _available[_p] = max(0, _available[_p] - _n)
         _ctx["monthly_available"].append(_available)
@@ -1676,8 +1678,8 @@ def _load_next_first_shift(year, month, _frame=_NOT_LOADED):
         _frame = _loaded.get(_next)
     if _frame is None or _frame.empty:
         return {}
+    _aliases = month_aliases(st.session_state.get("name_aliases"), _frame.attrs.get("own_names"))
     _frame = as_bool_frame(_frame)
-    _aliases = st.session_state.get("name_aliases")
     _frame = _frame.rename(index={_p: resolve_alias(_p, _aliases, isimler) for _p in _frame.index})
     if _frame.index.has_duplicates:
         _frame = _frame.groupby(level=0).any()
@@ -2253,6 +2255,11 @@ if _day_places:
                 save_undo_state()
                 st.session_state.cached_rows_liste = [_corrections.get(i, row) for i, row in enumerate(rows_liste)]
                 st.rerun()
+
+if _ay_bekleyen and not st.session_state.get("pending_rename"):
+    # Ekip değişikliği bu aya (nöbet, tercih, görev yeri) işlendi; şimdi istenen aya geçilir (çıkarken bu ay kaydedilir).
+    st.session_state.ay_gecisi = _ay_bekleyen
+    st.rerun()
 
 # Görev sayısından fazla atanan kişiler listelerde "Ek 1", "Ek 2" sütununda görünür.
 liste_rows, liste_roles = add_overflow_roles(rows_liste, role_names, edited_df, sutunlar)
