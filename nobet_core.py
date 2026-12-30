@@ -1412,17 +1412,19 @@ def resolve_alias(name, aliases, team):
 
 
 def with_active_people(settings, teams):
-    """Ayarların kopyası; ``team`` verilen ayların (bu ay ve sonrası) ekiplerinin birleşimidir.
+    """Ayarların kopyası; ``team`` bu ay ve sonrasında ekipte olan herkestir.
 
-    ``teams``: [(ekip, own_names), ...]; eski adlar güncel ada çevrilir.
-
-    Ekip aya özeldir ve ayarlardaki ``team`` en son bakılan ayınkidir. Paylaşım sayfası ve
-    takvim aboneliği ona baksaydı kişiler, liste sahibinin baktığı aya göre kaybolur, geçmiş
-    aya bakınca ayrılmış kişi geri gelirdi. Bu ay ve sonrası hiç kayıtlı değilse ``team`` kalır.
+    ``teams``: bu ayın ve sonraki kayıtlı ayların [(ekip, own_names), ...] listesi; eski adlar
+    güncel ada çevrilir. Ekip aya özeldir ve ayarlardaki ``team`` en son bakılan ayınkidir:
+    yalnız ona bakılsaydı kişiler, liste sahibinin baktığı aya göre kaybolurdu. Bakılan ay
+    geçmişteyse hiç katılmaz; ayrılmış kişinin erişimi geri gelmesin.
     """
-    aliases = settings.get("name_aliases")
-    people = dict.fromkeys(name for team, own in teams for name in month_team_now(team, aliases, own))
-    return {**settings, "team": ", ".join(people)} if people else settings
+    now, year, month = now_tr(), settings.get("year"), settings.get("month")
+    viewing_past = bool(year and month and (year, month) < (now.year, now.month))
+    names = [] if teams and viewing_past else [n.strip() for n in str(settings.get("team") or "").split(",") if n.strip()]
+    for team, own in teams:
+        names += month_team_now(team, settings.get("name_aliases"), own)
+    return {**settings, "team": ", ".join(dict.fromkeys(names))}
 
 
 def own_alias_names(team, aliases):

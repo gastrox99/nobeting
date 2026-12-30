@@ -7,13 +7,14 @@ Gerçek PostgreSQL gerektirenler TEST_DATABASE_URL yoksa atlanır.
 """
 import uuid
 from calendar import monthrange
-from datetime import date
+from datetime import date, datetime
 
 import pandas as pd
 import pytest
 
 import db
 import nobet_abonelik
+import nobet_core
 import nobet_paylasim
 from nobet_core import build_gun_detaylari, merge_app_settings, month_team_now, own_alias_names, with_active_people
 from nobet_ekip import ayin_ekibini_yukle, constraints_for_period
@@ -192,17 +193,20 @@ def test_eski_ad_guncel_kisiyle_iki_kez_sayilmaz():
     for ekipler in ([(["Ali", "Ece"], {}), (["Ali Can", "Can"], {})], [(["Ali Can", "Can"], {}), (["Ali", "Ece"], {})]):
         assert set(with_active_people(ayarlar, ekipler)["team"].split(", ")) == {"Ali Can", "Can", "Ece"}
     # Yeni ad hiçbir kayıtta yoksa da güncel ad gösterilir (ücret PIN'i ve abonelik ona bağlı).
-    assert with_active_people(ayarlar, [(["Ali", "Ece"], {})])["team"] == "Ali Can, Ece"
+    assert with_active_people(ayarlar, [(["Ali", "Ece"], {})])["team"] == "Ece, Ali Can"
     # Aynı ayda ikisi de varsa ya da ay kaydı öyle diyorsa eski adı alan başka biridir.
-    assert with_active_people(ayarlar, [(["Ali", "Ali Can"], {})])["team"] == "Ali, Ali Can"
+    assert with_active_people(ayarlar, [(["Ali", "Ali Can"], {})])["team"] == "Ece, Ali, Ali Can"
     assert with_active_people(
-        ayarlar, [(["Ali Can", "Ece"], {}), (["Ali", "Ece"], {"Ali": "Ali Can"})])["team"] == "Ali Can, Ece, Ali"
+        ayarlar, [(["Ali Can", "Ece"], {}), (["Ali", "Ece"], {"Ali": "Ali Can"})])["team"] == "Ece, Ali Can, Ali"
     assert ayarlar["team"] == "Ece"
 
 
-def test_gecmis_aya_bakilirken_ayrilan_kisiye_erisim_geri_gelmez():
-    ayarlar = {"team": "Ali, Eski"}
+def test_gecmis_aya_bakilirken_ayrilan_kisiye_erisim_geri_gelmez(monkeypatch):
+    ayarlar = {"team": "Ali, Eski", "year": 2026, "month": 11}
+    monkeypatch.setattr(nobet_core, "now_tr", lambda: datetime(2026, 12, 30))
     assert with_active_people(ayarlar, [(["Ali", "Can"], {})])["team"] == "Ali, Can"
+    # Bakılan ay bu ay ya da sonrasıysa oradaki ekip de geçerlidir.
+    assert with_active_people({**ayarlar, "month": 12}, [(["Can"], {})])["team"] == "Ali, Eski, Can"
     assert with_active_people(ayarlar, [])["team"] == "Ali, Eski"     # bu ay ve sonrası hiç kayıtlı değil
 
 
