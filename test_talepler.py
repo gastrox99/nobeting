@@ -115,7 +115,7 @@ def test_hatirlatma_metni_ay_baglanti_ve_eksikleri_icerir():
 def test_uygulamada_talep_durumu_gonderenleri_sayar():
     from test_bozuk_kayit import _app, _stop, _october_columns, _corrupt_month_loader
     at, patches = _app(
-        _corrupt_month_loader(_october_columns()), lambda *a, **k: True, team="Ali, Ayşe, Can",
+        _corrupt_month_loader(_october_columns(), ("Ali", "Ayşe", "Can")), lambda *a, **k: True, team="Ali, Ayşe, Can",
         list_team_requests=lambda *a, **k: [dict(_istek("Can"), created_tr=None)],
         get_share_link=lambda *a: "tok123",
     )
@@ -141,7 +141,7 @@ def test_bekleyen_talepler_baska_aya_aitse_aylar_yazilir():
 def test_uygulamada_baska_aya_ait_talep_rozette_ayiyla_gorunur():
     from test_bozuk_kayit import _app, _stop, _october_columns, _corrupt_month_loader
     at, patches = _app(
-        _corrupt_month_loader(_october_columns()), lambda *a, **k: True, team="Ali, Ayşe, Can",
+        _corrupt_month_loader(_october_columns(), ("Ali", "Ayşe", "Can")), lambda *a, **k: True, team="Ali, Ayşe, Can",
         list_team_requests=lambda *a, **k: [dict(_istek("Can"), year=2027, month=1, created_tr=None)],
         get_share_link=lambda *a: "tok123",
     )

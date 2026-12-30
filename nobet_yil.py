@@ -8,7 +8,7 @@ import pandas as pd
 import streamlit as st
 
 from db import load_auto_saved_assignments, log_unexpected
-from nobet_core import as_bool_frame, resolve_alias
+from nobet_core import as_bool_frame, month_aliases, name_now
 from nobet_gunler import _column_day, holiday_text_for_period, parse_holiday_days
 
 SUTUNLAR = ["Nöbet", "Cumartesi", "Pazar", "Cuma", "Tatil", "Tercih karşılandı"]
@@ -45,13 +45,14 @@ def yil_ozeti(schedules, prefs, year, aliases, team, holidays_by_period):
         if y != year or frame is None or (frame.empty and not _tercihler(prefs.get((y, m)))):
             continue
         months += 1
+        own = month_aliases(aliases, frame.attrs.get("own_names"))
         frame = as_bool_frame(frame)
-        frame = frame.rename(index={p: resolve_alias(p, aliases, team) for p in frame.index})
+        frame = frame.rename(index={p: name_now(p, own) for p in frame.index})
         if frame.index.has_duplicates:
             frame = frame.groupby(level=0).any()
         holidays, _ = parse_holiday_days(holiday_text_for_period(holidays_by_period, y, m),
                                          calendar.monthrange(y, m)[1])
-        wanted = {(c, resolve_alias(p, aliases, team)): v for (c, p), v in _tercihler(prefs.get((y, m))).items()}
+        wanted = {(c, name_now(p, own)): v for (c, p), v in _tercihler(prefs.get((y, m))).items()}
         for person in frame.index:
             row = totals.setdefault(person, dict.fromkeys(SUTUNLAR[:-1], 0) | {"istenen": 0, "karsilanan": 0})
             # Boş kalan günlerin tercihleri de paydaya dahil.
@@ -124,8 +125,9 @@ def rolling_balance(schedules, prefs, aliases, team, holidays):
     for (y,m), frame in sorted(schedules.items()):
         if frame is None or frame.empty:
             continue
+        own = month_aliases(aliases, frame.attrs.get("own_names"))
         def name(p):
-            return resolve_alias(p, aliases, team)
+            return name_now(p, own)
         blocked = {name(p):v for p,v in unavailable_day_counts(prefs.get((y,m))).items()}
         f = as_bool_frame(frame).rename(index=name).groupby(level=0).any()
         days = calendar.monthrange(y,m)[1]

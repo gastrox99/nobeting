@@ -1411,6 +1411,52 @@ def resolve_alias(name, aliases, team):
     return current if current in team else name
 
 
+def with_active_people(settings, teams):
+    """Ayarların kopyası; ``team`` bu ay ve sonrasında ekipte olan herkestir.
+
+    ``teams``: bu ayın ve sonraki kayıtlı ayların [(ekip, own_names), ...] listesi; eski adlar
+    güncel ada çevrilir. Ekip aya özeldir ve ayarlardaki ``team`` en son bakılan ayınkidir:
+    yalnız ona bakılsaydı kişiler, liste sahibinin baktığı aya göre kaybolurdu. Bakılan ay
+    geçmişteyse hiç katılmaz; ayrılmış kişinin erişimi geri gelmesin.
+    """
+    now, year, month = now_tr(), settings.get("year"), settings.get("month")
+    viewing_past = bool(year and month and (year, month) < (now.year, now.month))
+    names = [] if teams and viewing_past else [n.strip() for n in str(settings.get("team") or "").split(",") if n.strip()]
+    for team, own in teams:
+        names += month_team_now(team, settings.get("name_aliases"), own)
+    return {**settings, "team": ", ".join(dict.fromkeys(names))}
+
+
+def own_alias_names(team, aliases):
+    """Ekipte olup başkasının eski adıyla aynı olan kişiler: {ad: o başkasının güncel adı}.
+
+    Ayın kaydına yazılır; ay açılırken bu kişiler, adını değiştirmiş kişiyle karıştırılmaz.
+    """
+    return {name: aliases[name] for name in team if name in (aliases or {})}
+
+
+def month_aliases(aliases, own_names):
+    """Bir ayın kaydında geçerli ad değişiklikleri: eski adı o ayda başka biri taşıyorsa çevrilmez."""
+    aliases = aliases or {}
+    own = own_names if isinstance(own_names, dict) else {}
+    return {
+        old: new for old, new in aliases.items()
+        if old not in own or aliases.get(own[old], own[old]) != new
+    }
+
+
+def name_now(name, current):
+    """``month_aliases`` sonucuyla güncel ad; o an ekranda duran ayın ekibine bağlı değildir."""
+    return resolve_alias(name, current, set(current.values()))
+
+
+def month_team_now(team, aliases, own_names=None):
+    """Kayıttaki ekip, güncel adlarla. Sonuç o an ekranda duran ayın ekibine bağlı değildir."""
+    team, current = [str(name) for name in team], month_aliases(aliases, own_names)
+    mapping = _alias_map(team, current, set(current.values()))
+    return [mapping.get(name, name) for name in team]
+
+
 def _alias_map(names, aliases, team):
     """Kayıttaki isimler için {eski: yeni}; aynı kişiye iki kayıt düşerse dokunmaz."""
     names = list(names)
@@ -1679,11 +1725,13 @@ def restore_auto_saved_schedule(
                 for item in saved_settings["locked"]
                 if isinstance(item, (list, tuple)) and len(item) == 2
             ]
+    # Ekipte olmayan saklı kişi de güncel adını alır; ekibe o adla yazılınca nöbetleri döner.
+    own = month_aliases(aliases, saved_settings.get("own_names") if isinstance(saved_settings, dict) else None)
     # Saklı kişi o ayda kendi satırı olan birine eşlenmez: ikisi aynı ayda
     # ayrı kişilerdi (eski, hatalı bir takma ad saklı nöbeti başkasına veriyordu).
     hidden_renames = {
         person: target
-        for person, target in _alias_map(saved_hidden, aliases, isimler).items()
+        for person, target in _alias_map(saved_hidden, own, {*isimler, *own.values()}).items()
         if target not in saved_schedule.index
     }
     saved_hidden = {hidden_renames.get(person, person): data for person, data in saved_hidden.items()}
@@ -2142,6 +2190,10 @@ def merge_app_settings(base, mine, theirs):
     if not isinstance(base, dict) or not isinstance(theirs, dict):
         return None
     mine = mine or {}
+    # Ekip de aya özeldir: iki oturum ayrı aylara bakıyorsa ekip farkı çakışma sayılmaz.
+    view_keys = set(SETTINGS_VIEW_KEYS)
+    if any(mine.get(key) != theirs.get(key) for key in SETTINGS_VIEW_KEYS):
+        view_keys.add("team")
     keys = set(base) | set(mine) | set(theirs)
     mine_changed = {key for key in keys if mine.get(key) != base.get(key)}
     theirs_changed = {key for key in keys if theirs.get(key) != base.get(key)}
@@ -2156,12 +2208,12 @@ def merge_app_settings(base, mine, theirs):
     resolved = set(period_merged) | {top for top, by_key in PERIODIC_SETTINGS.items() if by_key in period_merged}
     if any(
         mine.get(key) != theirs.get(key)
-        for key in (mine_changed & theirs_changed) - set(SETTINGS_VIEW_KEYS) - resolved
+        for key in (mine_changed & theirs_changed) - view_keys - resolved
     ):
         return None
     merged = {}
     for key in keys:
-        source = mine if key in mine_changed or key in SETTINGS_VIEW_KEYS else theirs
+        source = mine if key in mine_changed or key in view_keys else theirs
         if key in source:
             merged[key] = source[key]
     merged.update(period_merged)
@@ -2172,7 +2224,7 @@ def merge_app_settings(base, mine, theirs):
         for key in (top, by_key)
     }
     adopt = {
-        key: merged[key] for key in theirs_changed - mine_changed - set(SETTINGS_VIEW_KEYS) - periodic
+        key: merged[key] for key in theirs_changed - mine_changed - view_keys - periodic
         if key in merged
     }
     return merged, adopt
@@ -2705,6 +2757,8 @@ def rename_in_pairs_text(text, old_team, renames):
     if not text or not renames:
         return text
     pairs = parse_forbidden_pairs(text, old_team)
+    if not any(name in renames for pair in pairs for name in pair):
+        return text
     return forbidden_pairs_to_text(
         tuple(renames.get(name, name) for name in pair) for pair in pairs
     )

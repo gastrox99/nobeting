@@ -254,7 +254,8 @@ def _version_panel(owner, year, month):
         previous_set = {(p, c) for p, c, assigned in data.get("data_rows") or [] if assigned}
         st.caption(f"Geri alındığında {len(previous_set-current_set)} nöbet eklenir, "
                    f"{len(current_set-previous_set)} nöbet kaldırılır.")
-        st.caption("Çizelge, tercihler, görevler ve kilitler taslağa alınır. Yayın değişmez. Ekip ayarları ayrı tutulur.")
+        st.caption("Çizelge, tercihler, görevler, kilitler ve bu ayın ekibi o sürümdeki hâline döner. "
+                   "Yayın, sınırlar ve diğer ayarlar değişmez.")
         current = st.session_state.get("schedule_version", {}).get("version")
         disabled = bool(not current or st.session_state.get("ay_kilitli") or st.session_state.get("persistence_error")
                         or st.session_state.get("autosave_blocked_period") == (year, month)

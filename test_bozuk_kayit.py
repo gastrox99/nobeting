@@ -203,7 +203,7 @@ def _button(at, label):
 RECOVER = "Okunamayan bölümü boşaltıp devam et"
 
 
-def _corrupt_month_loader(columns):
+def _corrupt_month_loader(columns, team=("Ali", "Ayşe")):
     """Ali'nin 1 Ekim nöbeti sağlam, tercih alanı bozuk bir ay."""
     def load(name, year, month, raise_on_error=False, owner="", version_out=None, corrupt_out=None, **kwargs):
         if corrupt_out is None:
@@ -213,9 +213,9 @@ def _corrupt_month_loader(columns):
             corrupt_out.append("pref_json")
         if version_out is not None:
             version_out["version"] = "h:bozuk"
-        frame = pd.DataFrame(False, index=["Ali", "Ayşe"], columns=columns)
+        frame = pd.DataFrame(False, index=list(team), columns=columns)
         frame.iloc[0, 0] = True
-        return ["Ali", "Ayşe"], frame, None, {"locked": [], "hidden": {}}, None
+        return list(team), frame, None, {"locked": [], "hidden": {}}, None
     return load
 
 

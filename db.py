@@ -1020,6 +1020,23 @@ def save_schedule(name, year, month, team_members, schedule_df, pref_df=None, se
         if conn is not None:
             conn.close()
 
+def _decode_team(raw):
+    """Kayıttaki ekip: yeni kayıtlarda JSON listesi, eskilerde virgüllü metin."""
+    try:
+        return json.loads(raw)
+    except (json.JSONDecodeError, TypeError):
+        return [m.strip() for m in raw.split(',') if m.strip()]
+
+
+def _own_names(raw_settings):
+    """Ayın kaydındaki ``own_names`` (bkz. ``nobet_core.own_alias_names``); okunamazsa boş."""
+    try:
+        own = json.loads(raw_settings or "null")["own_names"]
+    except (ValueError, TypeError, KeyError):
+        return {}
+    return own if isinstance(own, dict) else {}
+
+
 def load_schedule(name, year, month, raise_on_error=False, owner="", include_preferences=True,
                   version_out=None, corrupt_out=None, published_only=False):
     """Load a schedule from database.
@@ -1033,7 +1050,8 @@ def load_schedule(name, year, month, raise_on_error=False, owner="", include_pre
     yalnızca nöbetlere ihtiyaç duyan paylaşım sayfası için.
 
     ``version_out`` bir sözlükse içerikle aynı anda (aynı anlık görüntüden)
-    okunan sürüm ``version_out["version"]`` olur; kayıt yoksa "".
+    okunan sürüm ``version_out["version"]`` olur; kayıt yoksa "" ve önceki en
+    yakın kayıtlı ay ``version_out["previous"]`` olur: ((yıl, ay), ekip, own_names) ya da None.
 
     Okunamayan alan (``pref_json``, ``settings_json``, ``rows_liste_json``):
     ``corrupt_out`` bir listeyse alan adı ona eklenir ve alan ``None`` döner,
@@ -1045,6 +1063,7 @@ def load_schedule(name, year, month, raise_on_error=False, owner="", include_pre
     try:
         conn = _connect()
         with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            previous = None
             # Kayıt, nöbet hücreleri ve sürüm tek sorguda: tek ağ turu (canlıda ~0,15 sn) ve
             # tek ifade olduğu için hepsi aynı anlık görüntüden; arada yazılan kayıt karışmaz.
             if published_only:
@@ -1053,26 +1072,31 @@ def load_schedule(name, year, month, raise_on_error=False, owner="", include_pre
                 record = cur.fetchone()
                 schedule_row = record["snapshot"] if record else None
             else:
-                cur.execute(f'''
-                SELECT s.*, {_SCHEDULE_CONTENT_EXPR} AS content_version,
+                # Ay kayıtlı değilse aynı sorgu önceki en yakın kayıtlı ayı getirir (ek ağ turu yok).
+                cur.execute(rf'''
+                SELECT s.*, s.year*12+s.month AS ay_sirasi, {_SCHEDULE_CONTENT_EXPR} AS content_version,
                     (SELECT json_agg(json_build_array(d.person, d.day_col, d.assigned)
                                      ORDER BY d.person, d.day_col)
                      FROM schedule_data AS d WHERE d.schedule_id = s.id) AS data_rows
-                FROM schedules AS s WHERE s.owner = %s AND s.name = %s AND s.year = %s AND s.month = %s
-            ''', (owner, name, year, month))  # nosec B608 - sabit ifade, değerler parametreli
+                FROM schedules AS s WHERE s.owner = %s AND ((s.name = %s AND s.year = %s AND s.month = %s)
+                    OR (s.name LIKE 'Otomatik\_%%' AND s.year*12+s.month < %s))
+                ORDER BY s.year DESC, s.month DESC LIMIT 1
+            ''', (owner, name, year, month, year * 12 + month if version_out is not None else 0))  # nosec B608 - sabit ifade, değerler parametreli
 
                 schedule_row = cur.fetchone()
+                if schedule_row and schedule_row.get("ay_sirasi", year * 12 + month) != year * 12 + month:
+                    previous, schedule_row = schedule_row, None
             if not schedule_row:
                 if version_out is not None:
                     version_out["version"] = ""
+                    # Kaydı olmayan ay, kendinden önceki en yakın kayıtlı ayın ekibiyle başlar.
+                    version_out["previous"] = previous and (
+                        (previous["year"], previous["month"]),
+                        _decode_team(previous["team_members"]), _own_names(previous["settings_json"]))
                 return None, None, None, None, None  # finally still runs — conn will be closed
 
             # Decode team_members — try JSON first (new format), fall back to comma split (legacy)
-            raw_team = schedule_row['team_members']
-            try:
-                team_members = json.loads(raw_team)
-            except (json.JSONDecodeError, TypeError):
-                team_members = [m.strip() for m in raw_team.split(',') if m.strip()]
+            team_members = _decode_team(schedule_row['team_members'])
 
             corrupt = []
 
@@ -1180,6 +1204,7 @@ def load_auto_saved_assignments(periods, owner="", include_preferences=False, pu
             frame = pd.DataFrame(False, index=team, columns=list(dict.fromkeys(c for _, c, _ in cells)))
             for person, col, assigned in cells:
                 frame.at[person, col] = assigned
+            frame.attrs["own_names"] = _own_names(payload.get("settings_json"))
             frames[y, m] = frame
             preferences[y, m] = payload.get("pref_json")
         return (frames, preferences) if include_preferences else frames
@@ -1189,7 +1214,7 @@ def load_auto_saved_assignments(periods, owner="", include_preferences=False, pu
         with conn.cursor(cursor_factory=RealDictCursor) as cur:
             # Ay başına tek satır, nöbetler json_agg ile: tek ağ turu (canlıda ~0,15 sn).
             # Tercih JSON'u büyük; satır ay başına tek olduğu için çoğalmaz.
-            pref_column = f""", s.pref_json, {_SCHEDULE_CONTENT_EXPR} AS digest,
+            pref_column = f""", s.pref_json, s.settings_json, {_SCHEDULE_CONTENT_EXPR} AS digest,
                 (SELECT p.snapshot->'data_rows' FROM published_months p
                  WHERE p.owner=s.owner AND p.year=s.year AND p.month=s.month) AS published_cells,
                 (SELECT p.snapshot->>'pref_json' FROM published_months p
@@ -1221,6 +1246,7 @@ def load_auto_saved_assignments(periods, owner="", include_preferences=False, pu
         except (json.JSONDecodeError, TypeError):
             team = [m.strip() for m in str(row['team_members'] or '').split(',') if m.strip()]
         versions[period] = {"version": "h:" + str(row.get("digest", "")),
+                            "own_names": _own_names(row.get("settings_json")),
                             "public_digest": row.get("public_digest"),
                             "published_preferences": row.get("published_preferences"),
                             "published_cells": [(p,c) for p,c,b in row.get("published_cells") or [] if b]}
@@ -1283,7 +1309,23 @@ def save_app_settings(settings, owner="", expected_version=_MISSING, version_out
             conn.close()
 
 
-def load_app_settings(owner="", raise_on_error=False, version_out=None, corrupt_out=None):
+# Bir sahibin bu ayki ve sonraki aylardaki kayıtlı ekipleri. ``{owner}``: sahibin SQL ifadesi;
+# tek parametre ``active_from()``.
+ACTIVE_TEAMS_SQL = r"""(SELECT json_agg(json_build_array(t.team_members, t.settings_json) ORDER BY t.year, t.month) FROM schedules t
+    WHERE t.owner={owner} AND t.name LIKE 'Otomatik\_%%' AND t.year*12+t.month >= %s)"""
+
+
+def active_teams(raw):
+    """``ACTIVE_TEAMS_SQL`` sonucu: [(ekip, own_names), ...]."""
+    return [(_decode_team(team), _own_names(settings)) for team, settings in raw or []]
+
+
+def active_from():
+    today = _today()
+    return today.year * 12 + today.month
+
+
+def load_app_settings(owner="", raise_on_error=False, version_out=None, corrupt_out=None, active_teams_out=None):
     """Return saved settings as a dict, or None when nothing is saved yet.
 
     ``version_out`` bir sözlükse okunan değerin sürümü (aynı okumadan) oraya yazılır.
@@ -1291,12 +1333,18 @@ def load_app_settings(owner="", raise_on_error=False, version_out=None, corrupt_
     ``corrupt_out`` listesine "app_settings" eklenip ``None`` döner, liste yoksa
     ``raise_on_error`` ile ``CorruptRecord`` yükseltilir. Sürüm her durumda ham
     değerden hesaplanır: onaylı boşaltmadan sonraki kayıt çakışma denetimiyle yazar.
+    ``active_teams_out`` bir listeyse bu ay ve sonraki ayların ekipleri aynı okumadan eklenir
+    (paylaşım sayfası, bkz. ``nobet_core.with_active_people``).
     """
     conn = None
     try:
         conn = _connect()
         with conn.cursor(cursor_factory=RealDictCursor) as cur:
-            cur.execute('SELECT value FROM app_settings WHERE key = %s', (settings_key(owner),))
+            if active_teams_out is not None:
+                cur.execute(f"SELECT value, {ACTIVE_TEAMS_SQL.format(owner='%s')} AS teams"  # nosec B608 - sabit ifade
+                            " FROM app_settings WHERE key = %s", (owner, active_from(), settings_key(owner)))
+            else:
+                cur.execute('SELECT value FROM app_settings WHERE key = %s', (settings_key(owner),))
             row = cur.fetchone()
         if not row:
             if version_out is not None:
@@ -1311,6 +1359,8 @@ def load_app_settings(owner="", raise_on_error=False, version_out=None, corrupt_
         if not isinstance(settings, dict):
             _report_corrupt(["app_settings"], corrupt_out, raise_on_error, "Load settings")
             return None
+        if active_teams_out is not None:
+            active_teams_out.extend(active_teams(row["teams"]))
         return settings
     except Exception as e:
         if isinstance(e, _DB_ERRORS + (CorruptRecord,)):
