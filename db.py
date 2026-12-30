@@ -1063,6 +1063,7 @@ def load_schedule(name, year, month, raise_on_error=False, owner="", include_pre
     try:
         conn = _connect()
         with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            previous = None
             # Kayıt, nöbet hücreleri ve sürüm tek sorguda: tek ağ turu (canlıda ~0,15 sn) ve
             # tek ifade olduğu için hepsi aynı anlık görüntüden; arada yazılan kayıt karışmaz.
             if published_only:
@@ -1071,27 +1072,27 @@ def load_schedule(name, year, month, raise_on_error=False, owner="", include_pre
                 record = cur.fetchone()
                 schedule_row = record["snapshot"] if record else None
             else:
-                cur.execute(f'''
+                # Ay kayıtlı değilse aynı sorgu önceki en yakın kayıtlı ayı getirir (ek ağ turu yok).
+                cur.execute(rf'''
                 SELECT s.*, {_SCHEDULE_CONTENT_EXPR} AS content_version,
                     (SELECT json_agg(json_build_array(d.person, d.day_col, d.assigned)
                                      ORDER BY d.person, d.day_col)
                      FROM schedule_data AS d WHERE d.schedule_id = s.id) AS data_rows
-                FROM schedules AS s WHERE s.owner = %s AND s.name = %s AND s.year = %s AND s.month = %s
-            ''', (owner, name, year, month))  # nosec B608 - sabit ifade, değerler parametreli
+                FROM schedules AS s WHERE s.owner = %s AND ((s.name = %s AND s.year = %s AND s.month = %s)
+                    OR (s.name LIKE 'Otomatik\_%%' AND s.year*12+s.month < %s))
+                ORDER BY s.year DESC, s.month DESC LIMIT 1
+            ''', (owner, name, year, month, year * 12 + month if version_out is not None else 0))  # nosec B608 - sabit ifade, değerler parametreli
 
                 schedule_row = cur.fetchone()
+                if schedule_row and (schedule_row["year"], schedule_row["month"]) != (year, month):
+                    previous, schedule_row = schedule_row, None
             if not schedule_row:
                 if version_out is not None:
                     version_out["version"] = ""
                     # Kaydı olmayan ay, kendinden önceki en yakın kayıtlı ayın ekibiyle başlar.
-                    cur.execute(r"""SELECT year, month, team_members, settings_json FROM schedules
-                        WHERE owner=%s AND name LIKE 'Otomatik\_%%' AND year*12+month < %s
-                        ORDER BY year DESC, month DESC LIMIT 1""", (owner, year * 12 + month))
-                    previous = cur.fetchone()
-                    if previous:
-                        previous = ((previous["year"], previous["month"]),
-                                    _decode_team(previous["team_members"]), _own_names(previous["settings_json"]))
-                    version_out["previous"] = previous
+                    version_out["previous"] = previous and (
+                        (previous["year"], previous["month"]),
+                        _decode_team(previous["team_members"]), _own_names(previous["settings_json"]))
                 return None, None, None, None, None  # finally still runs — conn will be closed
 
             # Decode team_members — try JSON first (new format), fall back to comma split (legacy)
