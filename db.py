@@ -1074,7 +1074,7 @@ def load_schedule(name, year, month, raise_on_error=False, owner="", include_pre
             else:
                 # Ay kayıtlı değilse aynı sorgu önceki en yakın kayıtlı ayı getirir (ek ağ turu yok).
                 cur.execute(rf'''
-                SELECT s.*, {_SCHEDULE_CONTENT_EXPR} AS content_version,
+                SELECT s.*, s.year*12+s.month AS ay_sirasi, {_SCHEDULE_CONTENT_EXPR} AS content_version,
                     (SELECT json_agg(json_build_array(d.person, d.day_col, d.assigned)
                                      ORDER BY d.person, d.day_col)
                      FROM schedule_data AS d WHERE d.schedule_id = s.id) AS data_rows
@@ -1084,7 +1084,7 @@ def load_schedule(name, year, month, raise_on_error=False, owner="", include_pre
             ''', (owner, name, year, month, year * 12 + month if version_out is not None else 0))  # nosec B608 - sabit ifade, değerler parametreli
 
                 schedule_row = cur.fetchone()
-                if schedule_row and (schedule_row["year"], schedule_row["month"]) != (year, month):
+                if schedule_row and schedule_row.get("ay_sirasi", year * 12 + month) != year * 12 + month:
                     previous, schedule_row = schedule_row, None
             if not schedule_row:
                 if version_out is not None:
