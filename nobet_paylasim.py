@@ -60,6 +60,7 @@ from nobet_core import (
     shared_default_month,
     shared_updated_text,
     shared_visible_months,
+    with_active_people,
     shared_date_label,
     shared_day_kinds,
     next_shift,
@@ -113,7 +114,9 @@ def _cached_team(owner):
 # Ayarlar ekip listesi ve ücret hesabı için tek okumayla gelir (hata önbelleğe yazılmaz).
 @st.cache_data(ttl=10, show_spinner=False)
 def _cached_settings(owner):
-    return load_app_settings(owner=owner, raise_on_error=True) or {}
+    _teams = []
+    _settings = load_app_settings(owner=owner, raise_on_error=True, active_teams_out=_teams)
+    return with_active_people(_settings, _teams) if _settings else {}
 
 
 @st.cache_data(ttl=10, show_spinner=False)

@@ -2881,7 +2881,7 @@ class TestGoogleLoginSupport(unittest.TestCase):
         # (load_auto_saved_assignments + load_app_settings); ekip ve ücret ayarları
         # _cached_settings içinde (owner=owner, önbellek anahtarına girsin diye).
         self.assertEqual(shared.count("owner=_owner"), 3)
-        self.assertIn("load_app_settings(owner=owner, raise_on_error=True)", shared)
+        self.assertIn("load_app_settings(owner=owner, raise_on_error=True, active_teams_out=_teams)", shared)
         self.assertNotIn("owner=_owner", source.replace(shared, ""))
         # Giriş kontrolü ayarlar yüklenmeden önce yapılmalı.
         self.assertLess(source.index("AUTH_ENABLED = _auth_configured()"),

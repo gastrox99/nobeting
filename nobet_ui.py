@@ -143,6 +143,7 @@ for _attempt in range(2):
             religious_holidays_known,
             active_locks,
             locks_to_json,
+            own_alias_names,
             assignment_warnings,
             collect_app_settings,
             PERIOD_STATE_KEYS,
@@ -205,7 +206,7 @@ from nobet_onkontrol import (
     precheck_messages, render_checks, monthly_guide,
 )
 from nobet_uretim import run_scheduling_algorithm_v98, auto_improve
-from nobet_ekip import adopt_period_records, ekip_kalan_ozeti, constraints_for_period, rename_in_other_periods, render_team_table
+from nobet_ekip import adopt_period_records, ayin_ekibini_yukle, bekleyen_ekip_degisikligi, ekibi_yaz, ekip_kalan_ozeti, constraints_for_period, rename_in_other_periods, render_team_table
 from nobet_ayarlar_bolumleri import (
     BASLIK_HATALAR, BASLIK_UCRET, BASLIK_YERLER, bolum, bolum_acik, bolum_kapaniyor_temizle,
     render_kisi_kurallari, ucret_ozeti, yer_ozeti,
@@ -536,7 +537,6 @@ if _period_revert:
     # Ay/yıl kutuları çizilmeden önce eski değere döndürülür (kutular çizildikten sonra değiştirilemez).
     _set_period_state(*_period_revert)
     st.session_state.period_revert_notice = st.session_state.pop("period_revert_reason", "db")
-prev_isimler = st.session_state.get('isimler_cache', [])
 
 # Varsayılan dönem: gelecek ay (nöbet listesi genelde bir ay önceden hazırlanır).
 _now = now_tr()
@@ -558,6 +558,20 @@ def _shift_period(delta):
     if YEAR_MIN <= _y <= YEAR_MAX:
         _set_period_state(_y, _m)
 
+
+# Ekip tablosuna yazılıp hemen ay değiştirildiyse önce yazılan kendi ayına işlenir,
+# ay bu çalışmanın içinde ayrıca değiştirilir (bkz. _ay_bekleyen'in kullanıldığı yer).
+_ay_bekleyen = None
+_ay_gecisi = st.session_state.pop("ay_gecisi", None)
+if _ay_gecisi:
+    _set_period_state(*_ay_gecisi)
+else:
+    _istenen_ay = (st.session_state.get("yil_input_direct", st.session_state.get("yil_val", current_year)),
+                   st.session_state.get("ay_input_direct", st.session_state.get("ay_val", current_month)))
+    _once_islenecek_ay = bekleyen_ekip_degisikligi(st.session_state, _istenen_ay)
+    if _once_islenecek_ay:
+        _set_period_state(*_once_islenecek_ay)
+        _ay_bekleyen = _istenen_ay
 
 # Ay ve yıl her zaman en üstte görünür (Ayarlar kapalıyken de).
 _bar_year = st.session_state.get("yil_input_direct", st.session_state.get("yil_val", current_year))
@@ -599,8 +613,17 @@ if month_is_locked(_bar_year, _bar_month, []):
         "🔓 Kilidi aç" if _bar_locked else "🔒 Kilitle", key="month_lock_toggle", width="stretch",
         on_click=_toggle_month_lock, args=(_bar_key, _bar_locked),
     )
+# Ekip de aya özel: açılan ayın kaydı burada bir kez okunur, çizelge aşağıda aynı okumadan yüklenir.
+_ay_okumasi = ayin_ekibini_yukle(
+    st.session_state, (_bar_year, _bar_month),
+    (lambda _version_out, _corrupt_out: load_schedule(
+        otomatik_kayit_adi(_bar_year, _bar_month), _bar_year, _bar_month, raise_on_error=True,
+        owner=current_owner, version_out=_version_out, corrupt_out=_corrupt_out,
+    )) if _db_ready else None,
+)
+prev_isimler = st.session_state.get('isimler_cache', [])
 # Sınırlar, yasak/birlikte çiftler ve sabit görev yerleri aya özel: ay değişince o ayınki gelir.
-constraints_for_period(st.session_state, _bar_key)
+constraints_for_period(st.session_state, _bar_key, (_ay_okumasi or {}).get("kaynak"))
 # Talepler tablodan sonra okunur (açılışta tablo daha erken çıksın); yeri burada ayrılır.
 _badge_slot = st.empty()
 # Ekip yoksa Ayarlar açık başlar. Değer oturum boyunca sabit kalır; yoksa
@@ -1161,11 +1184,13 @@ def _save_period(period, team, schedule, preferences, rows, locks, hidden, error
     _year, _month = period
     _box = _version_box("schedule_version")
     _action = st.session_state.get("save_action")
+    _own = own_alias_names(team, st.session_state.get("name_aliases"))
     try:
         _ok = save_schedule(
             otomatik_kayit_adi(_year, _month), _year, _month, team, schedule,
             pref_df=preferences, rows_liste=rows, owner=current_owner,
-            settings_dict={"locked": locks_to_json(locks), "hidden": hidden},
+            settings_dict={"locked": locks_to_json(locks), "hidden": hidden,
+                           **({"own_names": _own} if _own else {})},
             expected_version=_box.get("version"), version_out=_box,
             writer=f"{_writer} · işlem: {_action}"[:200] if _action else _writer,
             **({"approvals": st.session_state["team_requests_approved"]}
@@ -1226,6 +1251,7 @@ switch_schedule_period(st.session_state, (yil, ay), _save_outgoing_period)
 if st.session_state.get("period_switch_blocked"):
     # Çıkılan ayın son değişiklikleri kaydedilemedi: ay değişmesin, uyarı gösterilsin.
     st.session_state.period_revert = st.session_state.pop("period_switch_blocked")
+    ekibi_yaz(st.session_state, list(st.session_state.schedule_bool.index), st.session_state.period_revert)
     st.rerun()
 
 if 'schedule_bool' not in st.session_state:
@@ -1244,6 +1270,12 @@ if 'schedule_bool' not in st.session_state:
     def _load_auto_schedule(name, year, month):
         # Keep "no saved schedule yet" distinct from a database failure so the
         # first visit does not show a misleading error.
+        if _ay_okumasi and _ay_okumasi["period"] == (year, month):
+            if "hata" in _ay_okumasi:
+                raise _ay_okumasi["hata"]
+            st.session_state.schedule_version["version"] = _ay_okumasi["version"]
+            _corrupt_fields.extend(_ay_okumasi["bozuk"])
+            return _ay_okumasi["kayit"]
         return load_schedule(
             name, year, month, raise_on_error=True, owner=current_owner,
             version_out=st.session_state.schedule_version, corrupt_out=_corrupt_fields,
@@ -1289,7 +1321,8 @@ if 'schedule_bool' not in st.session_state:
         kaydi_durdur(st.session_state, (yil, ay), "bozuk")
         st.session_state.schedule_corrupt = {"period": (yil, ay), "fields": list(_corrupt_fields)}
     # Yüklenen durum zaten veritabanındakiyle aynı; ilk kayıt ilk değişiklikte yapılır.
-    st.session_state.autosave_baseline_pending = True
+    # Ekip boşken yazılan yeni ekip kayıttakinden farklıdır: ayın kaydına hemen geçsin.
+    st.session_state.autosave_baseline_pending = st.session_state.get("ekip_bos_donem") != (yil, ay)
     # Tercih Belirle'de kaydedilmeden kalan tercihler (sayfa yenilendi ya da
     # kapandı) tarayıcıda durur; ay o zamandan beri başka yerde kaydedilmediyse
     # geri getirilip hemen kaydedilir.
@@ -1367,6 +1400,10 @@ else:
             st.session_state.cached_rows_liste = None  # Reset cache
 
 st.session_state.loaded_period = (yil, ay)
+if _ay_bekleyen and not st.session_state.get("pending_rename"):
+    # Ekip değişikliği bu aya işlendi; şimdi istenen aya geçilir (çıkarken bu ay kaydedilir).
+    st.session_state.ay_gecisi = _ay_bekleyen
+    st.rerun()
 
 
 def _accept_corrupt_schedule():

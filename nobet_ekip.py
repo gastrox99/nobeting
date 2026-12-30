@@ -15,10 +15,12 @@ import streamlit as st
 from nobet_core import (
     compact_team_rows,
     md_kacis,
+    month_team_now,
     forbidden_pairs_to_text,
     parse_forbidden_pairs,
     place_of_role,
     parse_person_limits,
+    period_key,
     rename_in_pairs_text,
     team_settings_rows,
     team_settings_texts,
@@ -61,7 +63,7 @@ def _kopya(value):
     return dict(value) if isinstance(value, dict) else value
 
 
-def constraints_for_period(ss, period):
+def constraints_for_period(ss, period, kaynak=None):
     """Kişi başı sınırlar, yasak çiftler, birlikte çalışacaklar ve sabit görev yerleri aya özeldir.
 
     Her biri ``*_by_period`` ayarında aya göre saklanır. Ay değişince çıkılan ayınki
@@ -69,7 +71,8 @@ def constraints_for_period(ss, period):
     ileri gidilen yeni aya o anki değerler kopyalanır; geriye gidilen eski aya ise
     uygulama ilk kez bu özellikle açıldığı andaki (eski tek) değerler gelir, böylece
     bu ay için yazılan kısıt önceki aya yansımaz. Her çalışmada çağrılır; kısıt
-    yazılınca ayın kaydı da güncellenir.
+    yazılınca ayın kaydı da güncellenir. ``kaynak``: kaydı olmayan ayın ekibi hangi aydan
+    geldiyse o ay; kısıtlar da ondan alınır ki ekiple uyuşsun.
     """
     previous = ss.get("limits_period")
     for state_key, by_key, empty in AYLIK_AYARLAR:
@@ -82,12 +85,87 @@ def constraints_for_period(ss, period):
             by_period[previous] = _kopya(current)
             if period in by_period:
                 ss[state_key] = _kopya(by_period[period])
+            elif kaynak in by_period:
+                ss[state_key] = _kopya(by_period[kaynak])
             elif period < previous:
                 ss[state_key] = _kopya(by_period[_ESKI_AYLAR])
         elif previous is None and period in by_period:
             ss[state_key] = _kopya(by_period[period])
         by_period[period] = _kopya(ss.get(state_key) or empty)
     ss["limits_period"] = period
+
+
+def ekibi_yaz(ss, ekip, period):
+    """Oturumdaki ekibi verilen ayın ekibi yapar; fark ad değişikliği sayılmaz."""
+    if ekip != _team_names(ss.get("isimler_text", "")):
+        ss["isimler_text"] = ", ".join(ekip)
+    ss.setdefault("seen_team_names", set(ss.get("isimler_cache") or [])).update(ekip)
+    ss["isimler_cache"] = list(ekip)
+    ss["ekip_donemi"] = tuple(period)
+
+
+def ayin_ekibini_yukle(ss, period, load_fn):
+    """Ekip aya özeldir: açılan ayın ekibi o ayın kaydından gelir.
+
+    Eskiden tek ekip listesi bütün aylara uygulanıyor, bir aydan çıkarılan kişinin önceki
+    aylardaki nöbetleri de ekranda kayboluyordu. Kaydı olmayan ay, kendinden önceki en yakın
+    ayın ekibiyle başlar (``kaynak``). Oturumdaki ekibin hangi aya ait olduğu ``ekip_donemi``nde
+    durur: ay değişimi yarıda kesilip geri dönülürse ekranda duran ayın ekibi geri yazılır.
+    Ayın kaydı okunduysa sonucu döner (aynı çalışmada ikinci kez okunmasın), yoksa None.
+    ``load_fn`` None: veritabanı yok, ekip olduğu gibi kalır.
+    """
+    period, sahibi = tuple(period), ss.get("ekip_donemi")
+    if sahibi not in (None, period):
+        ss.pop("ekip_bos_donem", None)
+    elif not _team_names(ss.get("isimler_text", "")):
+        # Ekip bu ayda boşken yazılmaya başlanan yeni ekip, kayıttakiyle değiştirilmesin.
+        ss["ekip_bos_donem"] = period
+    yuklu = tuple(ss.get("loaded_period") or ()) if "schedule_bool" in ss else ()
+    if load_fn is None or ss.get("ekip_bos_donem") == period or yuklu == period:
+        if load_fn is not None and yuklu == period and sahibi not in (None, period):
+            ekibi_yaz(ss, list(ss["schedule_bool"].index), period)
+        ss["ekip_donemi"] = period
+        return None
+    okuma = {"period": period, "version": None, "bozuk": []}
+    try:
+        okuma["kayit"] = load_fn(okuma, okuma["bozuk"])
+    except Exception as error:
+        okuma["hata"] = error
+        return okuma
+    kayit = okuma["kayit"] or (None,) * 5
+    ekip, ayarlar = kayit[0], kayit[3]
+    if not ekip:
+        kaynak, ekip, ayarlar = okuma.get("previous") or ((), None, None)
+        if yuklu and tuple(kaynak) <= yuklu < period:
+            # Çıkılan ay daha yakın; son hâli henüz kaydedilmemiş olabilir, ekrandaki alınır.
+            kaynak, ekip, ayarlar = yuklu, None, None
+            ekibi_yaz(ss, list(ss["schedule_bool"].index), period)
+        okuma["kaynak"] = period_key(*kaynak) if kaynak else None
+    if ekip:
+        own = ayarlar.get("own_names") if isinstance(ayarlar, dict) else None
+        ekibi_yaz(ss, month_team_now(ekip, ss.get("name_aliases"), own), period)
+    ss["ekip_donemi"] = period
+    return okuma
+
+
+def bekleyen_ekip_degisikligi(ss, period):
+    """Ekranda duran aya henüz işlenmemiş ekip/sınır düzenlemesi varken başka aya mı geçiliyor?
+
+    Kutuya yazıp hemen › düğmesine basınca ikisi aynı çalışmada gelir. Önce düzenleme kendi
+    ayına işlenmeli; yoksa yeni ayın ekibi kutuların üzerine yazılır ve düzenleme kaybolurdu.
+    Dönüş: önce işlenmesi gereken ay ya da None.
+    """
+    yuklu = tuple(ss.get("loaded_period") or ()) if "schedule_bool" in ss else ()
+    if not yuklu or yuklu == tuple(period) or ss.get("ekip_donemi") != yuklu:
+        return None
+    source = (ss.get("isimler_text", ""), ss.get("limits_text", ""))
+    ekip = list(dict.fromkeys(_team_names(source[0])))
+    if ekip and ekip != list(ss["schedule_bool"].index):
+        return yuklu
+    if ss.get("_ekip_source") != source:
+        return None
+    names_text, limits_text = team_settings_texts(compact_team_rows(_kutu_satirlari(ss)))
+    return yuklu if _team_names(names_text) != _team_names(source[0]) or limits_text != source[1] else None
 
 
 def adopt_period_records(ss, merged):
@@ -189,6 +267,20 @@ def _clear_limits():
         st.session_state[_SPECIAL.format(i)] = None
 
 
+def _kutu_satirlari(state):
+    """Ekip tablosunun kutularında o an yazanlar."""
+    mins = state.get("_ekip_mins", [])
+    return [
+        {
+            "name": str(state.get(_NAME.format(i)) or ""),
+            "min": mins[i] if i < len(mins) else 0,
+            "max": state.get(_MAX.format(i)),
+            "max_special": state.get(_SPECIAL.format(i)),
+        }
+        for i in range(state.get("_ekip_rows", 0))
+    ]
+
+
 def render_team_table(draw=True):
     """Her satır bir kişi: isim, en fazla nöbet, en fazla hafta sonu (boş = sınırsız).
 
@@ -204,16 +296,7 @@ def render_team_table(draw=True):
         _names = _team_names(source[0])
         _write_rows(compact_team_rows(team_settings_rows(_names, parse_person_limits(source[1]))))
 
-    mins = state.get("_ekip_mins", [])
-    rows = [
-        {
-            "name": str(state.get(_NAME.format(i)) or ""),
-            "min": mins[i] if i < len(mins) else 0,
-            "max": state.get(_MAX.format(i)),
-            "max_special": state.get(_SPECIAL.format(i)),
-        }
-        for i in range(state.get("_ekip_rows", 0))
-    ]
+    rows = _kutu_satirlari(state)
     compacted = compact_team_rows(rows)
     if draw and [r["name"] for r in compacted] != [r["name"] for r in rows]:
         _write_rows(compacted)
@@ -255,7 +338,8 @@ def render_team_table(draw=True):
             disabled=all(r["max"] is None and r["max_special"] is None for r in compacted),
         )
         st.caption("Boş bırakılan sayı sınırsızdır. Hafta sonuna tatiller de dahildir. "
-                   "Kişiyi çıkarmak için ismini silin.")
+                   "Kişiyi çıkarmak için ismini silin. Ekip aya özeldir: ekleme ve çıkarma "
+                   "yalnız açık olan ayı değiştirir, yeni ay önceki ayın ekibiyle başlar.")
 
 
 _FIXED = "w_sabit_gorev::{}"

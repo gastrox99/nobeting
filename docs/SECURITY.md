@@ -17,7 +17,8 @@ doğrudan bildirilir.
 - **Veritabanı ve HTML:** Sorgular parametrelidir. Kullanıcı metni HTML'e `escape_html` ile girer.
 - **Yüklemeler:** Excel 2 MB / 40 satır, yedek 20 MB (`maxUploadSize`), yedek içinde de sayı ve uzunluk sınırları var.
 - **Takvim aboneliği:** Adres rastgele 256 bitlik anahtar taşır; veritabanında yalnız özeti durur.
-  Yalnız yayımlanan aylar çıkar. Kişi ekipten çıkarsa ya da ekip bağlantısı yenilenirse abonelik
+  Yalnız yayımlanan aylar çıkar. Kişi bu ayın ve sonraki kayıtlı ayların hiçbirinin
+  ekibinde kalmazsa ya da ekip bağlantısı yenilenirse abonelik
   nöbet göstermez, "yenileyin" notu verir. Abonelik kişi tarafından iptal edilebilir.
 - **CI:** İş akışları `permissions: contents: read`; `pull_request_target` yok; testlerde yalnız sahte yerel veritabanı var.
 
