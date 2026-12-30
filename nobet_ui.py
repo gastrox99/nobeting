@@ -209,7 +209,7 @@ from nobet_uretim import run_scheduling_algorithm_v98, auto_improve
 from nobet_ekip import adopt_period_records, ayin_ekibini_yukle, bekleyen_ekip_degisikligi, ekibi_yaz, ekip_kalan_ozeti, constraints_for_period, rename_in_other_periods, render_team_table
 from nobet_ayarlar_bolumleri import (
     BASLIK_HATALAR, BASLIK_UCRET, BASLIK_YERLER, bolum, bolum_acik, bolum_kapaniyor_temizle,
-    render_kisi_kurallari, ucret_ozeti, yer_ozeti,
+    render_kisi_kurallari, render_personel, ucret_ozeti, yer_ozeti,
 )
 from nobet_talepler import (
     finish_approved_requests, pending_count, render_pending_badge, render_request_status, render_team_requests,
@@ -975,6 +975,7 @@ with (_settings_panel.container(key="ayarlar-icerik") if settings_expanded else 
         # Her kural ayrı başlıkta: birlikte çalışamayan, birlikte isteyen, sabit görev yeri
         # (görev 2 ve üstüyse), tarihli görev yeri kısıtı (nobet_ayarlar_bolumleri.py).
         render_kisi_kurallari(isimler, role_names, yil, ay, settings_expanded, _settings_closing)
+        render_personel(settings_expanded)
     forbidden_input = st.session_state.get("forbidden_pairs_text", "")
     limits_text = st.session_state.get("limits_text", "")
 
