@@ -60,6 +60,7 @@ from nobet_core import (
     shared_default_month,
     shared_updated_text,
     shared_visible_months,
+    month_aliases,
     with_active_people,
     shared_date_label,
     shared_day_kinds,
@@ -791,8 +792,7 @@ def _shared_rows(_owner, year, month):
         _schedule = as_bool_frame(_schedule)
     # Eski adla kaydedilmiş ay: adı değişen kişi güncel adıyla görünsün.
     _settings = _cached_settings(_owner)
-    _team = [_n.strip() for _n in str(_settings.get("team") or "").split(",") if _n.strip()]
-    _aliases = _settings.get("name_aliases")
+    _aliases = month_aliases(_settings.get("name_aliases"), (_loaded[3] or {}).get("own_names") if _loaded else None)
     if _aliases:
         _names = []
         for _row in _rows or []:
@@ -801,7 +801,7 @@ def _shared_rows(_owner, year, month):
             _names += list(_schedule.index)
         if _prefs is not None:
             _names += list(_prefs.index)
-        _renames = _alias_map(dict.fromkeys(_names), _aliases, _team)
+        _renames = _alias_map(dict.fromkeys(_names), _aliases, set(_aliases.values()))
         if _renames:
             _rows = rename_people_in_rows(_rows, _renames)
             if _schedule is not None:

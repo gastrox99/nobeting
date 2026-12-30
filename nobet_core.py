@@ -1443,6 +1443,11 @@ def month_aliases(aliases, own_names):
     }
 
 
+def name_now(name, current):
+    """``month_aliases`` sonucuyla güncel ad; o an ekranda duran ayın ekibine bağlı değildir."""
+    return resolve_alias(name, current, set(current.values()))
+
+
 def month_team_now(team, aliases, own_names=None):
     """Kayıttaki ekip, güncel adlarla. Sonuç o an ekranda duran ayın ekibine bağlı değildir."""
     team, current = [str(name) for name in team], month_aliases(aliases, own_names)
@@ -1718,11 +1723,13 @@ def restore_auto_saved_schedule(
                 for item in saved_settings["locked"]
                 if isinstance(item, (list, tuple)) and len(item) == 2
             ]
+    # Ekipte olmayan saklı kişi de güncel adını alır; ekibe o adla yazılınca nöbetleri döner.
+    own = month_aliases(aliases, saved_settings.get("own_names") if isinstance(saved_settings, dict) else None)
     # Saklı kişi o ayda kendi satırı olan birine eşlenmez: ikisi aynı ayda
     # ayrı kişilerdi (eski, hatalı bir takma ad saklı nöbeti başkasına veriyordu).
     hidden_renames = {
         person: target
-        for person, target in _alias_map(saved_hidden, aliases, isimler).items()
+        for person, target in _alias_map(saved_hidden, own, {*isimler, *own.values()}).items()
         if target not in saved_schedule.index
     }
     saved_hidden = {hidden_renames.get(person, person): data for person, data in saved_hidden.items()}

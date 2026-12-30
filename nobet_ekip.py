@@ -12,6 +12,7 @@ from datetime import date
 
 import streamlit as st
 
+from nobet_kalicilik import kayit_durdu_mu
 from nobet_core import (
     compact_team_rows,
     md_kacis,
@@ -117,7 +118,7 @@ def ayin_ekibini_yukle(ss, period, load_fn):
     period, sahibi = tuple(period), ss.get("ekip_donemi")
     if sahibi not in (None, period):
         ss.pop("ekip_bos_donem", None)
-    elif not _team_names(ss.get("isimler_text", "")):
+    elif load_fn is not None and not ss.get("app_settings_load_failed") and not _team_names(ss.get("isimler_text", "")):
         # Ekip bu ayda boşken yazılmaya başlanan yeni ekip, kayıttakiyle değiştirilmesin.
         ss["ekip_bos_donem"] = period
     yuklu = tuple(ss.get("loaded_period") or ()) if "schedule_bool" in ss else ()
@@ -136,7 +137,7 @@ def ayin_ekibini_yukle(ss, period, load_fn):
     ekip, own = kayit[0], (kayit[3] or {}).get("own_names")
     if not ekip:
         kaynak, ekip, own = okuma.get("previous") or ((), None, None)
-        if yuklu and tuple(kaynak) <= yuklu < period:
+        if yuklu and tuple(kaynak) <= yuklu < period and not kayit_durdu_mu(ss, yuklu):
             # Çıkılan ay daha yakın; son hâli henüz kaydedilmemiş olabilir, ekrandaki alınır.
             kaynak, ekip = yuklu, None
             ekibi_yaz(ss, list(ss["schedule_bool"].index), period)

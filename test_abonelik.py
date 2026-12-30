@@ -98,7 +98,7 @@ def test_abonelikte_gorev_yeri_ve_bos_gun(monkeypatch):
             {"Tarih": "02.12.2026", "Çocuk Acil": "Ali"}]
     record = ("Ali", feed._hash("link:pin"), "link",
               json.dumps({"team": "Ali, Ece", "share_pins": {"Ali": "pin"}}),
-              2026, 12, "20261201T000000Z", [["Ali", str(i), True] for i in (1, 2, 3)], json.dumps(rows), None)
+              2026, 12, "20261201T000000Z", [["Ali", str(i), True] for i in (1, 2, 3)], json.dumps(rows), None, None)
     monkeypatch.setattr(db, "_metadata", lambda *a: [record])
     data = feed._calendar("test")
     assert [s for s in data.splitlines() if s.startswith("SUMMARY:")] == [

@@ -144,6 +144,7 @@ for _attempt in range(2):
             active_locks,
             locks_to_json,
             month_aliases,
+            name_now,
             own_alias_names,
             assignment_warnings,
             collect_app_settings,
@@ -178,7 +179,6 @@ for _attempt in range(2):
             default_holiday_text,
             prune_default_holidays,
             now_tr,
-            resolve_alias,
             stash_removed_people,
             take_back_people,
             drop_unknown_people_from_rows,
@@ -1189,7 +1189,7 @@ def _save_period(period, team, schedule, preferences, rows, locks, hidden, error
     _year, _month = period
     _box = _version_box("schedule_version")
     _action = st.session_state.get("save_action")
-    _own = own_alias_names(team, st.session_state.get("name_aliases"))
+    _own = own_alias_names([*team, *hidden], st.session_state.get("name_aliases"))
     try:
         _ok = save_schedule(
             otomatik_kayit_adi(_year, _month), _year, _month, team, schedule,
@@ -1590,7 +1590,7 @@ def _load_previous_context(year, month):
             _edge = boundary((_py, _pm))
             if _edge is not None and not _edge.empty:
                 _edge_aliases = month_aliases(_aliases, _edge.attrs.get("own_names"))
-                _edge = _edge.rename(index={p: resolve_alias(p, _edge_aliases, isimler) for p in _edge.index})
+                _edge = _edge.rename(index={p: name_now(p, _edge_aliases) for p in _edge.index})
                 _ctx["last_shift"] = last_shift_offsets(_edge.groupby(level=0).any(), calendar.monthrange(_py, _pm)[1])
         if _prev is None or _prev.empty:
             continue
@@ -1598,7 +1598,7 @@ def _load_previous_context(year, month):
         _prev = as_bool_frame(_prev)
         # Eski adla kaydedilmiş aylar güncel ada sayılsın.
         _prev = _prev.rename(index={
-            _p: resolve_alias(_p, _prev_aliases, isimler) for _p in _prev.index
+            _p: name_now(_p, _prev_aliases) for _p in _prev.index
         })
         if _prev.index.has_duplicates:
             _prev = _prev.groupby(level=0).any()
@@ -1623,7 +1623,7 @@ def _load_previous_context(year, month):
         # İzinli/müsait olmadığı günler yüzünden az tutan "eksik" sayılmasın.
         _available = {_p: _days_in_prev for _p in _prev.index}
         for _p, _n in unavailable_day_counts(_prefs_all.get((_py, _pm))).items():
-            _p = resolve_alias(_p, _prev_aliases, isimler)
+            _p = name_now(_p, _prev_aliases)
             if _p in _available:
                 _available[_p] = max(0, _available[_p] - _n)
         _ctx["monthly_available"].append(_available)
@@ -1680,7 +1680,7 @@ def _load_next_first_shift(year, month, _frame=_NOT_LOADED):
         return {}
     _aliases = month_aliases(st.session_state.get("name_aliases"), _frame.attrs.get("own_names"))
     _frame = as_bool_frame(_frame)
-    _frame = _frame.rename(index={_p: resolve_alias(_p, _aliases, isimler) for _p in _frame.index})
+    _frame = _frame.rename(index={_p: name_now(_p, _aliases) for _p in _frame.index})
     if _frame.index.has_duplicates:
         _frame = _frame.groupby(level=0).any()
     return ilk_nobet_gunleri(_frame)

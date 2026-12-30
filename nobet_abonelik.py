@@ -11,7 +11,7 @@ from starlette.routing import Route
 
 import db
 from nobet_core import (_ics_escape, _ics_fold, _row_day_and_weekday, now_tr, resolve_alias,
-                        infer_place_groups, place_of_role, shift_title, with_active_people)
+                        infer_place_groups, month_aliases, name_now, place_of_role, shift_title, with_active_people)
 
 active = globals().get("active", False)
 
@@ -99,7 +99,7 @@ def _calendar(token):
         SELECT f.person,f.binding,s.token,a.value,p.year,p.month,
                to_char(p.published_at AT TIME ZONE current_setting('TimeZone') AT TIME ZONE 'UTC',
                        'YYYYMMDD"T"HH24MISS"Z"'),
-               p.snapshot->'data_rows',p.snapshot->>'rows_liste_json', {db.ACTIVE_TEAMS_SQL.format(owner='f.owner')}
+               p.snapshot->'data_rows',p.snapshot->>'rows_liste_json', p.snapshot->>'settings_json', {db.ACTIVE_TEAMS_SQL.format(owner='f.owner')}
         FROM calendar_feeds f JOIN share_links s ON s.owner=f.owner AND s.year=0 AND s.month=0
         JOIN app_settings a ON a.key=CASE WHEN f.owner='' THEN 'default' ELSE 'user:'||f.owner END
         LEFT JOIN published_months p ON p.owner=f.owner AND p.snapshot IS NOT NULL
@@ -117,13 +117,14 @@ def _calendar(token):
         return _renew_notice(token)
 
     def mine(name):
-        return resolve_alias(name, settings.get("name_aliases"), team) == person
+        return name_now(name, aliases) == person
 
     lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Nobeting//TR",
              "CALSCALE:GREGORIAN", "X-WR-CALNAME:Nöbetlerim"]
-    for _, _, _, _, year, month, stamp, cells, raw_rows, _ in records:
+    for _, _, _, _, year, month, stamp, cells, raw_rows, raw_settings, _ in records:
         if year is None:
             continue
+        aliases = month_aliases(settings.get("name_aliases"), db._own_names(raw_settings))
         days = {int(col.split()[0]) for name, col, on in cells or [] if on and mine(name)}
         units, partners = {}, {}
         for row in json.loads(raw_rows or "[]") or []:
@@ -134,7 +135,7 @@ def _calendar(token):
                     units.setdefault(day, {})[place_of_role(role, groups)] = None
             if day in units:
                 partners.setdefault(day, []).extend(
-                    f"{resolve_alias(name, settings.get('name_aliases'), team)} ({place_of_role(role, groups)})"
+                    f"{name_now(name, aliases)} ({place_of_role(role, groups)})"
                     for role, name in row.items() if role != "Tarih" and name and name != "-" and not mine(name))
         for day in sorted(days):
             start = date(year, month, day)

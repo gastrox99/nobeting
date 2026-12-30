@@ -14,6 +14,7 @@ import pytest
 
 import db
 import nobet_abonelik
+import nobet_paylasim
 from nobet_core import build_gun_detaylari, merge_app_settings, month_team_now, own_alias_names, with_active_people
 from nobet_ekip import ayin_ekibini_yukle, constraints_for_period
 from nobet_yil import yil_ozeti
@@ -426,3 +427,64 @@ def test_tireli_adli_yasak_cift_ad_degisince_diger_ayda_bozulmaz(app_db):  # noq
     _bas(at, "month_prev")
     assert _ekip(at) == ["Ayşe-Nur", "Canan", "Ece"]
     assert at.session_state["forbidden_pairs"] == {("Ayşe-Nur", "Canan")}
+
+
+def test_yil_ozeti_acik_ayin_ekibine_bagli_degil():
+    """Adı değişen kişi, ekibinde olmadığı ay açıkken de tek satırdır."""
+    cizelgeler = {
+        (2026, 1): pd.DataFrame({"5 Pzt": [True]}, index=["Ali"]),
+        (2026, 2): pd.DataFrame({"5 Per": [True]}, index=["Ali Can"]),
+    }
+    tablo = yil_ozeti(cizelgeler, {}, 2026, {"Ali": "Ali Can"}, ["Ece"], {})[0].set_index("Kişi")
+    assert tablo["Nöbet"].to_dict() == {"Ali Can": 2}
+
+
+def test_yayinda_eski_adi_alan_yeni_kisi_karismaz(monkeypatch):
+    satirlar = [{"Tarih": "05.12.2026", "AYB": "Ali", "GYB": "Ece"}]
+    cizelge = pd.DataFrame({"5 Cmt": [True, True]}, index=["Ali", "Ece"])
+    monkeypatch.setattr(nobet_paylasim, "_cached_settings",
+                        lambda _o: {"team": "Ali Can, Ali, Ece", "name_aliases": {"Ali": "Ali Can"}})
+    for ayarlar, beklenen in (({}, "Ali Can"), ({"own_names": {"Ali": "Ali Can"}}, "Ali")):
+        monkeypatch.setattr(nobet_paylasim, "load_schedule",
+                            lambda *a, _s=ayarlar, **k: (["Ali", "Ece"], cizelge, None, _s, satirlar))
+        assert nobet_paylasim._shared_rows("", 2026, 12)[0][0]["AYB"] == beklenen
+
+
+def test_veritabani_yokken_bos_gorunen_ekip_kayittakini_engellemez():
+    ss = {"isimler_text": ""}
+    assert ayin_ekibini_yukle(ss, (2027, 1), None) is None
+    ss["app_settings_load_failed"] = True
+    kayit = (["Ali", "Can"], None, None, {}, None)
+    assert ayin_ekibini_yukle(ss, (2027, 1), lambda *a: kayit)["kayit"] is kayit
+    assert ss["isimler_text"] == "Ali, Can" and "ekip_bos_donem" not in ss
+
+
+def test_cakismada_atilan_ekip_yeni_aya_tasinmaz():
+    def okuma(sonuc, _bozuk):
+        sonuc["previous"] = ((2027, 1), ["Ali", "Yeni"], {})
+    ss = {"isimler_text": "Ali", "ekip_donemi": (2027, 1), "loaded_period": (2027, 1),
+          "schedule_bool": pd.DataFrame(index=["Ali"])}
+    kopya = dict(ss)
+    ayin_ekibini_yukle(kopya, (2027, 2), okuma)
+    assert kopya["isimler_text"] == "Ali"                             # çakışma yok: ekrandaki en güncel
+    ss["autosave_blocked_period"] = (2027, 1)
+    ayin_ekibini_yukle(ss, (2027, 2), okuma)
+    assert ss["isimler_text"] == "Ali, Yeni"
+
+
+@needs_db
+def test_baska_ayda_adi_degisen_cikarilmis_kisi_geri_yazilinca_nobeti_doner(app_db):  # noqa: F811
+    _tohum()
+    _kaydet(2027, 1, ARALIK_EKIBI, {5: ("Ali", "Derya")})
+    at = _ac(2027, 1)
+    at.session_state["isimler_text"] = ", ".join(OCAK_EKIBI)
+    at.run()
+    at.session_state["settings_expanded"] = True
+    _bas(at, "month_prev")
+    at.text_input(key="w_ekip_ad_3").set_value("Derya K")
+    at.run()
+    _bas(at, "ad_ayni_kisi")
+    _bas(at, "month_next")
+    at.text_input(key="w_ekip_ad_3").set_value("Derya K")
+    at.run()
+    assert _ekip(at) == OCAK_EKIBI + ["Derya K"] and _gunler(at, "Derya K") == [5]
