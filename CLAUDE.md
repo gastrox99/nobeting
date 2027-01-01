@@ -100,3 +100,11 @@ gözlemlerinden uyarlanmıştır (kaynak: github.com/multica-ai/andrej-karpathy-
 
 Bu kurallar hızdan çok dikkati öne alır. Yazım hatası düzeltmek gibi önemsiz
 işlerde sağduyu kullan; amaç pahalı hataları önlemek, basit işleri yavaşlatmak değil.
+
+## Devir defteri
+
+- Defter: `DEVIR.md`. Oturum başında, bağlam özetlendikten sonra ve kullanıcıya soru sormadan önce oku.
+- Kullanıcı bir soruyu yanıtlayınca, karar verince veya bir şeyi reddedince sonraki işe geçmeden deftere yaz.
+- Bir yol başarısız olunca veya aşama bitince defteri güncelle.
+- Defterde yanıtı olan şeyi yeniden sorma. Ayrıntı için is-devri becerisini kullan.
+- Depo herkese açık: deftere kişi adı, Drive/Neon kimliği, paylaşım bağlantısı veya sır yazılmaz.
