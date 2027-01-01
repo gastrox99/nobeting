@@ -114,8 +114,8 @@ dengesi > Cuma" sırası; Maymun ~30 dk (beceri metninde ~50 dk yazıyor); Drive
 - "Elle değişiklikten sonra alt tablolar güncellenmiyor" (10 Ara): üretilemedi, sayfa yenileyince
   düzeliyordu; kod değişmedi. Tekrarlarsa telefon mu, isim rozeti değişiyor mu, ekran görüntüsü.
 - Sıfırla'ya çok hızlı basınca ilk dokunuş yutulabilir (22 Ara): neden bulunamadı, veri kaybı yok.
-- Sıfırla testinin zamanlama yarışı #316 ile kapatıldı; bu, kapatılırken aynı başlık testlerde
-  gerçek bir dokunuş kaybı hatası (#252) çıkardı.
+- Kararsız tarayıcı testi (9 Ara) arkasından gerçek bir hata çıkardı: basılı tutulan hücrede sayfa
+  yenilenirse dokunuş kayboluyordu (#252). Testin tek nedeni bu olarak kanıtlanamadı; tekrar düşerse yeniden bak.
 - Gemini'yi alt ajan bağlamak (9 Ara): bu ortamda araç yoktu.
 - Branch protection'da status check seçmek (10 Ara): CI iş adları değişecekti, şimdilik seçilmedi.
 - Bir başlıkta iki konu karışınca "olur" yanlış işe sayıldı (30 Eki): bir başlık = tek konu.
