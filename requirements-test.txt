@@ -1,5 +1,5 @@
 # Yalnız testler ve CI için (uygulama çalışması için gerekmez); sürümler sabit.
 pytest==9.2.0
-playwright==1.65.2
+playwright==1.66.1
 pyflakes==4.1.0
 pdfplumber==0.11.11
