@@ -1,20 +1,20 @@
 # Sürümler sabittir (Ekim 2026).
 # Yükseltmeden önce testleri çalıştırın: yeni sürümler arayüzü bozabiliyor.
-streamlit==1.67.0
-pandas==3.1.1
-numpy==2.5.5
+streamlit==1.69.0
+pandas==3.1.2
+numpy==2.6.0
 matplotlib==3.11.2
 psycopg2-binary==2.9.13
 openpyxl==3.1.5
-xlsxwriter==3.3.4
+xlsxwriter==3.3.7
 streamlit-local-storage==0.0.25
 # İyileştir düğmesi (CP-SAT çözücü)
 ortools==9.15.6755
 # Google ile giriş (st.login) için gerekli
-Authlib==1.9.10
+Authlib==1.10.0
 # Authlib ile giriş ve takvim aboneliğinin çerezsiz erişim kontrolü için
 httpx==0.29.0
 # Site st.App ile bu iki web sunucusu katmanında çalışır; Streamlit geniş aralık
 # bırakıyor, yeniden kurulumda kendiliğinden yükselip siteyi bozmasın.
-starlette==1.10.0
-uvicorn==0.56.0
+starlette==1.11.2
+uvicorn==0.58.0
