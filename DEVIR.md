@@ -104,10 +104,11 @@ havuzu, bordro karşılaştırma, talep takibinde son gün, "bugünden sonrasın
 yedek öner", uzman ekibine yeni özellik fikri, paylaşım linkinde günlere dokunarak talep.
 
 **Proje talimatlarındaki ESKİ kalmış satırlar** (talimatı ben değiştirmedim; kullanıcı Proje
-ayarlarından günceller): "kişisel tercihler EN önemli" (14 Ara #279 ile geçersiz); İSTENMEYENLER'deki
-takas/becayiş, takvim aboneliği, haftalık şablon, aylık rehber (14 Ara "hepsi kalsın"); "Cmt/Pzt
-dengesi > Cuma" sırası; Maymun ~30 dk (beceri metninde ~50 dk yazıyor); Drive yedeği gizli değerleri
-"kullanıcıda" (25 Ara'da kuruldu).
+ayarlarından günceller; 1 Oca kontrolü): "kişisel tercihler EN önemli" öncelik sırası (14 Ara #279 ile
+geçersiz) ve "Claude canlı DB'ye erişemez" (25 Ara'da Neon bağlayıcısı eklendi). Becayiş, takvim
+aboneliği, haftalık şablon, aylık rehber bugünkü talimatın İSTENMEYENLER listesinde YOK. Eski
+"Drive yedeği kullanıcıda" satırı talimatta değil, proje hafızasında (25 Ara'da kuruldu). Ayrıca:
+"Cmt/Pzt dengesi > Cuma" sırası öncelik satırıyla birlikte eskidir; Maymun ~30 dk (beceri metninde ~50 dk).
 
 ## 6. Ne denendi, neden olmadı
 - "Elle değişiklikten sonra alt tablolar güncellenmiyor" (10 Ara): üretilemedi, sayfa yenileyince
