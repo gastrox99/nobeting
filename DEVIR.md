@@ -4,11 +4,10 @@ Bu dosya iş sürerken güncel tutulur; CLAUDE.md "Devir defteri" bölümüne ba
 özetten önce bunu okur. Burada yanıtı olan hiçbir şey kullanıcıya yeniden sorulmaz.
 Depo herkese açık: kişi adı, Drive/Neon kimliği, paylaşım bağlantısı, sır yazılmaz.
 
-Kaynak: projenin ana sohbeti 8 Ara 2026 – 30 Ara 2026 arası baştan sona tarandı; başlıkların
-içinde yalnız 3'ü (Aralık personel hatası, Ayarlar kısaltma, ChatGPT değişikliklerini inceleme)
-tek tek okundu. Diğer başlıklardaki kullanıcı yanıtları ana sohbete aktarılanlar ve proje
-hafızası (`/channel_private/`) üzerinden alındı; başlık içinde yalnız karta verilmiş bir yanıt
-atlanmış olabilir. Kullanıcının kendi sözü esas alındı.
+Kaynak: projenin ana sohbeti 8 Ara 2026 – 30 Ara 2026 arası baştan sona tarandı; 39 başlığın
+hepsi okundu (okunamayan yok; "İdare şablonunda kısa ad" ve "Sekiz rollü: ChatGPT sonrası"
+başlıklarının yalnız son sayfası açık kaldı, yeni karar beklenmiyor). Kullanıcının kendi sözü
+esas alındı.
 
 ## 1. Hedef
 Hekim kullanıcının ekibi için nöbet listesi hazırlayan Streamlit uygulaması "Adil Nöbet":
@@ -135,3 +134,19 @@ dengesi > Cuma" sırası; Maymun ~30 dk (beceri metninde ~50 dk yazıyor); Drive
 Kullanıcı yeni bir sorun yazana kadar beklemek (Ocak listesini kullanıyor, bulduklarını yazacak).
 Yazdığında: önce teşhis/kanıt, sonra ayrı dal + PR. 7 Ocak'ta katsayı görevi gelince UCRET_KURALLARI.md'yi
 okuyarak ilerle.
+
+## Başlık taramasından eklenenler (1 Oca 2027)
+- 9 Ara K10: açılışta veritabanı bağlantısını iki çalıştırma arasında devretmek (#236) onaylandı;
+  "bağlantı havuzu" reddi sürüyor (Neon uyuyunca açık bağlantı kopuyor).
+- 9 Ara: ekip taleplerinde 2+ talep varsa "Hepsini onayla" düğmesi var; süre sınırı yok; ay kilitliyse kapalı.
+- 22 Ara: bekleyen talepte aya git düğmesi (#311) için "3 uygundur" dendi; Dışa aktar'daki
+  "X talep onay bekliyor" uyarısı bilerek kaldı, kaldırılıp kaldırılmayacağına yanıt yok (açık).
+- 24 Ara docs/SECURITY.md: "giriş izin listesi yok" ve "test modu" satırları kullanıcı kabulü
+  kaydı olmadığı için belgeden çıkarıldı; kalan kabuller: PIN'siz talep, ekip linkiyle abonelik, 4 haneli PIN.
+- 25 Ara: Drive yedeği her gece 2 dosya yazar; kırmızı olursa GitHub e-posta atar.
+- 8 Ara zamanlanmış görevler: 7 Oca/7 Tem memur katsayısı, 12 ve 20 Oca kontrol, 1 Ara 2027 bayram
+  tarihleri kontrolü; her biri PR'ı birleştirmeden kullanıcıya sorar.
+- 9 Ara yedek kapsamı (K3d): yayın durumu + uzman listesi yedekte; paylaşım linki ve talepler hariç.
+- 14 Ara (kullanıcı "önerilerim gibi"): geri yüklemede uyarı gösterilir, yayına dokunup dokunmama
+  kullanıcının seçimi (varsayılan dokunma); PIN değişince eski takvim adresleri çalışır, iptal PIN ister;
+  becayiş: önce hatalar düzelir, hekimin kendi başlatması sonra.
