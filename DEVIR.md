@@ -6,7 +6,7 @@ Depo herkese açık: kişi adı, Drive/Neon kimliği, paylaşım bağlantısı, 
 
 Kaynak: projenin ana sohbeti 8 Ara 2026 – 30 Ara 2026 arası baştan sona tarandı; 39 başlığın
 hepsi okundu (okunamayan yok; "İdare şablonunda kısa ad" ve "Sekiz rollü: ChatGPT sonrası"
-başlıklarının yalnız son sayfası açık kaldı, yeni karar beklenmiyor). Kullanıcının kendi sözü
+başlıklarının ikisi de sonradan baştan sona okundu, yeni karar çıkmadı). Kullanıcının kendi sözü
 esas alındı.
 
 ## 1. Hedef
@@ -103,8 +103,8 @@ havuzu, bordro karşılaştırma, talep takibinde son gün, "bugünden sonrasın
 özel yapma, yerelde çalıştırma/alan adı, Neon'u ABD'ye taşıma, Neon agent, "neden o gün yok"/"boş güne
 yedek öner", uzman ekibine yeni özellik fikri, paylaşım linkinde günlere dokunarak talep.
 
-**Proje talimatlarındaki ESKİ kalmış satırlar** (talimatı ben değiştirmedim; kullanıcı Proje
-ayarlarından günceller; 1 Oca kontrolü): "kişisel tercihler EN önemli" öncelik sırası (14 Ara #279 ile
+**Proje talimatlarındaki ESKİ kalmış satırlar** (1 Oca 2027 kullanıcı kartta "İkisini de güncelle"
+dedi; iki satırı Proje ayarlarında güncelliyor, başka satıra dokunulmaz. Kontrol 1 Oca): "kişisel tercihler EN önemli" öncelik sırası (14 Ara #279 ile
 geçersiz) ve "Claude canlı DB'ye erişemez" (25 Ara'da Neon bağlayıcısı eklendi). Becayiş, takvim
 aboneliği, haftalık şablon, aylık rehber bugünkü talimatın İSTENMEYENLER listesinde YOK. Eski
 "Drive yedeği kullanıcıda" satırı talimatta değil, proje hafızasında (25 Ara'da kuruldu). Ayrıca:
@@ -129,7 +129,6 @@ aboneliği, haftalık şablon, aylık rehber bugünkü talimatın İSTENMEYENLER
   (14 Ara'da düzeltilmedi). Telefonda açılış süresi yeniden ölçülmedi.
 - Tasarım raporu /mnt/project-files/incelemeler/tasarim-tum-sekmeler-2026-12-22/rapor.md: madde 5 ve
   sonrası seçilmedi.
-- Proje talimatlarının güncellenmesi (yukarıdaki eski satırlar): kullanıcıda.
 
 ## 8. Sıradaki adım
 Kullanıcı yeni bir sorun yazana kadar beklemek (Ocak listesini kullanıyor, bulduklarını yazacak).
@@ -141,7 +140,7 @@ okuyarak ilerle.
   "bağlantı havuzu" reddi sürüyor (Neon uyuyunca açık bağlantı kopuyor).
 - 9 Ara: ekip taleplerinde 2+ talep varsa "Hepsini onayla" düğmesi var; süre sınırı yok; ay kilitliyse kapalı.
 - 22 Ara: bekleyen talepte aya git düğmesi (#311) için "3 uygundur" dendi; Dışa aktar'daki
-  "X talep onay bekliyor" uyarısı bilerek kaldı, kaldırılıp kaldırılmayacağına yanıt yok (açık).
+  "X talep onay bekliyor" uyarısı bilerek kaldı; 1 Oca 2027 kullanıcı kartta "Kalsın" dedi (karar, kapandı).
 - 24 Ara docs/SECURITY.md: "giriş izin listesi yok" ve "test modu" satırları kullanıcı kabulü
   kaydı olmadığı için belgeden çıkarıldı; kalan kabuller: PIN'siz talep, ekip linkiyle abonelik, 4 haneli PIN.
 - 25 Ara: Drive yedeği her gece 2 dosya yazar; kırmızı olursa GitHub e-posta atar.
@@ -151,3 +150,7 @@ okuyarak ilerle.
 - 14 Ara (kullanıcı "önerilerim gibi"): geri yüklemede uyarı gösterilir, yayına dokunup dokunmama
   kullanıcının seçimi (varsayılan dokunma); PIN değişince eski takvim adresleri çalışır, iptal PIN ister;
   becayiş: önce hatalar düzelir, hekimin kendi başlatması sonra.
+- 14 Ara KULLANICI: son Maymun "39 dk çok geçti" dedi. Süreyi dürüst söyle: çalışmalar 28–39 dk sürdü;
+  test bulgu bulursa yeniden üretmek için +30 dk harcar (sınır 80 dk). "~30 dk" diye söz verme.
+- 1 Oca 2027 KULLANICI: bu defteri her yanıttan hemen sonra güncelle, soru sormadan önce deftere bak.
+  Bağlam özetlenince defteri otomatik yükleyen kanca `.claude/settings.json` içinde (SessionStart, compact).

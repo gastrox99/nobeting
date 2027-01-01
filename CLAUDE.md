@@ -107,4 +107,5 @@ işlerde sağduyu kullan; amaç pahalı hataları önlemek, basit işleri yavaş
 - Kullanıcı bir soruyu yanıtlayınca, karar verince veya bir şeyi reddedince sonraki işe geçmeden deftere yaz.
 - Bir yol başarısız olunca veya aşama bitince defteri güncelle.
 - Defterde yanıtı olan şeyi yeniden sorma. Ayrıntı için is-devri becerisini kullan.
+- Bağlam özetlenince defteri `.claude/settings.json` içindeki SessionStart (compact) kancası otomatik yükler; kanca kaldırılmaz.
 - Depo herkese açık: deftere kişi adı, Drive/Neon kimliği, paylaşım bağlantısı veya sır yazılmaz.
